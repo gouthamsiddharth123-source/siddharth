@@ -303,7 +303,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (!name) throw new AuthError("invalid_world_name");
       let thumbnail = "";
       if (project.thumbnail !== undefined && project.thumbnail !== "") {
-        if (typeof project.thumbnail !== "string" || project.thumbnail.length > 9000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(project.thumbnail)) throw new AuthError("invalid_world_thumbnail");
+        if (typeof project.thumbnail !== "string" || project.thumbnail.length > 5000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(project.thumbnail)) throw new AuthError("invalid_world_thumbnail");
         thumbnail = project.thumbnail;
       }
       const allowedGenres = new Set(["Adventure", "Obby", "Racing", "Sandbox", "Social", "Puzzle", "Other"]);
