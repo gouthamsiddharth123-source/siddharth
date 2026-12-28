@@ -1189,6 +1189,6 @@ test("Sky Racers rejects impossible progress jumps and lap rollback", async (t) 
   assert.equal(service.rooms.get("race-sanity").racers.get([...service.rooms.get("race-sanity").keys()][0]).progress, 0.2);
 
   const rollbackRejected = waitForMessage(first, (m) => m.type === "error" && m.code === "race_state_rejected");
-  first.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.2, lane: 0, speed: 20, laps: 0 }));
+  first.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.1, lane: 0, speed: 20, laps: 0 }));
   assert.equal((await rollbackRejected).code, "race_state_rejected");
 });
