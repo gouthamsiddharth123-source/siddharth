@@ -390,3 +390,54 @@ test("authenticated QUANTA accounts use their verified username in multiplayer r
   const notice = await guestSeesAccount;
   assert.equal(notice.player.name, "CloudPilot");
 });
+
+
+test("friends API persists requests, acceptance, and mutual removal", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-friends-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const authFilePath = join(directory, "accounts.json");
+  const service = createMultiplayerServer({ authFilePath });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const base = `http://127.0.0.1:${address.port}`;
+  const post = (path, body, token) => fetch(base + path, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}) },
+    body: JSON.stringify(body)
+  });
+  const aliceResponse = await post("/api/register", { username: "AlicePilot", password: "a-long-alice-password-123" });
+  const bobResponse = await post("/api/register", { username: "BobPilot", password: "a-long-bob-password-123" });
+  assert.equal(aliceResponse.status, 201);
+  assert.equal(bobResponse.status, 201);
+  const alice = await aliceResponse.json(), bob = await bobResponse.json();
+
+  const sent = await post("/api/friends/request", { username: "BobPilot" }, alice.token);
+  assert.equal(sent.status, 201);
+  const request = (await sent.json()).request;
+  assert.equal(request.to.username, "BobPilot");
+
+  const pending = await fetch(base + "/api/friends", { headers: { authorization: "Bearer " + bob.token } });
+  assert.equal(pending.status, 200);
+  const bobLists = await pending.json();
+  assert.equal(bobLists.incoming.length, 1);
+  assert.equal(bobLists.incoming[0].from.username, "AlicePilot");
+
+  const accepted = await post("/api/friends/respond", { requestId: request.id, accept: true }, bob.token);
+  assert.equal(accepted.status, 200);
+  assert.equal((await accepted.json()).accepted, true);
+
+  const [aliceList, bobList] = await Promise.all([
+    fetch(base + "/api/friends", { headers: { authorization: "Bearer " + alice.token } }),
+    fetch(base + "/api/friends", { headers: { authorization: "Bearer " + bob.token } })
+  ]);
+  assert.deepEqual((await aliceList.json()).friends.map((friend) => friend.username), ["BobPilot"]);
+  assert.deepEqual((await bobList.json()).friends.map((friend) => friend.username), ["AlicePilot"]);
+
+  const removed = await fetch(base + "/api/friends", {
+    method: "DELETE",
+    headers: { "content-type": "application/json", authorization: "Bearer " + alice.token },
+    body: JSON.stringify({ friendId: (await bobList.clone().json()).friends[0].id })
+  });
+  assert.equal(removed.status, 200);
+  assert.deepEqual((await (await fetch(base + "/api/friends", { headers: { authorization: "Bearer " + bob.token } })).json()).friends, []);
+});
