@@ -79,6 +79,22 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
           sendJson(200, await authStore.cancelFriendRequest(token, body.requestId)); return;
         }
+        if (request.method === "GET" && request.url === "/api/room-invites") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(200, await authStore.listRoomInvites(token)); return;
+        }
+        if (request.method === "POST" && request.url === "/api/room-invites") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(201, { invite: await authStore.createRoomInvite(token, body.friendId, body.room) }); return;
+        }
+        if (request.method === "POST" && request.url === "/api/room-invites/accept") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(200, await authStore.acceptRoomInvite(token, body.inviteId)); return;
+        }
+        if (request.method === "DELETE" && request.url === "/api/room-invites") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(200, await authStore.cancelRoomInvite(token, body.inviteId)); return;
+        }
         if (request.method === "DELETE" && request.url === "/api/friends") {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
           sendJson(200, await authStore.removeFriend(token, body.friendId)); return;
@@ -142,6 +158,10 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           catch { send(socket, { type: "error", code: "account_verification_unavailable" }); return; }
           if (!account) { send(socket, { type: "error", code: "account_session_invalid" }); return; }
         }
+        try {
+          const roomAccess = await authStore.authorizeRoomJoin(message.token || null, message.room);
+          if (roomAccess.private && !roomAccess.allowed) { send(socket, { type: "error", code: "private_room_invite_required" }); return; }
+        } catch { send(socket, { type: "error", code: "private_room_verification_unavailable" }); return; }
         leaveRoom(client);
         let room = rooms.get(message.room);
         if (!room) {
