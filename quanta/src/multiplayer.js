@@ -1,4 +1,4 @@
-export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, getWorld, getActive, getName, onObjectiveSnapshot = () => {}, onObjectiveCollected = () => {} }) {
+export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, getWorld, getActive, getName, onObjectiveSnapshot = () => {}, onObjectiveCollected = () => {}, onBuildSnapshot = () => {}, onBuildEvent = () => {} }) {
   let socket = null;
   let joined = false;
   let lastSent = 0;
@@ -171,6 +171,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
           selfId = message.selfId;
           for (const player of message.players || []) addRemote(player);
           onObjectiveSnapshot(Array.isArray(message.objectives) ? message.objectives.filter((key) => typeof key === "string") : []);
+          onBuildSnapshot(Array.isArray(message.buildBlocks) ? message.buildBlocks : []);
           status.textContent = "ONLINE · " + message.room;
           updateRoster();
         } else if (message.type === "player-joined") {
@@ -183,6 +184,10 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
           }
         } else if (message.type === "objective-collected" && typeof message.key === "string") {
           onObjectiveCollected(message.key, message.collectorId || null);
+        } else if (message.type === "build-block-placed" && message.block && typeof message.block.id === "string") {
+          onBuildEvent({ action: "place", block: message.block });
+        } else if (message.type === "build-block-removed" && typeof message.id === "string") {
+          onBuildEvent({ action: "remove", id: message.id });
         } else if (message.type === "objective-already-collected" && typeof message.key === "string") {
           onObjectiveCollected(message.key, null);
         } else if (message.type === "player-left") {
@@ -227,10 +232,20 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
       remote.group.rotation.y += delta * .24;
     }
   }
+  function placeBuildBlock(block) {
+    if (!joined || !socket || socket.readyState !== WebSocket.OPEN || !block) return false;
+    socket.send(JSON.stringify({ type: "build", action: "place", block }));
+    return true;
+  }
+  function removeBuildBlock(id) {
+    if (!joined || !socket || socket.readyState !== WebSocket.OPEN || typeof id !== "string") return false;
+    socket.send(JSON.stringify({ type: "build", action: "remove", id }));
+    return true;
+  }
   function collectObjective(key) {
     if (!joined || !socket || socket.readyState !== WebSocket.OPEN || typeof key !== "string") return false;
     socket.send(JSON.stringify({ type: "objective", action: "collect", key }));
     return true;
   }
-  return { update, disconnect, collectObjective };
+  return { update, disconnect, collectObjective, placeBuildBlock, removeBuildBlock };
 }
