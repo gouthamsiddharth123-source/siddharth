@@ -1340,3 +1340,42 @@ test("corrupt room-state files fail startup instead of silently overwriting save
   assert.equal(await readFile(roomDataFilePath, "utf8"), "{ definitely-not-json");
   await rm(directory, { recursive: true, force: true });
 });
+
+
+test("simultaneous room updates are serialized and both survive restart", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-concurrent-"));
+  const roomDataFilePath = join(directory, "rooms.json");
+  const authFilePath = join(directory, "accounts.json");
+  let service = createMultiplayerServer({ roomDataFilePath, authFilePath });
+  let address = await service.listen();
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const first = await connect(url);
+  const second = await connect(url);
+  const firstJoin = waitForMessage(first, (message) => message.type === "joined");
+  first.send(JSON.stringify({ type: "join", room: "parallel-room", name: "Builder One" }));
+  await firstJoin;
+  const secondJoin = waitForMessage(second, (message) => message.type === "joined");
+  second.send(JSON.stringify({ type: "join", room: "parallel-room", name: "Builder Two" }));
+  await secondJoin;
+
+  const keyOne = "world0:crystal:parallel1";
+  const keyTwo = "world0:crystal:parallel2";
+  const firstUpdate = waitForMessage(first, (message) => message.type === "objective-collected" && message.key === keyTwo);
+  const secondUpdate = waitForMessage(second, (message) => message.type === "objective-collected" && message.key === keyOne);
+  first.send(JSON.stringify({ type: "objective", action: "collect", key: keyOne }));
+  second.send(JSON.stringify({ type: "objective", action: "collect", key: keyTwo }));
+  await Promise.all([firstUpdate, secondUpdate]);
+  first.close();
+  second.close();
+  await service.close();
+
+  service = createMultiplayerServer({ roomDataFilePath, authFilePath });
+  address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const returning = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => returning.close());
+  const restored = waitForMessage(returning, (message) => message.type === "joined");
+  returning.send(JSON.stringify({ type: "join", room: "parallel-room", name: "Returning Builder" }));
+  const welcome = await restored;
+  assert.deepEqual(new Set(welcome.objectives), new Set([keyOne, keyTwo]));
+});
