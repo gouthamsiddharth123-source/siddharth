@@ -903,6 +903,101 @@ test("published creator worlds are public, editable by owners, and removable", a
   assert.equal(missing.status, 404);
 });
 
+test("private Creator Studio cloud drafts are account-scoped and survive server restarts", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-cloud-drafts-"));
+  const authFilePath = join(directory, "accounts.json");
+  let service = createMultiplayerServer({ authFilePath });
+  let address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  let base = "http://127.0.0.1:" + address.port;
+  const register = async (username) => {
+    const response = await fetch(base + "/api/register", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, password: "long-password-12345" })
+    });
+    assert.equal(response.status, 201);
+    return response.json();
+  };
+  const owner = await register("CloudDraftOwner");
+  const visitor = await register("CloudDraftVisitor");
+  const project = {
+    name: "Private Obby Draft", description: "Not published yet", genre: "Obby",
+    thumbnail: "data:image/jpeg;base64,ZmFrZQ==",
+    objects: [
+      { type: "spawn", name: "Start", x: 0, y: 1, z: 4, scale: 1, color: "#6ee7a8" },
+      { type: "star", name: "Collectible", x: 0, y: 1.2, z: -4, scale: 1, color: "#ffb86b" },
+      { type: "checkpoint", name: "Middle", x: 0, y: 1, z: -8, scale: 1, color: "#9d82ff" },
+      { type: "goal", name: "Finish", x: 0, y: 2, z: -12, scale: 1, color: "#67dfff" },
+      { type: "hazard", name: "Reset Zone", x: 2, y: .12, z: -6, scale: 1, color: "#ff7c8f" }
+    ]
+  };
+  const save = async (token, payload) => fetch(base + "/api/creator-projects", {
+    method: "PUT", headers: { "content-type": "application/json", authorization: "Bearer " + token },
+    body: JSON.stringify({ project: payload })
+  });
+  const saved = await save(owner.token, project);
+  assert.equal(saved.status, 200);
+  const draft = (await saved.json()).project;
+  assert.equal(draft.objectCount, 5);
+  assert.equal(draft.name, project.name);
+
+  const ownerList = await fetch(base + "/api/creator-projects", { headers: { authorization: "Bearer " + owner.token } });
+  assert.equal(ownerList.status, 200);
+  assert.equal((await ownerList.json()).projects.length, 1);
+  const visitorList = await fetch(base + "/api/creator-projects", { headers: { authorization: "Bearer " + visitor.token } });
+  assert.equal((await visitorList.json()).projects.length, 0);
+
+  const privateDetail = await fetch(base + "/api/creator-projects/" + draft.id, { headers: { authorization: "Bearer " + owner.token } });
+  assert.equal(privateDetail.status, 200);
+  assert.deepEqual((await privateDetail.json()).project.objects.map((item) => item.type), ["spawn", "star", "checkpoint", "goal", "hazard"]);
+  const leakedDetail = await fetch(base + "/api/creator-projects/" + draft.id, { headers: { authorization: "Bearer " + visitor.token } });
+  assert.equal(leakedDetail.status, 404);
+
+  const updated = await save(owner.token, { ...project, id: draft.id, name: "Private Obby Draft v2" });
+  assert.equal(updated.status, 200);
+  assert.equal((await updated.json()).project.id, draft.id);
+  const invalid = await save(owner.token, { ...project, objects: [{ type: "script", x: 0, y: 1, z: 0, scale: 1, color: "#ffffff" }] });
+  assert.equal(invalid.status, 400);
+  assert.equal((await invalid.json()).error, "invalid_creator_object");
+
+  await service.close();
+  service = createMultiplayerServer({ authFilePath });
+  address = await service.listen();
+  base = "http://127.0.0.1:" + address.port;
+  const ownerLogin = await fetch(base + "/api/login", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "CloudDraftOwner", password: "long-password-12345" })
+  });
+  assert.equal(ownerLogin.status, 200);
+  const ownerAfterRestart = await ownerLogin.json();
+  const restoredList = await fetch(base + "/api/creator-projects", { headers: { authorization: "Bearer " + ownerAfterRestart.token } });
+  const restoredProjects = (await restoredList.json()).projects;
+  assert.equal(restoredProjects.length, 1);
+  assert.equal(restoredProjects[0].name, "Private Obby Draft v2");
+  const restoredDetail = await fetch(base + "/api/creator-projects/" + draft.id, { headers: { authorization: "Bearer " + ownerAfterRestart.token } });
+  assert.equal(restoredDetail.status, 200);
+  assert.equal((await restoredDetail.json()).project.objects[4].type, "hazard");
+
+  const visitorLogin = await fetch(base + "/api/login", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "CloudDraftVisitor", password: "long-password-12345" })
+  });
+  const visitorAfterRestart = await visitorLogin.json();
+  const strangerDelete = await fetch(base + "/api/creator-projects", {
+    method: "DELETE", headers: { "content-type": "application/json", authorization: "Bearer " + visitorAfterRestart.token },
+    body: JSON.stringify({ id: draft.id })
+  });
+  assert.equal(strangerDelete.status, 404);
+
+  const removed = await fetch(base + "/api/creator-projects", {
+    method: "DELETE", headers: { "content-type": "application/json", authorization: "Bearer " + ownerAfterRestart.token },
+    body: JSON.stringify({ id: draft.id })
+  });
+  assert.equal(removed.status, 200);
+  const empty = await fetch(base + "/api/creator-projects", { headers: { authorization: "Bearer " + ownerAfterRestart.token } });
+  assert.equal((await empty.json()).projects.length, 0);
+});
+
 test("creator accounts can publish at most five public worlds", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-world-quota-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
