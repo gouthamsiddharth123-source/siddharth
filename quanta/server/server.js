@@ -8,6 +8,7 @@ import { BUILD_BLOCK_ID_PATTERN, MAX_PLAYERS_PER_ROOM, OBJECTIVE_KEY_PATTERN, QU
 import { AuthError, createAuthStore } from "./auth-store.js";
 
 const MAX_ROOMS = 500;
+const MAX_CONNECTED_CLIENTS = 500;
 const MAX_MESSAGES_PER_SECOND = 40;
 const MAX_AUTH_ATTEMPT_BUCKETS = 4096;
 const MAX_PAYLOAD_BYTES = 2048;
@@ -260,6 +261,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
   });
 
   wss.on("connection", (socket) => {
+    if (clients.size >= MAX_CONNECTED_CLIENTS) { socket.close(1013, "server busy"); return; }
     const client = { id: randomUUID(), name: "Explorer", room: null, position: { x: 0, y: 0, z: 0, yaw: 0 }, socket, alive: true, messageWindow: Date.now(), messageCount: 0, lastQuickChatAt: 0 };
     clients.add(client);
     socket.on("pong", () => { client.alive = true; });
