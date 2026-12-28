@@ -1,6 +1,6 @@
 # QUANTA Multiplayer Server (guest-room beta)
 
-This is a WebSocket room relay for small live play sessions. It provides room joins, guest or account-authenticated player names, validated movement updates, player join/leave events, shared objectives, collaborative Build Lab blocks, a health endpoint, room limits, payload limits, origin checks, rate limiting and heartbeat cleanup.
+This is a WebSocket room relay for small live play sessions. It provides room joins, guest or account-authenticated player names, validated movement updates, player join/leave events, shared objectives, collaborative Build Lab blocks, a health endpoint, room limits, a 500-connection global cap, payload limits, origin checks, API rate limiting and heartbeat cleanup.
 
 ## Run locally
 
