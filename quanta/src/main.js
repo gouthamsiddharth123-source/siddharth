@@ -165,7 +165,7 @@ const PROFILE_STORAGE_KEY='quanta_player_profile_v1';
 function loadPlayerProfile(){const base={xp:0,coins:0,runsPlayed:0,worldsCleared:[],displayName:'Explorer',avatar:'🧑‍🚀'};try{const saved=JSON.parse(localStorage.getItem(PROFILE_STORAGE_KEY)||'{}');return {...base,...saved,displayName:typeof saved.displayName==='string'?saved.displayName.slice(0,20):base.displayName,avatar:['🧑‍🚀','🦊','🐉','🤖','🐼','🦄','🐺','🐸'].includes(saved.avatar)?saved.avatar:base.avatar,worldsCleared:Array.isArray(saved.worldsCleared)?saved.worldsCleared:[]}}catch{return base}}
 const playerProfile=loadPlayerProfile();let runComplete=false;
 function applySharedObjective(key){
- const match=/^world(0|1|3|4|5|6):(crystal|shard|crate|rune|pearl|core):(\\d+)$/.exec(key||'');
+ const match=/^world(0|1|3|4|5|6):(crystal|shard|crate|rune|pearl|core):(\d+)$/.exec(key||'');
  if(!match)return;
  const world=Number(match[1]),kind=match[2],index=Number(match[3]);
  const lists={crystal:islandCrystals,shard:dataShards,crate:supplyCrates,rune:runeKeys,pearl:pearls,core:arenaCores};
