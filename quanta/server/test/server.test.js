@@ -801,7 +801,8 @@ test("published creator worlds are public, editable by owners, and removable", a
     { type: "spawn", name: "Spawn Point", x: 0, y: 1, z: 4, scale: 1, rotationY: 0, color: "#6ee7a8" },
     { type: "checkpoint", name: "Middle Checkpoint", x: 0, y: 1, z: -6, scale: 1, rotationY: 0, color: "#9d82ff" },
     { type: "star", name: "Collectible Star", x: 1, y: 1.2, z: -10, scale: 1, rotationY: 30, color: "#ffb86b" },
-    { type: "goal", name: "Finish Gate", x: 0, y: 2, z: -14, scale: 1, rotationY: 0, color: "#67dfff" }
+    { type: "goal", name: "Finish Gate", x: 0, y: 2, z: -14, scale: 1, rotationY: 0, color: "#67dfff" },
+    { type: "hazard", name: "Reset Zone", x: 2, y: 0.12, z: -8, scale: 1, rotationY: 0, color: "#ff7c8f" }
   ] };
   const publish = await fetch(base + "/api/worlds", {
     method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
@@ -810,7 +811,7 @@ test("published creator worlds are public, editable by owners, and removable", a
   assert.equal(publish.status, 201);
   const published = (await publish.json()).world;
   assert.equal(published.name, "Crystal Garden");
-  assert.equal(published.objectCount, 6);
+  assert.equal(published.objectCount, 7);
 
   const catalog = await fetch(base + "/api/worlds");
   assert.equal(catalog.status, 200);
@@ -821,13 +822,14 @@ test("published creator worlds are public, editable by owners, and removable", a
   const detail = await fetch(base + "/api/worlds/" + published.id);
   assert.equal(detail.status, 200);
   const detailWorld = (await detail.json()).world;
-  assert.deepEqual(detailWorld.objects.map((item) => item.type), ["box", "sphere", "spawn", "checkpoint", "star", "goal"]);
+  assert.deepEqual(detailWorld.objects.map((item) => item.type), ["box", "sphere", "spawn", "checkpoint", "star", "goal", "hazard"]);
   assert.equal(detailWorld.objects[0].rotationY, 90);
   assert.equal(detailWorld.objects[1].rotationY, 45);
   assert.equal(detailWorld.objects[2].name, "Spawn Point");
   assert.equal(detailWorld.objects[3].name, "Middle Checkpoint");
   assert.equal(detailWorld.objects[4].name, "Collectible Star");
   assert.equal(detailWorld.objects[5].name, "Finish Gate");
+  assert.equal(detailWorld.objects[6].name, "Reset Zone");
   assert.equal(detailWorld.thumbnail, project.thumbnail);
   assert.equal(detailWorld.genre, "Adventure");
 
