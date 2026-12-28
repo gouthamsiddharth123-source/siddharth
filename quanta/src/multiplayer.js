@@ -59,7 +59,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
   const connectButton = makeButton("CONNECT", "#125878");
   const leaveButton = makeButton("DISCONNECT", "#263849");
   const note = document.createElement("small");
-  note.textContent = "Guest beta: no accounts, saved multiplayer data, voice chat or authoritative physics yet.";
+  note.textContent = "Signed-in QUANTA accounts use their account username in rooms. Guests can still join; movement and race results are not server-authoritative.";
   note.style.cssText = "display:block;margin-top:10px;color:#91adbd;font-size:9px;line-height:1.5";
   panel.append(title, hint, status, roster, actions, note);
   button.addEventListener("click", () => { panel.style.display = panel.style.display === "none" ? "block" : "none"; });
@@ -150,7 +150,12 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     const room = base + "-w" + getWorld();
     clearRemotes();
     joined = false;
-    socket.send(JSON.stringify({ type: "join", room, name: getName() }));
+    let accountToken=null;
+    try {
+      const saved=JSON.parse(sessionStorage.getItem("quanta_account_session_v1")||"null");
+      if(saved&&typeof saved.token==="string"&&/^[A-Za-z0-9_-]{30,80}$/.test(saved.token))accountToken=saved.token;
+    } catch {}
+    socket.send(JSON.stringify({ type: "join", room, name: getName(), ...(accountToken?{token:accountToken}:{}) }));
     status.textContent = "Joining " + room + "…";
     lastWorld = getWorld();
   }
