@@ -1,6 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { AVATAR_IDS, AVATAR_OPTIONS, isKnownAvatar, normalizeAvatar, pickRandomAvatar } from "../../src/avatar-catalog.js";
+
+const mainSource = await readFile(new URL("../../src/main.js", import.meta.url), "utf8");
+const indexSource = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+
+test("Avatar Studio picker, save sync, and Plus shortcut are wired into the app", () => {
+  assert.match(mainSource, /avatarChoices\.forEach\(/);
+  assert.match(mainSource, /pickRandomAvatar\(selectedAvatar\)/);
+  assert.match(mainSource, /savePlayerProfile\(\);scheduleCloudProfileSync\(\);updatePlayerProfileUI\(\)/);
+  assert.match(indexSource, /id="openAvatarStudioFromPlus"/);
+  assert.match(mainSource, /#openAvatarStudioFromPlus/);
+});
 
 test("avatar catalog has twelve unique, labelled choices", () => {
   assert.equal(AVATAR_OPTIONS.length, 12);
