@@ -18,6 +18,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
   let database = null;
   let databaseLoadPromise = null;
   let writeQueue = Promise.resolve();
+  const pendingUsernames = new Set();
 
   async function load() {
     if (database) return database;
@@ -64,13 +65,20 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (typeof username !== "string" || !USERNAME_PATTERN.test(username)) throw new AuthError("invalid_username");
       if (typeof password !== "string" || password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) throw new AuthError("invalid_password");
       const key = username.toLowerCase();
-      if (db.accounts[key]) throw new AuthError("username_unavailable", 409);
-      const salt = randomBytes(16);
-      const derived = await scrypt(password, salt, 64);
-      const account = { id: randomUUID(), username, salt: salt.toString("hex"), passwordHash: derived.toString("hex"), createdAt: new Date().toISOString(), profile: null, friends: [] };
-      db.accounts[key] = account;
-      await persist();
-      return issueSession(account);
+      if (db.accounts[key] || pendingUsernames.has(key)) throw new AuthError("username_unavailable", 409);
+      pendingUsernames.add(key);
+      try {
+        const salt = randomBytes(16);
+        const derived = await scrypt(password, salt, 64);
+        // Recheck after the async password hash so concurrent registrations cannot overwrite one another.
+        if (db.accounts[key]) throw new AuthError("username_unavailable", 409);
+        const account = { id: randomUUID(), username, salt: salt.toString("hex"), passwordHash: derived.toString("hex"), createdAt: new Date().toISOString(), profile: null, friends: [] };
+        db.accounts[key] = account;
+        await persist();
+        return issueSession(account);
+      } finally {
+        pendingUsernames.delete(key);
+      }
     },
     async login(username, password) {
       const db = await load();
