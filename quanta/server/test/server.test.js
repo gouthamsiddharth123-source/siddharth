@@ -215,3 +215,41 @@ test("Build Lab rejects invalid block geometry and enforces the room block limit
   assert.equal((await overflow).code, "build_limit");
   assert.equal(service.rooms.get("build-limit").buildBlocks.size, 48);
 });
+
+\ntest("Sky Racers state is relayed and included for late joiners", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const first = await connect(url), second = await connect(url), late = await connect(url);
+  t.after(() => { first.close(); second.close(); late.close(); });
+  const joinA = waitForMessage(first, (m) => m.type === "joined");
+  first.send(JSON.stringify({ type: "join", room: "race-room", name: "Pilot A" }));
+  await joinA;
+  const joinB = waitForMessage(second, (m) => m.type === "joined");
+  second.send(JSON.stringify({ type: "join", room: "race-room", name: "Pilot B" }));
+  await joinB;
+  const update = waitForMessage(second, (m) => m.type === "race-state");
+  const state = { type: "race", position: { x: 3, y: 8, z: -4, yaw: 1.2 }, progress: .42, lane: 1.1, speed: 22, laps: 1 };
+  first.send(JSON.stringify(state));
+  assert.equal((await update).racer.progress, .42);
+  const lateJoin = waitForMessage(late, (m) => m.type === "joined");
+  late.send(JSON.stringify({ type: "join", room: "race-room", name: "Late Pilot" }));
+  assert.equal((await lateJoin).racePlayers.length, 1);
+  assert.equal(service.rooms.get("race-room").racers.size, 1);
+});
+
+test("Sky Racers rejects out-of-range race state", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const joined = waitForMessage(socket, (m) => m.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "race-invalid", name: "Pilot" }));
+  await joined;
+  const error = waitForMessage(socket, (m) => m.type === "error");
+  socket.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 1.4, lane: 0, speed: 10, laps: 0 }));
+  assert.equal((await error).code, "invalid_message");
+  assert.equal(service.rooms.get("race-invalid").racers.size, 0);
+});
