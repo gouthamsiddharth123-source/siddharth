@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { WebSocket } from "ws";
 import { createMultiplayerServer } from "../server.js";
 
@@ -253,4 +256,61 @@ test("Sky Racers rejects out-of-range race state", async (t) => {
   socket.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 1.4, lane: 0, speed: 10, laps: 0 }));
   assert.equal((await error).code, "invalid_message");
   assert.equal(service.rooms.get("race-invalid").racers.size, 0);
+});
+
+
+test("HTTP account API registers, saves, logs in and restores a cloud profile", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-api-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const authFilePath = join(directory, "accounts.json");
+  const service = createMultiplayerServer({ authFilePath });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const base = `http://127.0.0.1:${address.port}`;
+  const request = (path, options = {}) => fetch(base + path, options);
+  const json = (method, body, token) => ({
+    method,
+    headers: { "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}) },
+    body: JSON.stringify(body)
+  });
+
+  const registration = await request("/api/register", json("POST", { username: "CloudPilot", password: "a-long-cloud-password-123" }));
+  assert.equal(registration.status, 201);
+  const created = await registration.json();
+  assert.equal(created.username, "CloudPilot");
+  assert.equal(typeof created.token, "string");
+
+  const profile = { xp: 375, coins: 42, worldsCleared: [0, 3], displayName: "Cloud Pilot" };
+  const save = await request("/api/profile", json("PUT", { profile }, created.token));
+  assert.equal(save.status, 200);
+  assert.deepEqual((await save.json()).profile, profile);
+
+  const logout = await request("/api/logout", json("POST", {}, created.token));
+  assert.equal(logout.status, 200);
+  const denied = await request("/api/profile", { headers: { authorization: "Bearer " + created.token } });
+  assert.equal(denied.status, 401);
+
+  await service.close();
+  const restarted = createMultiplayerServer({ authFilePath });
+  const nextAddress = await restarted.listen();
+  t.after(() => restarted.close());
+  const login = await fetch(`http://127.0.0.1:${nextAddress.port}/api/login`, json("POST", { username: "cloudpilot", password: "a-long-cloud-password-123" }));
+  assert.equal(login.status, 200);
+  const signedIn = await login.json();
+  const restored = await fetch(`http://127.0.0.1:${nextAddress.port}/api/profile`, { headers: { authorization: "Bearer " + signedIn.token } });
+  assert.equal(restored.status, 200);
+  assert.deepEqual((await restored.json()).profile, profile);
+});
+
+test("HTTP account API rejects unauthenticated profile writes and oversized bodies", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-api-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json") });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const base = `http://127.0.0.1:${address.port}`;
+  const unauthorized = await fetch(base + "/api/profile", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ profile: { xp: 1 } }) });
+  assert.equal(unauthorized.status, 401);
+  const oversized = await fetch(base + "/api/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "Pilot", password: "x".repeat(41000) }) });
+  assert.equal(oversized.status, 413);
 });
