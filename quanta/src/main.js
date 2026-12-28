@@ -137,7 +137,7 @@ function placeBuildBlock(){if(buildBlocks.length>=48){toast('Build limit reached
 function undoBuildBlock(){const block=buildBlocks.pop();if(block){if(block.userData.buildId)multiplayer.removeBuildBlock(block.userData.buildId);buildWorld.remove(block);block.geometry.dispose();block.material.dispose();saveBuildBlueprint();toast('Last block removed')}else toast('Nothing to undo')}
 /* QUANTA BUILD BLUEPRINT SAVE v1: persist up to 48 blocks locally on this device. */
 const BUILD_BLUEPRINT_KEY='quanta_build_blueprint_v1';
-function saveBuildBlueprint(){try{localStorage.setItem(BUILD_BLUEPRINT_KEY,JSON.stringify(buildBlocks.map(b=>({x:b.position.x,y:b.position.y,z:b.position.z,shape:b.userData.shapeIndex??0,colour:b.userData.paletteIndex??0,id:b.userData.buildId||makeBuildBlockId()}))))}catch(e){toast('Blueprint save unavailable on this device')}}
+function saveBuildBlueprint(){try{localStorage.setItem(BUILD_BLUEPRINT_KEY,JSON.stringify(buildBlocks.map(b=>({x:b.position.x,y:b.position.y,z:b.position.z,shape:b.userData.shapeIndex??0,colour:b.userData.paletteIndex??0,id:b.userData.buildId||makeBuildBlockId()}))));scheduleCloudProfileSync()}catch(e){toast('Blueprint save unavailable on this device')}}
 function loadBuildBlueprint(){try{const stored=JSON.parse(localStorage.getItem(BUILD_BLUEPRINT_KEY)||'[]'),saved=Array.isArray(stored)?stored:(stored&&stored.format==='quanta-blueprint'&&stored.version===1&&Array.isArray(stored.blocks)?stored.blocks:[]);saved.slice(0,48).forEach(item=>{if(!item||![item.x,item.y,item.z].every(Number.isFinite)||Math.abs(item.x)>37||Math.abs(item.z)>37)return;const shape=Number.isInteger(item.shape)&&buildShapes[item.shape]?item.shape:0,colour=Number.isInteger(item.colour)&&buildPalette[item.colour]!==undefined?item.colour:0;const mesh=new THREE.Mesh(buildShapes[shape].make(),new THREE.MeshStandardMaterial({color:buildPalette[colour],roughness:.48,metalness:.18,emissive:buildPalette[colour],emissiveIntensity:.08}));mesh.position.set(item.x,THREE.MathUtils.clamp(item.y,.45,35),item.z);mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.shapeIndex=shape;mesh.userData.paletteIndex=colour;mesh.userData.buildId=typeof item.id==="string"&&/^[A-Za-z0-9_-]{8,64}$/.test(item.id)?item.id:makeBuildBlockId();buildWorld.add(mesh);buildBlocks.push(mesh)})}catch(e){try{localStorage.removeItem(BUILD_BLUEPRINT_KEY)}catch(_){}}}
 function disposeBuildMesh(block){buildWorld.remove(block);block.geometry?.dispose();if(Array.isArray(block.material))block.material.forEach(m=>m.dispose());else block.material?.dispose()}
 function addSharedBuildBlock(item){if(!item||typeof item.id!=="string"||!/^[A-Za-z0-9_-]{8,64}$/.test(item.id)||buildBlocks.some(b=>b.userData.buildId===item.id)||buildBlocks.length>=48)return;const {x,y,z,shape,colour}=item;if(![x,y,z].every(Number.isFinite)||Math.abs(x)>37||Math.abs(z)>37||y<.45||y>35||!Number.isInteger(shape)||shape<0||shape>2||!Number.isInteger(colour)||colour<0||colour>4)return;const block=new THREE.Mesh(buildShapes[shape].make(),new THREE.MeshStandardMaterial({color:buildPalette[colour],roughness:.48,metalness:.18,emissive:buildPalette[colour],emissiveIntensity:.08}));block.position.set(x,y,z);block.castShadow=true;block.receiveShadow=true;block.userData.shapeIndex=shape;block.userData.paletteIndex=colour;block.userData.buildId=item.id;buildWorld.add(block);buildBlocks.push(block)}
@@ -287,7 +287,7 @@ let runStartedAt=0;
 const runTimerHud=document.createElement('div');runTimerHud.style.cssText='position:fixed;z-index:10;left:50%;top:92px;transform:translateX(-50%);padding:9px 14px;border:1px solid #ffffff2c;border-radius:999px;background:#081725cc;color:#effaff;font:700 11px/1.4 system-ui;letter-spacing:.04em;display:none;pointer-events:none';root.appendChild(runTimerHud);
 function formatGameTime(seconds){const value=Math.max(0,seconds);const minutes=Math.floor(value/60);return String(minutes).padStart(2,'0')+':'+(value-minutes*60).toFixed(1).padStart(4,'0')}
 function updateRunTimer(){const elapsed=runStartedAt?(Date.now()-runStartedAt)/1000:null;const best=Number(bestWorldTimes[selectedWorld]);runTimerHud.textContent='TIME '+(elapsed===null?'00:00.0':formatGameTime(elapsed))+'  ·  BEST '+(best?formatGameTime(best):'--:--.-')}
-function saveBestRunTime(){if(!runStartedAt)return;const elapsed=(Date.now()-runStartedAt)/1000;const previous=Number(bestWorldTimes[selectedWorld]);const isRecord=!previous||elapsed<previous;if(isRecord){bestWorldTimes[selectedWorld]=elapsed;try{localStorage.setItem(BEST_TIME_KEY,JSON.stringify(bestWorldTimes))}catch{}}runStartedAt=0;updateRunTimer();if(isRecord)toast('NEW PERSONAL BEST · '+formatGameTime(elapsed))}
+function saveBestRunTime(){if(!runStartedAt)return;const elapsed=(Date.now()-runStartedAt)/1000;const previous=Number(bestWorldTimes[selectedWorld]);const isRecord=!previous||elapsed<previous;if(isRecord){bestWorldTimes[selectedWorld]=elapsed;try{localStorage.setItem(BEST_TIME_KEY,JSON.stringify(bestWorldTimes));scheduleCloudProfileSync()}catch{}}runStartedAt=0;updateRunTimer();if(isRecord)toast('NEW PERSONAL BEST · '+formatGameTime(elapsed))}
 function updateDailyHud(){dailyHud.textContent=playerProfile.dailyClaimed?'DAILY MISSION COMPLETE · +75 XP · +25 COINS':'DAILY MISSION · Visit 2 different worlds · '+Math.min(2,playerProfile.dailyWorlds.length)+'/2'}
 updateDailyHud();
 const ACCOUNT_SESSION_KEY='quanta_account_session_v1',ACCOUNT_API_KEY='quanta_account_api_v1';
@@ -317,7 +317,7 @@ function applyCloudCosmetics(cloud){
   if(typeof cloud.displayName!=='string'||!avatars.includes(cloud.avatar)||!frames.includes(cloud.avatarFrame))return false;
   playerProfile.displayName=cloud.displayName.trim().slice(0,20)||'Explorer';
   playerProfile.avatar=cloud.avatar;playerProfile.avatarFrame=cloud.avatarFrame;
- }else if(cloud.type==='quanta-player-profile'&&cloud.version===2){
+ }else if(cloud.type==='quanta-player-profile'&&(cloud.version===2||cloud.version===3)){
   if(typeof cloud.displayName!=='string'||!avatars.includes(cloud.avatar)||!frames.includes(cloud.avatarFrame))return false;
   const bounded=(value,max)=>Number.isFinite(value)?Math.max(0,Math.min(max,Math.floor(value))):0;
   playerProfile.displayName=cloud.displayName.trim().slice(0,20)||'Explorer';
@@ -330,12 +330,41 @@ function applyCloudCosmetics(cloud){
   playerProfile.achievements=Array.isArray(cloud.achievements)?[...new Set(cloud.achievements.filter(v=>typeof v==='string'&&v.length<=48))].slice(0,64):[];
   playerProfile.dailyWorlds=Array.isArray(cloud.dailyWorlds)?[...new Set(cloud.dailyWorlds.filter(v=>Number.isInteger(v)&&v>=0&&v<8))].slice(0,8):[];
   playerProfile.dailyClaimed=cloud.dailyClaimed===true;
+  if(cloud.version===3){
+   const blueprint=Array.isArray(cloud.buildBlueprint)?cloud.buildBlueprint.filter(item=>item&&[item.x,item.y,item.z].every(Number.isFinite)&&Math.abs(item.x)<=37&&Math.abs(item.z)<=37&&item.y>=.45&&item.y<=35&&Number.isInteger(item.shape)&&item.shape>=0&&item.shape<3&&Number.isInteger(item.colour)&&item.colour>=0&&item.colour<5&&typeof item.id==='string'&&/^[A-Za-z0-9_-]{8,64}$/.test(item.id)).slice(0,48):[];
+   const checkpoints={};
+   if(cloud.checkpoints&&typeof cloud.checkpoints==='object'&&!Array.isArray(cloud.checkpoints)){
+    for(const [key,cp] of Object.entries(cloud.checkpoints)){const world=Number(key);if(Number.isInteger(world)&&world>=0&&world<8&&cp&&cp.position&&[cp.position.x,cp.position.y,cp.position.z,cp.yaw,cp.pitch].every(Number.isFinite)&&Math.abs(cp.position.x)<=90&&Math.abs(cp.position.z)<=90&&cp.position.y>=-30&&cp.position.y<=60)checkpoints[world]={world,position:{x:cp.position.x,y:cp.position.y,z:cp.position.z},yaw:cp.yaw,pitch:cp.pitch,savedAt:Number.isFinite(cp.savedAt)?Math.max(0,Math.min(Date.now(),cp.savedAt)):Date.now()}}
+   }
+   const times={};
+   if(cloud.bestWorldTimes&&typeof cloud.bestWorldTimes==='object'&&!Array.isArray(cloud.bestWorldTimes)){
+    for(const [key,value] of Object.entries(cloud.bestWorldTimes)){const world=Number(key);if(Number.isInteger(world)&&world>=0&&world<8&&Number.isFinite(value)&&value>0&&value<=86400)times[world]=value}
+   }
+   try{
+    localStorage.setItem('quanta_build_blueprint_v1',JSON.stringify(blueprint));
+    localStorage.setItem('quanta_checkpoints_by_world_v1',JSON.stringify(checkpoints));
+    localStorage.setItem('quanta_best_times_v1',JSON.stringify(times));
+    if(typeof savedCheckpoints==='object'){for(const key of Object.keys(savedCheckpoints))delete savedCheckpoints[key];Object.assign(savedCheckpoints,checkpoints);savedCheckpoint=savedCheckpoints[selectedWorld]||null}
+    bestWorldTimes=times;
+   }catch{}
+   if(selectedWorld===7&&active&&typeof disposeBuildMesh==='function'&&Array.isArray(buildBlocks)){
+    buildBlocks.forEach(disposeBuildMesh);buildBlocks.length=0;loadBuildBlueprint();
+   }
+  }
  }else return false;
  applyAvatarAppearance(playerProfile.avatar,playerProfile.avatarFrame);
  savePlayerProfile();updatePlayerProfileUI();updateAchievementChecks();refreshWorldCardStats();renderWorldCards();updateDailyHud();
  return true;
 }
-function currentCloudCosmetics(){return {type:'quanta-player-profile',version:2,displayName:playerProfile.displayName,avatar:playerProfile.avatar,avatarFrame:playerProfile.avatarFrame,xp:playerProfile.xp,coins:playerProfile.coins,runsPlayed:playerProfile.runsPlayed,totalCollectibles:playerProfile.totalCollectibles||0,worldsCleared:playerProfile.worldsCleared,achievements:playerProfile.achievements||[],dailyWorlds:playerProfile.dailyWorlds||[],dailyClaimed:playerProfile.dailyClaimed===true}}
+function currentCloudCosmetics(){
+ const safeRead=(key,fallback)=>{try{const value=JSON.parse(localStorage.getItem(key)||'null');return value??fallback}catch{return fallback}};
+ const rawBlueprint=safeRead('quanta_build_blueprint_v1',[]),buildBlueprint=(Array.isArray(rawBlueprint)?rawBlueprint:[]).filter(item=>item&&[item.x,item.y,item.z].every(Number.isFinite)&&Math.abs(item.x)<=37&&Math.abs(item.z)<=37&&item.y>=.45&&item.y<=35&&Number.isInteger(item.shape)&&item.shape>=0&&item.shape<3&&Number.isInteger(item.colour)&&item.colour>=0&&item.colour<5&&typeof item.id==='string'&&/^[A-Za-z0-9_-]{8,64}$/.test(item.id)).slice(0,48);
+ const rawCheckpoints=safeRead('quanta_checkpoints_by_world_v1',{}),checkpoints={};
+ if(rawCheckpoints&&typeof rawCheckpoints==='object'&&!Array.isArray(rawCheckpoints))for(const [key,cp] of Object.entries(rawCheckpoints)){const world=Number(key);if(Number.isInteger(world)&&world>=0&&world<8&&cp&&cp.position&&[cp.position.x,cp.position.y,cp.position.z,cp.yaw,cp.pitch].every(Number.isFinite)&&Math.abs(cp.position.x)<=90&&Math.abs(cp.position.z)<=90&&cp.position.y>=-30&&cp.position.y<=60)checkpoints[world]={world,position:{x:cp.position.x,y:cp.position.y,z:cp.position.z},yaw:cp.yaw,pitch:cp.pitch,savedAt:Number.isFinite(cp.savedAt)?Math.max(0,Math.min(Date.now(),cp.savedAt)):0};
+ const rawTimes=safeRead('quanta_best_times_v1',{}),bestTimes={};
+ if(rawTimes&&typeof rawTimes==='object'&&!Array.isArray(rawTimes))for(const [key,value] of Object.entries(rawTimes)){const world=Number(key);if(Number.isInteger(world)&&world>=0&&world<8&&Number.isFinite(value)&&value>0&&value<=86400)bestTimes[world]=value}
+ return {type:'quanta-player-profile',version:3,displayName:playerProfile.displayName,avatar:playerProfile.avatar,avatarFrame:playerProfile.avatarFrame,xp:playerProfile.xp,coins:playerProfile.coins,runsPlayed:playerProfile.runsPlayed,totalCollectibles:playerProfile.totalCollectibles||0,worldsCleared:playerProfile.worldsCleared,achievements:playerProfile.achievements||[],dailyWorlds:playerProfile.dailyWorlds||[],dailyClaimed:playerProfile.dailyClaimed===true,buildBlueprint,checkpoints,bestWorldTimes:bestTimes}
+}
 let cloudSyncTimer=null,cloudSyncBusy=false,cloudSyncQueued=false;
 function scheduleCloudProfileSync(){
  if(!accountSession||!accountSession.token)return;
@@ -497,7 +526,7 @@ function validCheckpoint(cp,world){return Number.isInteger(world)&&world>=0&&wor
 try{const saved=JSON.parse(localStorage.getItem(CHECKPOINTS_KEY)||'{}');if(saved&&typeof saved==='object'&&!Array.isArray(saved))for(const [key,value] of Object.entries(saved)){const world=Number(key);if(validCheckpoint(value,world))savedCheckpoints[world]=value}}catch{}
 try{const legacy=JSON.parse(localStorage.getItem('quanta_checkpoint_v1')||'null');if(legacy&&validCheckpoint(legacy,legacy.world)&&!savedCheckpoints[legacy.world])savedCheckpoints[legacy.world]=legacy}catch{}
 let savedCheckpoint=savedCheckpoints[selectedWorld]||null;
-function persistWorldCheckpoints(){try{localStorage.setItem(CHECKPOINTS_KEY,JSON.stringify(savedCheckpoints))}catch{}}
+function persistWorldCheckpoints(){try{localStorage.setItem(CHECKPOINTS_KEY,JSON.stringify(savedCheckpoints));scheduleCloudProfileSync()}catch{}}
 function saveCheckpoint(){if(!active||selectedWorld===2){toast('Checkpoint unavailable in Sky Racers');return}savedCheckpoint={world:selectedWorld,position:{x:player.position.x,y:player.position.y,z:player.position.z},yaw,pitch,savedAt:Date.now()};savedCheckpoints[selectedWorld]=savedCheckpoint;persistWorldCheckpoints();toast('Checkpoint saved for '+worldData[selectedWorld][0])}
 function restoreCheckpoint(){savedCheckpoint=savedCheckpoints[selectedWorld]||null;if(!savedCheckpoint){spawnPlayer();savedCheckpoint={world:selectedWorld,position:{x:player.position.x,y:player.position.y,z:player.position.z},yaw,pitch};savedCheckpoints[selectedWorld]=savedCheckpoint;persistWorldCheckpoints()}else{player.position.set(savedCheckpoint.position.x,savedCheckpoint.position.y,savedCheckpoint.position.z);yaw=savedCheckpoint.yaw;pitch=savedCheckpoint.pitch;velY=0;onGround=true}toast('Checkpoint restored')}
 const saveCpButton=document.createElement('button');saveCpButton.type='button';saveCpButton.textContent='SAVE CP';saveCpButton.onclick=saveCheckpoint;document.querySelector('.gamebar').appendChild(saveCpButton);document.querySelector('.gamebar').style.flexWrap='wrap';document.querySelector('.gamebar').style.justifyContent='center';document.querySelector('.gamebar').style.maxWidth='min(94vw,720px)';
