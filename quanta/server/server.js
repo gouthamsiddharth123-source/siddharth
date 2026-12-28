@@ -373,6 +373,12 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         if (!room) return;
         const previous = room.racers.get(client.id);
         const now = Date.now();
+        // A newly joined racer must begin at the start line; never trust a
+        // first packet that claims completed laps or substantial progress.
+        if (!previous && (message.laps !== 0 || message.progress > 0.025 || message.speed > 5)) {
+          send(socket, { type: "error", code: "race_state_rejected" });
+          return;
+        }
         if (previous) {
           const elapsed = Math.min(2, Math.max(0, (now - previous.updatedAt) / 1000));
           const lapDelta = message.laps - previous.laps;
