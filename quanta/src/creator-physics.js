@@ -17,3 +17,9 @@ export function findSpawnHeight(x, z, markerY, platforms, { radius = 0.36, maxVe
 
   return bestHeight;
 }
+
+export function clampPlayCameraDistance(value, { minimum = 4, maximum = 14, fallback = 7 } = {}) {
+  if (![minimum, maximum, fallback].every(Number.isFinite) || minimum < 1 || maximum < minimum || fallback < minimum || fallback > maximum) return 7;
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(maximum, Math.max(minimum, value));
+}
