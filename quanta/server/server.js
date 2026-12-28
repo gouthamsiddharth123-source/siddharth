@@ -21,8 +21,24 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
   const clients = new Set();
   const allowed = new Set(allowedOrigins);
   const httpServer = createServer(async (request, response) => {
-    const sendJson = (status, body) => { response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" }); response.end(JSON.stringify(body)); };
+    const origin = request.headers.origin;
+    const originAllowed = !origin || allowed.has(origin);
+    const corsHeaders = origin && allowed.has(origin) ? {
+      "access-control-allow-origin": origin,
+      "access-control-allow-methods": "GET, POST, PUT, OPTIONS",
+      "access-control-allow-headers": "Authorization, Content-Type",
+      "access-control-max-age": "600",
+      "vary": "Origin"
+    } : {};
+    const sendJson = (status, body) => { response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff", ...corsHeaders }); response.end(JSON.stringify(body)); };
     if (request.url?.startsWith("/api/")) {
+      if (!originAllowed) { sendJson(403, { error: "origin_not_allowed" }); return; }
+      if (request.method === "OPTIONS") {
+        if (!origin) { response.writeHead(403, { "cache-control": "no-store" }); response.end(); return; }
+        response.writeHead(204, { ...corsHeaders, "cache-control": "no-store" });
+        response.end();
+        return;
+      }
       const now = Date.now(), ip = request.socket.remoteAddress || "unknown";
       const window = authAttempts.get(ip) || { start: now, count: 0 };
       if (now - window.start > 60000) { window.start = now; window.count = 0; }
