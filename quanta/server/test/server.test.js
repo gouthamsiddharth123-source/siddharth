@@ -780,10 +780,11 @@ test("concurrent registrations cannot overwrite the same username", async (t) =>
 
 test("published creator worlds are public, editable by owners, and removable", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-published-worlds-"));
-  const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json") });
-  const address = await service.listen();
+  const authFilePath = join(directory, "accounts.json");
+  let service = createMultiplayerServer({ authFilePath });
+  let address = await service.listen();
   t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
-  const base = "http://127.0.0.1:" + address.port;
+  let base = "http://127.0.0.1:" + address.port;
   const register = async (username) => {
     const response = await fetch(base + "/api/register", {
       method: "POST", headers: { "content-type": "application/json" },
@@ -833,8 +834,22 @@ test("published creator worlds are public, editable by owners, and removable", a
     body: JSON.stringify({ id: published.id })
   });
   assert.equal(strangerDelete.status, 404);
+
+  await service.close();
+  service = createMultiplayerServer({ authFilePath });
+  address = await service.listen();
+  base = "http://127.0.0.1:" + address.port;
+  const afterRestart = await fetch(base + "/api/worlds/" + published.id);
+  assert.equal(afterRestart.status, 200);
+  assert.equal((await afterRestart.json()).world.name, "Crystal Garden Updated");
+  const ownerLogin = await fetch(base + "/api/login", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "WorldBuilder", password: "a-long-password-12345" })
+  });
+  assert.equal(ownerLogin.status, 200);
+  const ownerAfterRestart = await ownerLogin.json();
   const removed = await fetch(base + "/api/worlds", {
-    method: "DELETE", headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
+    method: "DELETE", headers: { "content-type": "application/json", authorization: "Bearer " + ownerAfterRestart.token },
     body: JSON.stringify({ id: published.id })
   });
   assert.equal(removed.status, 200);
