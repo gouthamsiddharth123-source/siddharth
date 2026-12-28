@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findSpawnHeight } from "../../src/creator-physics.js";
+import { clampPlayCameraDistance, findSpawnHeight } from "../../src/creator-physics.js";
 
 test("spawn height chooses the nearby platform surface under a marker", () => {
   const platforms = [
@@ -41,4 +41,24 @@ test("spawn height safely falls back for invalid inputs", () => {
   assert.equal(findSpawnHeight(NaN, 0, 1, []), 0);
   assert.equal(findSpawnHeight(0, 0, 1, null), 0);
   assert.equal(findSpawnHeight(0, 0, 1, [{ minX: 1, maxX: -1, minZ: 0, maxZ: 1, top: 1 }]), 0);
+});
+
+
+test("playtest camera zoom stays within safe near and far distances", () => {
+  assert.equal(clampPlayCameraDistance(2), 4);
+  assert.equal(clampPlayCameraDistance(7), 7);
+  assert.equal(clampPlayCameraDistance(28), 14);
+});
+
+test("playtest camera zoom uses a safe default for invalid values", () => {
+  assert.equal(clampPlayCameraDistance(NaN), 7);
+  assert.equal(clampPlayCameraDistance(Infinity), 7);
+  assert.equal(clampPlayCameraDistance("8"), 7);
+});
+
+test("playtest camera zoom supports a validated custom range", () => {
+  assert.equal(clampPlayCameraDistance(9, { minimum: 6, maximum: 10, fallback: 8 }), 9);
+  assert.equal(clampPlayCameraDistance(3, { minimum: 6, maximum: 10, fallback: 8 }), 6);
+  assert.equal(clampPlayCameraDistance(12, { minimum: 6, maximum: 10, fallback: 8 }), 10);
+  assert.equal(clampPlayCameraDistance(12, { minimum: 11, maximum: 10, fallback: 8 }), 7);
 });
