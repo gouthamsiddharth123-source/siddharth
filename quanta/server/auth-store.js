@@ -155,6 +155,17 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       await persist();
       return { accepted: accept, username: sender?.username || null };
     },
+    async cancelFriendRequest(token, requestId) {
+      const session = sessions.get(token);
+      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (typeof requestId !== "string") throw new AuthError("invalid_friend_request");
+      const db = await load();
+      const index = db.friendRequests.findIndex((item) => item.id === requestId && item.fromId === session.accountId);
+      if (index < 0) throw new AuthError("friend_request_not_found", 404);
+      db.friendRequests.splice(index, 1);
+      await persist();
+      return { cancelled: true };
+    },
     async removeFriend(token, friendId) {
       const session = sessions.get(token);
       if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
