@@ -68,6 +68,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         if (!room) {
           if (rooms.size >= MAX_ROOMS) { send(socket, { type: "error", code: "server_full" }); return; }
           room = new Map();
+          room.objectives = new Set();
           rooms.set(message.room, room);
         }
         if (room.size >= MAX_PLAYERS_PER_ROOM) { send(socket, { type: "error", code: "room_full" }); if (!room.size) rooms.delete(message.room); return; }
@@ -75,12 +76,21 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         client.name = normalizeDisplayName(message.name);
         client.position = { x: 0, y: 0, z: 0, yaw: 0 };
         room.set(client.id, client);
-        send(socket, { type: "joined", room: client.room, selfId: client.id, players: [...room.values()].filter((peer) => peer !== client).map(({ id, name, position }) => ({ id, name, position })) });
+        send(socket, { type: "joined", room: client.room, selfId: client.id, players: [...room.values()].filter((peer) => peer !== client).map(({ id, name, position }) => ({ id, name, position })), objectives: [...room.objectives] });
         for (const peer of room.values()) if (peer !== client) send(peer.socket, { type: "player-joined", player: { id: client.id, name: client.name, position: client.position } });
         return;
       }
 
       if (message.type === "leave") { leaveRoom(client); send(socket, { type: "left" }); return; }
+      if (message.type === "objective") {
+        if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
+        const room = rooms.get(client.room);
+        if (!room) return;
+        if (room.objectives.has(message.key)) { send(socket, { type: "objective-already-collected", key: message.key }); return; }
+        room.objectives.add(message.key);
+        for (const peer of room.values()) send(peer.socket, { type: "objective-collected", key: message.key, collectorId: client.id });
+        return;
+      }
       if (message.type === "move") {
         if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
         client.position = message.position;
