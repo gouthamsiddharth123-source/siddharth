@@ -39,6 +39,20 @@ test("health endpoint reports service state", async (t) => {
   assert.deepEqual(await response.json(), { ok: true, service: "quanta-multiplayer", rooms: 0, players: 0 });
 });
 
+test("API rate limiting caps repeated requests from one client address", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `http://127.0.0.1:${address.port}/api/profile`;
+  let lastResponse;
+  for (let attempt = 0; attempt < 21; attempt += 1) {
+    lastResponse = await fetch(url, { headers: { connection: "close" } });
+    if (attempt < 20) assert.equal(lastResponse.status, 401);
+  }
+  assert.equal(lastResponse.status, 429);
+  assert.deepEqual(await lastResponse.json(), { error: "rate_limited" });
+});
+
 test("two guest players can join a room and exchange movement", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
