@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AVATAR_IDS, AVATAR_OPTIONS, isKnownAvatar } from './avatar-catalog.js';
 import { createMultiplayerPanel } from './multiplayer.js';
 import { createCreatorStudio } from './creator-studio.js';
 import { createCommunityWorlds } from './community-worlds.js';
@@ -170,7 +171,7 @@ const arms=[],legs=[];for(let side of [-1,1]){let arm=part(new THREE.CapsuleGeom
 const backpack=part(new THREE.BoxGeometry(.62,.72,.27),glow,[0,1.55,.42]);backpack.material=glow;
 const keys={};let active=false,selectedWorld=0,yaw=0,pitch=.18,velY=0,onGround=true,jumpCount=0,walk=0,lastX=0,lastY=0,drag=false,stamina=100,landingPulse=0;
 const PROFILE_STORAGE_KEY='quanta_player_profile_v1';
-function loadPlayerProfile(){const base={xp:0,coins:0,runsPlayed:0,worldsCleared:[],displayName:'Explorer',avatar:'🧑‍🚀',avatarFrame:'aurora'};try{const saved=JSON.parse(localStorage.getItem(PROFILE_STORAGE_KEY)||'{}');return {...base,...saved,displayName:typeof saved.displayName==='string'?saved.displayName.slice(0,20):base.displayName,avatar:['🧑‍🚀','🦊','🐉','🤖','🐼','🦄','🐺','🐸'].includes(saved.avatar)?saved.avatar:base.avatar,avatarFrame:['aurora','solar','nebula','frost'].includes(saved.avatarFrame)?saved.avatarFrame:base.avatarFrame,worldsCleared:Array.isArray(saved.worldsCleared)?saved.worldsCleared:[]}}catch{return base}}
+function loadPlayerProfile(){const base={xp:0,coins:0,runsPlayed:0,worldsCleared:[],displayName:'Explorer',avatar:'🧑‍🚀',avatarFrame:'aurora'};try{const saved=JSON.parse(localStorage.getItem(PROFILE_STORAGE_KEY)||'{}');return {...base,...saved,displayName:typeof saved.displayName==='string'?saved.displayName.slice(0,20):base.displayName,avatar:isKnownAvatar(saved.avatar)?saved.avatar:base.avatar,avatarFrame:['aurora','solar','nebula','frost'].includes(saved.avatarFrame)?saved.avatarFrame:base.avatarFrame,worldsCleared:Array.isArray(saved.worldsCleared)?saved.worldsCleared:[]}}catch{return base}}
 const playerProfile=loadPlayerProfile();
 const avatarAccessoryGroup=new THREE.Group();avatarAccessoryGroup.name='QUANTA_AVATAR_ACCESSORIES';player.add(avatarAccessoryGroup);
 function applyAvatarAppearance(avatar=playerProfile.avatar,frame=playerProfile.avatarFrame){
@@ -182,7 +183,11 @@ function applyAvatarAppearance(avatar=playerProfile.avatar,frame=playerProfile.a
   '🐼':{suit:0x202b38,glow:0xffffff,skin:0xf0f0f0},
   '🦄':{suit:0x6948a5,glow:0xffa7df,skin:0xffe3f0},
   '🐺':{suit:0x48576a,glow:0xb5d8ea,skin:0xd6e0e8},
-  '🐸':{suit:0x28663b,glow:0xa6ff78,skin:0x8ee2a0}
+  '🐸':{suit:0x28663b,glow:0xa6ff78,skin:0x8ee2a0},
+  '🐱':{suit:0x465267,glow:0xb9e6ff,skin:0xcbd4df},
+  '🦈':{suit:0x244b70,glow:0x61e2f5,skin:0x9fb9cc},
+  '🐙':{suit:0x694080,glow:0xffb86b,skin:0xe2a0d1},
+  '🦖':{suit:0x315b3d,glow:0xc9ed70,skin:0x9fce86}
  };
  const look=styles[avatar]||styles['🧑‍🚀'];
  suit.color.setHex(look.suit);glow.color.setHex(look.glow);skin.color.setHex(look.skin);
@@ -244,6 +249,45 @@ function applyAvatarAppearance(avatar=playerProfile.avatar,frame=playerProfile.a
   add(new THREE.SphereGeometry(.09,12,10),dark,[-.25,2.59,-.19]);
   add(new THREE.SphereGeometry(.09,12,10),dark,[.25,2.59,-.19]);
   add(new THREE.TorusGeometry(.22,.045,7,18),pale,[0,2.12,-.3],[0,0,0],[1,.55,1]);
+ }else if(avatar==='🐱'){
+  ear(-.25,accent,.55);ear(.25,accent,.55);
+  add(new THREE.ConeGeometry(.085,.32,6),pink,[-.25,2.56,-.09],[0,0,.18]);
+  add(new THREE.ConeGeometry(.085,.32,6),pink,[.25,2.56,-.09],[0,0,-.18]);
+  add(new THREE.SphereGeometry(.19,12,10),pale,[0,2.1,-.35],[0,0,0],[1,.72,.42]);
+  for(const side of [-1,1]){
+   add(new THREE.BoxGeometry(.22,.018,.018),pale,[side*.34,2.17,-.37],[0,0,side*.12]);
+   add(new THREE.BoxGeometry(.22,.018,.018),pale,[side*.34,2.09,-.37],[0,0,-side*.12]);
+  }
+  const tailCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(0,1.1,.42),new THREE.Vector3(.34,1.2,.68),new THREE.Vector3(.46,1.5,.84),new THREE.Vector3(.34,1.82,.8)]);
+  add(new THREE.TubeGeometry(tailCurve,18,.085,8,false),accent,[0,0,0]);
+ }else if(avatar==='🦈'){
+  add(new THREE.ConeGeometry(.27,.72,3),accent,[0,2.72,.08],[0,0,Math.PI]);
+  add(new THREE.ConeGeometry(.22,.52,3),accent,[-.48,1.62,.06],[0,0,.95]);
+  add(new THREE.ConeGeometry(.22,.52,3),accent,[.48,1.62,.06],[0,0,-.95]);
+  add(new THREE.ConeGeometry(.16,.3,6),pale,[0,2.13,-.42],[Math.PI/2,0,0]);
+  for(let i=-2;i<=2;i++)add(new THREE.ConeGeometry(.035,.12,5),pale,[i*.075,2.02,-.39],[Math.PI,0,0]);
+  const finCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(0,1.12,.35),new THREE.Vector3(0,1.38,.68),new THREE.Vector3(.08,1.72,.78)]);
+  add(new THREE.TubeGeometry(finCurve,14,.07,7,false),accent,[0,0,0]);
+ }else if(avatar==='🐙'){
+  add(new THREE.SphereGeometry(.37,18,14),accent,[0,2.32,0],[0,0,0],[1,.9,.95]);
+  add(new THREE.SphereGeometry(.095,12,10),pale,[-.14,2.39,-.32]);
+  add(new THREE.SphereGeometry(.095,12,10),pale,[.14,2.39,-.32]);
+  add(new THREE.SphereGeometry(.045,10,8),dark,[-.14,2.39,-.39]);
+  add(new THREE.SphereGeometry(.045,10,8),dark,[.14,2.39,-.39]);
+  for(let i=0;i<4;i++){
+   const side=i%2===0?-1:1,front=i<2?-1:1;
+   const curve=new THREE.CatmullRomCurve3([new THREE.Vector3(side*.18,1.12,.06),new THREE.Vector3(side*.42,.92,front*.2),new THREE.Vector3(side*.53,.65,front*.38),new THREE.Vector3(side*.42,.48,front*.5)]);
+   add(new THREE.TubeGeometry(curve,14,.075,7,false),accent,[0,0,0]);
+  }
+ }else if(avatar==='🦖'){
+  for(let i=0;i<5;i++)add(new THREE.ConeGeometry(.12,.3,5),accent,[-.32+i*.16,2.52,.15],[0,0,Math.PI]);
+  add(new THREE.ConeGeometry(.17,.34,6),accent,[0,2.14,-.42],[Math.PI/2,0,0]);
+  add(new THREE.SphereGeometry(.12,10,8),pale,[-.16,2.29,-.31]);
+  add(new THREE.SphereGeometry(.12,10,8),pale,[.16,2.29,-.31]);
+  add(new THREE.SphereGeometry(.055,10,8),dark,[-.16,2.29,-.39]);
+  add(new THREE.SphereGeometry(.055,10,8),dark,[.16,2.29,-.39]);
+  const tailCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(0,1.1,.35),new THREE.Vector3(0,1.15,.68),new THREE.Vector3(.12,1.3,.95),new THREE.Vector3(.2,1.4,1.12)]);
+  add(new THREE.TubeGeometry(tailCurve,16,.12,8,false),accent,[0,0,0]);
  }
 }
 applyAvatarAppearance();
@@ -313,7 +357,7 @@ async function accountApiRequest(path,{base,token,method='GET',body}={}){
 function rememberAccountSession(value){accountSession=value;accountSessionVerified=true;try{sessionStorage.setItem(ACCOUNT_SESSION_KEY,JSON.stringify(value))}catch{}}
 function clearAccountSession(){accountSession=null;accountSessionVerified=false;try{sessionStorage.removeItem(ACCOUNT_SESSION_KEY)}catch{}}
 function applyCloudCosmetics(cloud){
- const avatars=['🧑‍🚀','🦊','🐉','🤖','🐼','🦄','🐺','🐸'],frames=['aurora','solar','nebula','frost'];
+ const avatars=AVATAR_IDS,frames=['aurora','solar','nebula','frost'];
  if(!cloud||typeof cloud!=='object')return false;
  if(cloud.type==='quanta-cosmetics'&&cloud.version===1){
   if(typeof cloud.displayName!=='string'||!avatars.includes(cloud.avatar)||!frames.includes(cloud.avatarFrame))return false;
@@ -504,7 +548,7 @@ let selectedAvatar=playerProfile.avatar,selectedFrame=frameOptions[playerProfile
 identity.style.background=frameOptions[selectedFrame].background;identity.style.borderColor=frameOptions[selectedFrame].border;
 const nameLabel=document.createElement('label');nameLabel.textContent='DISPLAY NAME';nameLabel.style.cssText='display:block;color:#9fc4d8;margin:6px 0 4px;font-size:10px;font-weight:900;letter-spacing:.1em';const nameInput=document.createElement('input');nameInput.type='text';nameInput.maxLength=20;nameInput.value=playerProfile.displayName;nameInput.autocomplete='off';nameInput.setAttribute('aria-label','Player display name');nameInput.style.cssText='width:100%;box-sizing:border-box;padding:10px;border-radius:9px;border:1px solid #79dfff66;background:#071725;color:#fff;font:inherit';nameInput.addEventListener('input',()=>{identity.textContent=selectedAvatar+'  '+(nameInput.value.trim().slice(0,20)||'Explorer')});nameLabel.appendChild(nameInput);profilePanel.appendChild(nameLabel);
 const avatarHint=document.createElement('div');avatarHint.textContent='Your choice changes the explorer in every world.';avatarHint.style.cssText='color:#91afc2;font-size:10px;margin:-2px 0 6px';profilePanel.appendChild(avatarHint);const avatarLabel=document.createElement('div');avatarLabel.textContent='CHOOSE YOUR AVATAR';avatarLabel.style.cssText='display:block;color:#9fc4d8;margin:12px 0 4px;font-size:10px;font-weight:900;letter-spacing:.1em';profilePanel.appendChild(avatarLabel);
-const avatarGrid=document.createElement('div');avatarGrid.className='avatar-choice-grid';const avatarChoices=[['🧑‍🚀','Explorer'],['🦊','Fox'],['🐉','Dragon'],['🤖','Robot'],['🐼','Panda'],['🦄','Unicorn'],['🐺','Wolf'],['🐸','Frog']];const avatarButtons=[];
+const avatarGrid=document.createElement('div');avatarGrid.className='avatar-choice-grid';const avatarChoices=AVATAR_OPTIONS.map(({emoji,label})=>[emoji,label]);const avatarButtons=[];
 function renderAvatarChoices(){avatarButtons.forEach(({button,emoji})=>{const chosen=emoji===selectedAvatar;button.classList.toggle('selected',chosen);button.setAttribute('aria-pressed',String(chosen))})}
 avatarChoices.forEach(([emoji,label])=>{const button=document.createElement('button');button.type='button';button.className='avatar-choice';button.innerHTML=emoji+'<small>'+label.toUpperCase()+'</small>';button.setAttribute('aria-label','Choose '+label+' avatar');button.addEventListener('click',()=>{selectedAvatar=emoji;identity.textContent=selectedAvatar+'  '+(nameInput.value.trim().slice(0,20)||'Explorer');applyAvatarAppearance(selectedAvatar,selectedFrame);renderAvatarChoices()});avatarGrid.appendChild(button);avatarButtons.push({button,emoji})});profilePanel.appendChild(avatarGrid);renderAvatarChoices();
 const frameLabel=document.createElement('div');frameLabel.textContent='PROFILE FRAME';frameLabel.style.cssText='display:block;color:#9fc4d8;margin:14px 0 4px;font-size:10px;font-weight:900;letter-spacing:.1em';profilePanel.appendChild(frameLabel);
@@ -516,7 +560,7 @@ profilePanel.appendChild(frameGrid);renderFrames();
 const saveButton=document.createElement('button');saveButton.type='button';saveButton.textContent='SAVE AVATAR';saveButton.style.cssText='width:100%;margin-top:14px;padding:12px;background:linear-gradient(110deg,#65d9ff,#8d81ff);color:#07111d;border:0;font-weight:900';saveButton.addEventListener('click',()=>{playerProfile.displayName=(nameInput.value.trim()||'Explorer').slice(0,20);playerProfile.avatar=selectedAvatar;playerProfile.avatarFrame=selectedFrame;applyAvatarAppearance(selectedAvatar,selectedFrame);savePlayerProfile();updatePlayerProfileUI();refreshProfilePanel();toast('Avatar and profile frame saved on this device')});profilePanel.appendChild(saveButton);
 const backupRow=document.createElement('div');backupRow.style.cssText='display:flex;gap:7px;margin-top:8px';
 const backupButton=document.createElement('button');backupButton.type='button';backupButton.textContent='↓ BACK UP';backupButton.style.cssText='flex:1;padding:8px;font-size:10px';backupButton.addEventListener('click',()=>{try{const data={format:'quanta-player-profile',version:1,profile:playerProfile},blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='quanta-player-profile.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Player profile backup exported')}catch{toast('Profile backup unavailable')}});backupRow.appendChild(backupButton);
-const restoreButton=document.createElement('button');restoreButton.type='button';restoreButton.textContent='↑ RESTORE';restoreButton.style.cssText='flex:1;padding:8px;font-size:10px';const restoreInput=document.createElement('input');restoreInput.type='file';restoreInput.accept='.json,application/json';restoreInput.hidden=true;restoreInput.addEventListener('change',()=>{const file=restoreInput.files?.[0];restoreInput.value='';if(!file)return;if(file.size>50000){toast('Profile backup is too large');return}const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(String(reader.result||'')),p=data?.profile;if(data?.format!=='quanta-player-profile'||data.version!==1||!p||typeof p!=='object'||!Number.isFinite(p.xp)||p.xp<0||p.xp>100000000||!Number.isFinite(p.coins)||p.coins<0||p.coins>100000000||!Array.isArray(p.worldsCleared)||p.worldsCleared.some(x=>!Number.isInteger(x)||x<0||x>7)||!Array.isArray(p.achievements)||p.achievements.some(x=>!achievementCatalog.some(a=>a.id===x))||typeof p.displayName!=='string'||!['🧑‍🚀','🦊','🐉','🤖','🐼','🦄','🐺','🐸'].includes(p.avatar))throw new Error('Invalid profile');const allowed={xp:p.xp,coins:p.coins,runsPlayed:Math.max(0,Math.min(1000000,Number(p.runsPlayed)||0)),worldsCleared:[...new Set(p.worldsCleared)],achievements:[...new Set(p.achievements)],totalCollectibles:Math.max(0,Math.min(1000000,Number(p.totalCollectibles)||0)),dailyWorlds:Array.isArray(p.dailyWorlds)?p.dailyWorlds.filter(x=>Number.isInteger(x)&&x>=0&&x<8).slice(0,2):[],dailyDate:typeof p.dailyDate==='string'?p.dailyDate.slice(0,20):'',dailyClaimed:Boolean(p.dailyClaimed),displayName:p.displayName.trim().slice(0,20)||'Explorer',avatar:p.avatar,avatarFrame:['aurora','solar','nebula','frost'].includes(p.avatarFrame)?p.avatarFrame:'aurora'};Object.assign(playerProfile,allowed);applyAvatarAppearance(playerProfile.avatar,playerProfile.avatarFrame);savePlayerProfile();updatePlayerProfileUI();refreshProfilePanel();updateDailyHud();toast('Player profile restored on this device')}catch{toast('Restore rejected · invalid QUANTA profile backup')}};reader.onerror=()=>toast('Could not read profile backup');reader.readAsText(file)});restoreButton.addEventListener('click',()=>restoreInput.click());backupRow.append(backupButton,restoreButton);profilePanel.append(backupRow,restoreInput);
+const restoreButton=document.createElement('button');restoreButton.type='button';restoreButton.textContent='↑ RESTORE';restoreButton.style.cssText='flex:1;padding:8px;font-size:10px';const restoreInput=document.createElement('input');restoreInput.type='file';restoreInput.accept='.json,application/json';restoreInput.hidden=true;restoreInput.addEventListener('change',()=>{const file=restoreInput.files?.[0];restoreInput.value='';if(!file)return;if(file.size>50000){toast('Profile backup is too large');return}const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(String(reader.result||'')),p=data?.profile;if(data?.format!=='quanta-player-profile'||data.version!==1||!p||typeof p!=='object'||!Number.isFinite(p.xp)||p.xp<0||p.xp>100000000||!Number.isFinite(p.coins)||p.coins<0||p.coins>100000000||!Array.isArray(p.worldsCleared)||p.worldsCleared.some(x=>!Number.isInteger(x)||x<0||x>7)||!Array.isArray(p.achievements)||p.achievements.some(x=>!achievementCatalog.some(a=>a.id===x))||typeof p.displayName!=='string'||!isKnownAvatar(p.avatar))throw new Error('Invalid profile');const allowed={xp:p.xp,coins:p.coins,runsPlayed:Math.max(0,Math.min(1000000,Number(p.runsPlayed)||0)),worldsCleared:[...new Set(p.worldsCleared)],achievements:[...new Set(p.achievements)],totalCollectibles:Math.max(0,Math.min(1000000,Number(p.totalCollectibles)||0)),dailyWorlds:Array.isArray(p.dailyWorlds)?p.dailyWorlds.filter(x=>Number.isInteger(x)&&x>=0&&x<8).slice(0,2):[],dailyDate:typeof p.dailyDate==='string'?p.dailyDate.slice(0,20):'',dailyClaimed:Boolean(p.dailyClaimed),displayName:p.displayName.trim().slice(0,20)||'Explorer',avatar:p.avatar,avatarFrame:['aurora','solar','nebula','frost'].includes(p.avatarFrame)?p.avatarFrame:'aurora'};Object.assign(playerProfile,allowed);applyAvatarAppearance(playerProfile.avatar,playerProfile.avatarFrame);savePlayerProfile();updatePlayerProfileUI();refreshProfilePanel();updateDailyHud();toast('Player profile restored on this device')}catch{toast('Restore rejected · invalid QUANTA profile backup')}};reader.onerror=()=>toast('Could not read profile backup');reader.readAsText(file)});restoreButton.addEventListener('click',()=>restoreInput.click());backupRow.append(backupButton,restoreButton);profilePanel.append(backupRow,restoreInput);
 const stats=document.createElement('div');stats.textContent=['LEVEL '+(Math.floor(playerProfile.xp/250)+1)+' · '+playerProfile.xp+' XP',playerProfile.coins+' COINS · '+playerProfile.runsPlayed+' RUNS','WORLDS CLEARED '+playerProfile.worldsCleared.length+'/8','ITEMS COLLECTED '+playerProfile.totalCollectibles,'BADGES '+playerProfile.achievements.length+'/'+achievementCatalog.length,'DAILY MISSION '+Math.min(2,playerProfile.dailyWorlds.length)+'/2'].join('\\n');stats.style.cssText='white-space:pre-line;margin-top:12px;padding-top:10px;border-top:1px solid #ffffff22;color:#c4d8e5';profilePanel.appendChild(stats);const historyNote=document.createElement('div');historyNote.textContent='WORLD HISTORY · '+worldHistory.runs.length+' TOTAL RUNS · '+(worldHistory.last===null?'NO RECENT WORLD':worldData[worldHistory.last][0].toUpperCase()+' LAST PLAYED');historyNote.style.cssText='margin-top:10px;padding-top:9px;border-top:1px solid #ffffff22;color:#a8cfe0;font-size:10px;line-height:1.5';profilePanel.appendChild(historyNote);
 const recentRuns=document.createElement('div');recentRuns.style.cssText='margin-top:7px;color:#c6dce8;font-size:10px;line-height:1.7';const recent=worldHistory.runs.slice(-5).reverse();recentRuns.textContent=recent.length?'RECENT · '+recent.map(i=>worldData[i][0]).join('  ›  '):'RECENT · No worlds played yet';profilePanel.appendChild(recentRuns);
 const historyActions=document.createElement('div');historyActions.style.cssText='display:flex;gap:7px;margin-top:9px';const exportHistory=document.createElement('button');exportHistory.type='button';exportHistory.textContent='EXPORT HISTORY';exportHistory.style.cssText='flex:1;padding:8px;font-size:10px';exportHistory.addEventListener('click',()=>{const payload={format:'quanta-world-history',version:1,exportedAt:new Date().toISOString(),lastPlayed:worldHistory.last===null?null:worldData[worldHistory.last][0],runs:worldHistory.runs.map((index,order)=>({order:order+1,world:worldData[index][0]}))};const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='quanta-world-history.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('World history exported')});
