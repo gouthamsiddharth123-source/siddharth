@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { WebSocket, WebSocketServer } from "ws";
 import { MAX_PLAYERS_PER_ROOM, normalizeDisplayName, parseClientMessage } from "./protocol.js";
+import { AuthError, createAuthStore } from "./auth-store.js";
 
 const MAX_ROOMS = 500;
 const MAX_MESSAGES_PER_SECOND = 40;
@@ -15,9 +16,43 @@ function send(socket, message) {
 
 export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"] } = {}) {
   const rooms = new Map();
+  const authStore = createAuthStore();
+  const authAttempts = new Map();
   const clients = new Set();
   const allowed = new Set(allowedOrigins);
-  const httpServer = createServer((request, response) => {
+  const httpServer = createServer(async (request, response) => {
+    const sendJson = (status, body) => { response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" }); response.end(JSON.stringify(body)); };
+    if (request.url?.startsWith("/api/")) {
+      const now = Date.now(), ip = request.socket.remoteAddress || "unknown";
+      const window = authAttempts.get(ip) || { start: now, count: 0 };
+      if (now - window.start > 60000) { window.start = now; window.count = 0; }
+      window.count += 1; authAttempts.set(ip, window);
+      if (window.count > 20) { sendJson(429, { error: "rate_limited" }); return; }
+      try {
+        let body = {};
+        if (request.method !== "GET") {
+          const chunks = []; let size = 0;
+          for await (const chunk of request) { size += chunk.length; if (size > 40000) { sendJson(413, { error: "request_too_large" }); return; } chunks.push(chunk); }
+          body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+        }
+        const token = /^Bearer ([A-Za-z0-9_-]{30,80})$/.exec(request.headers.authorization || "")?.[1];
+        if (request.method === "POST" && request.url === "/api/register") { sendJson(201, await authStore.register(body.username, body.password)); return; }
+        if (request.method === "POST" && request.url === "/api/login") { sendJson(200, await authStore.login(body.username, body.password)); return; }
+        if (request.method === "POST" && request.url === "/api/logout") { if (token) authStore.logout(token); sendJson(200, { ok: true }); return; }
+        if (request.method === "GET" && request.url === "/api/profile") {
+          if (!token || !(await authStore.getAccount(token))) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(200, { profile: await authStore.getProfile(token) }); return;
+        }
+        if (request.method === "PUT" && request.url === "/api/profile") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(200, { profile: await authStore.saveProfile(token, body.profile) }); return;
+        }
+        sendJson(404, { error: "not_found" }); return;
+      } catch (error) {
+        const status = error instanceof AuthError ? error.status : error instanceof SyntaxError ? 400 : 500;
+        sendJson(status, { error: error instanceof AuthError ? error.code : status === 400 ? "invalid_json" : "server_error" }); return;
+      }
+    }
     if (request.method === "GET" && request.url === "/health") {
       const body = JSON.stringify({ ok: true, service: "quanta-multiplayer", rooms: rooms.size, players: clients.size });
       response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
