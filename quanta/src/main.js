@@ -170,6 +170,7 @@ const keys={};let active=false,selectedWorld=0,yaw=0,pitch=.18,velY=0,onGround=t
 const PROFILE_STORAGE_KEY='quanta_player_profile_v1';
 function loadPlayerProfile(){const base={xp:0,coins:0,runsPlayed:0,worldsCleared:[],displayName:'Explorer',avatar:'🧑‍🚀',avatarFrame:'aurora'};try{const saved=JSON.parse(localStorage.getItem(PROFILE_STORAGE_KEY)||'{}');return {...base,...saved,displayName:typeof saved.displayName==='string'?saved.displayName.slice(0,20):base.displayName,avatar:['🧑‍🚀','🦊','🐉','🤖','🐼','🦄','🐺','🐸'].includes(saved.avatar)?saved.avatar:base.avatar,avatarFrame:['aurora','solar','nebula','frost'].includes(saved.avatarFrame)?saved.avatarFrame:base.avatarFrame,worldsCleared:Array.isArray(saved.worldsCleared)?saved.worldsCleared:[]}}catch{return base}}
 const playerProfile=loadPlayerProfile();
+const avatarAccessoryGroup=new THREE.Group();avatarAccessoryGroup.name='QUANTA_AVATAR_ACCESSORIES';player.add(avatarAccessoryGroup);
 function applyAvatarAppearance(avatar=playerProfile.avatar){
  const styles={
   '🧑‍🚀':{suit:0x182c45,glow:0x62dfff,skin:0xf1bd91},
@@ -183,6 +184,60 @@ function applyAvatarAppearance(avatar=playerProfile.avatar){
  };
  const look=styles[avatar]||styles['🧑‍🚀'];
  suit.color.setHex(look.suit);glow.color.setHex(look.glow);skin.color.setHex(look.skin);
+ while(avatarAccessoryGroup.children.length){
+  const object=avatarAccessoryGroup.children[0];
+  avatarAccessoryGroup.remove(object);
+  object.geometry?.dispose();
+  if(Array.isArray(object.material))object.material.forEach(material=>material.dispose());else object.material?.dispose();
+ }
+ const accent=new THREE.MeshStandardMaterial({color:look.glow,emissive:look.glow,emissiveIntensity:.28,roughness:.38,metalness:.12});
+ const dark=new THREE.MeshStandardMaterial({color:0x17202b,roughness:.72});
+ const pale=new THREE.MeshStandardMaterial({color:0xf4e9dc,roughness:.8});
+ const pink=new THREE.MeshStandardMaterial({color:0xffa6c8,roughness:.65});
+ const add=(geometry,material,position,rotation=[0,0,0],scale=[1,1,1])=>{
+  const mesh=new THREE.Mesh(geometry,material);mesh.position.set(...position);mesh.rotation.set(...rotation);mesh.scale.set(...scale);mesh.castShadow=true;mesh.receiveShadow=true;avatarAccessoryGroup.add(mesh);return mesh;
+ };
+ const ear=(x,material,height=.42)=>add(new THREE.ConeGeometry(.17,height,7),material,[x,2.58,0],[0,0,x<0?.18:-.18]);
+ if(avatar==='🧑‍🚀'){
+  add(new THREE.TorusGeometry(.43,.055,8,24),accent,[0,2.25,0],[Math.PI/2,0,0]);
+  add(new THREE.BoxGeometry(.34,.07,.08),pale,[0,2.18,-.365]);
+ }else if(avatar==='🦊'){
+  ear(-.25,accent,.58);ear(.25,accent,.58);
+  add(new THREE.ConeGeometry(.09,.34,6),pink,[-.25,2.57,-.105],[0,0,.18]);
+  add(new THREE.ConeGeometry(.09,.34,6),pink,[.25,2.57,-.105],[0,0,-.18]);
+  add(new THREE.SphereGeometry(.22,12,10),accent,[0,1.18,.52],[.4,0,0],[.9,1.25,.9]);
+ }else if(avatar==='🐉'){
+  add(new THREE.ConeGeometry(.16,.48,6),accent,[-.23,2.62,.02],[0,0,.28]);
+  add(new THREE.ConeGeometry(.16,.48,6),accent,[.23,2.62,.02],[0,0,-.28]);
+  add(new THREE.ConeGeometry(.42,.9,4),accent,[-.62,1.8,.2],[0,0,-.95],[1,.65,.22]);
+  add(new THREE.ConeGeometry(.42,.9,4),accent,[.62,1.8,.2],[0,0,.95],[1,.65,.22]);
+  add(new THREE.ConeGeometry(.13,.28,6),pale,[0,2.08,-.36],[Math.PI/2,0,0]);
+ }else if(avatar==='🤖'){
+  add(new THREE.CylinderGeometry(.045,.045,.4,8),accent,[0,2.72,0]);
+  add(new THREE.SphereGeometry(.13,12,10),accent,[0,2.94,0]);
+  add(new THREE.BoxGeometry(.7,.14,.16),accent,[0,2.55,0]);
+  add(new THREE.SphereGeometry(.075,10,8),pale,[-.14,2.28,-.34]);
+  add(new THREE.SphereGeometry(.075,10,8),pale,[.14,2.28,-.34]);
+ }else if(avatar==='🐼'){
+  add(new THREE.SphereGeometry(.2,12,10),dark,[-.31,2.52,0],[0,0,0],[1,1,.75]);
+  add(new THREE.SphereGeometry(.2,12,10),dark,[.31,2.52,0],[0,0,0],[1,1,.75]);
+  add(new THREE.SphereGeometry(.105,12,10),dark,[-.14,2.29,-.335],[0,0,0],[1,1,.45]);
+  add(new THREE.SphereGeometry(.105,12,10),dark,[.14,2.29,-.335],[0,0,0],[1,1,.45]);
+ }else if(avatar==='🦄'){
+  add(new THREE.ConeGeometry(.13,.62,8),accent,[0,2.78,-.02]);
+  ear(-.26,pale,.32);ear(.26,pale,.32);
+  add(new THREE.TorusGeometry(.3,.065,8,20),pink,[0,2.42,.02],[Math.PI/2,0,0]);
+ }else if(avatar==='🐺'){
+  ear(-.25,accent,.66);ear(.25,accent,.66);
+  add(new THREE.ConeGeometry(.18,.28,6),pale,[0,2.12,-.36],[Math.PI/2,0,0]);
+  add(new THREE.ConeGeometry(.17,.42,7),accent,[0,1.05,.57],[Math.PI/2,0,0],[1,1.25,1]);
+ }else if(avatar==='🐸'){
+  add(new THREE.SphereGeometry(.2,14,12),accent,[-.25,2.57,-.02]);
+  add(new THREE.SphereGeometry(.2,14,12),accent,[.25,2.57,-.02]);
+  add(new THREE.SphereGeometry(.09,12,10),dark,[-.25,2.59,-.19]);
+  add(new THREE.SphereGeometry(.09,12,10),dark,[.25,2.59,-.19]);
+  add(new THREE.TorusGeometry(.22,.045,7,18),pale,[0,2.12,-.3],[0,0,0],[1,.55,1]);
+ }
 }
 applyAvatarAppearance();
 let runComplete=false;
