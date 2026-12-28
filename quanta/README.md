@@ -28,6 +28,10 @@ The server listens on port `8787` by default. Health check: `http://localhost:87
 
 For local development, the server allows `http://localhost:5173` and `http://127.0.0.1:5173`. Set `ALLOWED_ORIGINS` to the exact website origin before hosting. Set `QUANTA_DATA_FILE` to a private path on persistent storage. The JSON database includes account password hashes, friends, private-room invitations, cloud profiles and published Creator Studio worlds. Do not commit it or place it in a public static directory. More deployment and API details are in [server/README.md](server/README.md).
 
+## Avatar Studio
+
+Avatar Studio includes twelve character choices: Explorer, Fox, Dragon, Robot, Panda, Unicorn, Wolf, Frog, Cat, Shark, Octopus and Dinosaur. Four profile frames are available. Avatar selection is retained in the local player profile, included in profile backups and restored through the account cloud profile.
+
 ## Worlds and controls
 
 The hub includes Crystal Islands, Neon City, Sky Racers, Wild Frontier, Dungeon Run, Ocean Quest, Star Arena and Build Lab. Each has its own objective loop or creation mechanics. Desktop controls include WASD/arrow keys, Space to jump, Shift to sprint, mouse drag to rotate the camera, mouse wheel to zoom, P/Escape for pause and V to reset the game camera. Touch screens use on-screen movement, jump and sprint controls with touch camera gestures. Creator Studio playtest uses its own on-screen movement pad and jump button; drag the 3D view to look around.
