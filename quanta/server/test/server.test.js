@@ -776,3 +776,21 @@ test("concurrent registrations cannot overwrite the same username", async (t) =>
   assert.equal(Object.keys(database.accounts).length, 1);
   assert.equal(database.accounts.racepilot.username.toLowerCase(), "racepilot");
 });
+
+
+test("account store recovers from a failed disk write and retries registration", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-write-recovery-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const blocker = join(directory, "not-a-directory");
+  await writeFile(blocker, "blocking parent path");
+  const filePath = join(blocker, "accounts.json");
+  const store = createAuthStore({ filePath });
+  await assert.rejects(store.register("RetryPilot", "a-long-password-for-retry"));
+  await assert.rejects(store.login("RetryPilot", "a-long-password-for-retry"), (error) => error.code === "invalid_credentials");
+  await rm(blocker);
+  const created = await store.register("RetryPilot", "a-long-password-for-retry");
+  assert.equal(created.username, "RetryPilot");
+  const database = JSON.parse(await readFile(filePath, "utf8"));
+  assert.equal(Object.keys(database.accounts).length, 1);
+  assert.equal(database.accounts.retrypilot.username, "RetryPilot");
+});
