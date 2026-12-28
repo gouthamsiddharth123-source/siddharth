@@ -440,5 +440,6 @@ test("friends API persists requests, acceptance, and mutual removal", async (t) 
     body: JSON.stringify({ friendId: bobFriends.friends[0].id })
   });
   assert.equal(removed.status, 200);
+  assert.deepEqual((await (await fetch(base + "/api/friends", { headers: { authorization: "Bearer " + alice.token } })).json()).friends, []);
   assert.deepEqual((await (await fetch(base + "/api/friends", { headers: { authorization: "Bearer " + bob.token } })).json()).friends, []);
 });
