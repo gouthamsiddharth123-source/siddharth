@@ -187,7 +187,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (roomInvites.length && roomInvites.some((item) => item.fromId !== sender.id)) throw new AuthError("room_unavailable", 409);
       const duplicate = db.roomInvites.find((item) => item.room === room && item.fromId === sender.id && item.toId === recipient.id && !item.revokedAt && (!!item.acceptedAt || Number(item.expiresAt) > now));
       if (duplicate) throw new AuthError("room_invite_exists", 409);
-      if (db.roomInvites.filter((item) => item.fromId === sender.id && !item.revokedAt && (!!item.acceptedAt || Number(item.expiresAt) > now)).length >= 10) throw new AuthError("room_invite_limit", 429);
+      if (db.roomInvites.filter((item) => item.fromId === sender.id && !item.revokedAt && (!!item.acceptedAt || Number(item.expiresAt) > now)).length >= 15) throw new AuthError("room_invite_limit", 429);
       if (db.roomInvites.length >= 10000) throw new AuthError("room_invite_storage_full", 503);
       const invite = { id: randomUUID(), room, fromId: sender.id, toId: recipient.id, createdAt: new Date(now).toISOString(), expiresAt: now + 24 * 60 * 60 * 1000, acceptedAt: null };
       db.roomInvites.push(invite);
