@@ -1192,3 +1192,33 @@ test("Sky Racers rejects impossible progress jumps and lap rollback", async (t) 
   first.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.1, lane: 0, speed: 20, laps: 0 }));
   assert.equal((await rollbackRejected).code, "race_state_rejected");
 });
+
+
+test("joining a full room does not remove the player from their current room", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const sockets = await Promise.all(Array.from({ length: 17 }, () => connect(url)));
+  t.after(() => sockets.forEach((socket) => socket.close()));
+
+  for (let index = 0; index < 16; index += 1) {
+    const joined = waitForMessage(sockets[index], (message) => message.type === "joined");
+    sockets[index].send(JSON.stringify({ type: "join", room: "full-destination", name: "Guest " + index }));
+    await joined;
+  }
+
+  const sourceJoined = waitForMessage(sockets[16], (message) => message.type === "joined");
+  sockets[16].send(JSON.stringify({ type: "join", room: "source-room", name: "Moving Guest" }));
+  await sourceJoined;
+
+  const rejected = waitForMessage(sockets[16], (message) => message.type === "error" && message.code === "room_full");
+  sockets[16].send(JSON.stringify({ type: "join", room: "full-destination", name: "Moving Guest" }));
+  assert.equal((await rejected).code, "room_full");
+  assert.equal(service.rooms.get("source-room").has(service.clients.values().next().value.id), false);
+  const sourceClient = [...service.clients].find((client) => client.socket === sockets[16]);
+  assert.ok(sourceClient);
+  assert.equal(sourceClient.room, "source-room");
+  assert.equal(service.rooms.get("source-room").get(sourceClient.id), sourceClient);
+  assert.equal(service.rooms.get("full-destination").size, 16);
+});
