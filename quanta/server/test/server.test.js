@@ -88,3 +88,53 @@ test("invalid room requests are rejected without joining", async (t) => {
   assert.equal((await error).code, "invalid_message");
   assert.equal(service.rooms.size, 0);
 });
+
+
+test("collected objectives are shared once and restored to later room members", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const first = await connect(url);
+  const second = await connect(url);
+  const third = await connect(url);
+  t.after(() => { first.close(); second.close(); third.close(); });
+  const joinFirst = waitForMessage(first, (m) => m.type === "joined");
+  first.send(JSON.stringify({ type: "join", room: "objective-room", name: "First" }));
+  await joinFirst;
+  const joinSecond = waitForMessage(second, (m) => m.type === "joined");
+  second.send(JSON.stringify({ type: "join", room: "objective-room", name: "Second" }));
+  await joinSecond;
+  const firstUpdate = waitForMessage(first, (m) => m.type === "objective-collected");
+  const secondUpdate = waitForMessage(second, (m) => m.type === "objective-collected");
+  first.send(JSON.stringify({ type: "objective", action: "collect", key: "world0:crystal:1" }));
+  assert.equal((await firstUpdate).key, "world0:crystal:1");
+  assert.equal((await secondUpdate).collectorId, (await service.rooms.get("objective-room").values().next().value.id));
+  const duplicate = waitForMessage(first, (m) => m.type === "objective-already-collected");
+  first.send(JSON.stringify({ type: "objective", action: "collect", key: "world0:crystal:1" }));
+  assert.equal((await duplicate).key, "world0:crystal:1");
+  const joinThird = waitForMessage(third, (m) => m.type === "joined");
+  third.send(JSON.stringify({ type: "join", room: "objective-room", name: "Third" }));
+  assert.deepEqual((await joinThird).objectives, ["world0:crystal:1"]);
+});
+
+test("objective keys are validated and cannot mutate another room", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const first = await connect(url);
+  const second = await connect(url);
+  t.after(() => { first.close(); second.close(); });
+  const a = waitForMessage(first, (m) => m.type === "joined");
+  first.send(JSON.stringify({ type: "join", room: "room-alpha", name: "A" }));
+  await a;
+  const b = waitForMessage(second, (m) => m.type === "joined");
+  second.send(JSON.stringify({ type: "join", room: "room-bravo", name: "B" }));
+  await b;
+  const invalid = waitForMessage(first, (m) => m.type === "error");
+  first.send(JSON.stringify({ type: "objective", action: "collect", key: "../unsafe" }));
+  assert.equal((await invalid).code, "invalid_message");
+  assert.deepEqual([...service.rooms.get("room-alpha").objectives], []);
+  assert.deepEqual([...service.rooms.get("room-bravo").objectives], []);
+});
