@@ -114,7 +114,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     },
     async close() {
       clearInterval(heartbeat);
-      for (const client of clients) client.socket.close(1001, "server shutdown");
+      for (const client of clients) client.socket.terminate();
       await new Promise((resolve) => wss.close(() => resolve()));
       if (httpServer.listening) await new Promise((resolve) => httpServer.close(() => resolve()));
     }
@@ -122,7 +122,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const allowedOrigins = (process.env.ALLOWED_ORIGINS || "").split(",").map((value) => value.trim()).filter(Boolean);
+  const allowedOrigins = process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(",").map((value) => value.trim()).filter(Boolean) : ["http://localhost:5173", "http://127.0.0.1:5173"];
   const service = createMultiplayerServer({ host: process.env.HOST || "0.0.0.0", port: Number(process.env.PORT) || 8787, allowedOrigins });
   service.listen().then((address) => {
     console.log("QUANTA multiplayer listening on " + JSON.stringify(address));
