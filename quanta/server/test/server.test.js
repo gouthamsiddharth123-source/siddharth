@@ -1113,7 +1113,8 @@ test("community world reports are authenticated, validated, private, and persist
   let database = JSON.parse(await readFile(authFilePath, "utf8"));
   assert.equal(database.worldReports.length, 1);
   assert.equal(database.worldReports[0].note, "Please review this world");
-  assert.equal(database.worldReports[0].reporterId, undefined === database.worldReports[0].reporterId ? undefined : database.worldReports[0].reporterId);
+  assert.equal(typeof database.worldReports[0].reporterId, "string");
+  assert.equal(database.worldReports[0].reason, "misleading");
 
   await service.close();
   service = createMultiplayerServer({ authFilePath });
