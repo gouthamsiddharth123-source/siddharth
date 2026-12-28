@@ -1261,3 +1261,38 @@ test("reconnecting to a live room restores its objective and Build Lab snapshots
   assert.deepEqual(welcome.buildBlocks, [block]);
   assert.equal(welcome.players.length, 1);
 });
+
+test("room objectives and Build Lab blocks survive a server restart", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-state-"));
+  const roomDataFilePath = join(directory, "rooms.json");
+  const authFilePath = join(directory, "accounts.json");
+  let service = createMultiplayerServer({ roomDataFilePath, authFilePath });
+  let address = await service.listen();
+  let socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "restart-room", name: "Builder" }));
+  await joined;
+
+  const objectiveKey = "world0:crystal:restart";
+  const objective = waitForMessage(socket, (message) => message.type === "objective-collected");
+  socket.send(JSON.stringify({ type: "objective", action: "collect", key: objectiveKey }));
+  await objective;
+
+  const block = { id: "block_restart1", x: 3, y: 0.45, z: -5, shape: 2, colour: 1 };
+  const placed = waitForMessage(socket, (message) => message.type === "build-block-placed");
+  socket.send(JSON.stringify({ type: "build", action: "place", block }));
+  await placed;
+  socket.close();
+  await service.close();
+
+  service = createMultiplayerServer({ roomDataFilePath, authFilePath });
+  address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const restored = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "restart-room", name: "Builder" }));
+  const welcome = await restored;
+  assert.deepEqual(welcome.objectives, [objectiveKey]);
+  assert.deepEqual(welcome.buildBlocks, [block]);
+});
