@@ -7,6 +7,7 @@ import { MAX_PLAYERS_PER_ROOM, normalizeDisplayName, parseClientMessage } from "
 const MAX_ROOMS = 500;
 const MAX_MESSAGES_PER_SECOND = 40;
 const MAX_PAYLOAD_BYTES = 2048;
+const MAX_OBJECTIVES_PER_ROOM = 128;
 
 function send(socket, message) {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
@@ -87,6 +88,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         const room = rooms.get(client.room);
         if (!room) return;
         if (room.objectives.has(message.key)) { send(socket, { type: "objective-already-collected", key: message.key }); return; }
+        if (room.objectives.size >= MAX_OBJECTIVES_PER_ROOM) { send(socket, { type: "error", code: "objective_limit" }); return; }
         room.objectives.add(message.key);
         for (const peer of room.values()) send(peer.socket, { type: "objective-collected", key: message.key, collectorId: client.id });
         return;
