@@ -63,6 +63,24 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
           sendJson(200, { profile: await authStore.saveProfile(token, body.profile) }); return;
         }
+        if (request.method === "GET" && request.url === "/api/creator-projects") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(200, { projects: await authStore.listCreatorProjects(token) }); return;
+        }
+        const creatorProjectPrefix = "/api/creator-projects/";
+        const creatorProjectId = request.url?.startsWith(creatorProjectPrefix) ? request.url.slice(creatorProjectPrefix.length) : "";
+        if (request.method === "GET" && /^[0-9a-f-]{36}$/i.test(creatorProjectId)) {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(200, { project: await authStore.getCreatorProject(token, creatorProjectId) }); return;
+        }
+        if (request.method === "PUT" && request.url === "/api/creator-projects") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(200, { project: await authStore.saveCreatorProject(token, body.project) }); return;
+        }
+        if (request.method === "DELETE" && request.url === "/api/creator-projects") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(200, await authStore.deleteCreatorProject(token, body.id)); return;
+        }
         if (request.method === "GET" && request.url === "/api/worlds") {
           sendJson(200, { worlds: await authStore.listPublishedWorlds() }); return;
         }
