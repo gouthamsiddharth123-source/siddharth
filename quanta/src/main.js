@@ -365,7 +365,7 @@ function currentCloudCosmetics(){
  if(rawTimes&&typeof rawTimes==='object'&&!Array.isArray(rawTimes))for(const [key,value] of Object.entries(rawTimes)){const world=Number(key);if(Number.isInteger(world)&&world>=0&&world<8&&Number.isFinite(value)&&value>0&&value<=86400)bestTimes[world]=value}
  return {type:'quanta-player-profile',version:3,displayName:playerProfile.displayName,avatar:playerProfile.avatar,avatarFrame:playerProfile.avatarFrame,xp:playerProfile.xp,coins:playerProfile.coins,runsPlayed:playerProfile.runsPlayed,totalCollectibles:playerProfile.totalCollectibles||0,worldsCleared:playerProfile.worldsCleared,achievements:playerProfile.achievements||[],dailyWorlds:playerProfile.dailyWorlds||[],dailyClaimed:playerProfile.dailyClaimed===true,buildBlueprint,checkpoints,bestWorldTimes:bestTimes}
 }
-let cloudAccountStatus=null;
+let cloudAccountStatus=null,friendPresenceRefreshTimer=null;
 function getCloudAccountBase(){return resolveAccountApiRoot(localStorage.getItem(ACCOUNT_API_KEY)||'http://localhost:8787')}
 let cloudSyncTimer=null,cloudSyncBusy=false,cloudSyncQueued=false;
 function scheduleCloudProfileSync(){
@@ -447,12 +447,13 @@ async function loadFriends(){
   };
   addSection('YOUR FRIENDS',data.friends,'friends');addSection('INCOMING REQUESTS',data.incoming,'incoming');addSection('SENT REQUESTS',data.outgoing,'outgoing');
   addSection('ROOM INVITATIONS',roomInvites.incoming,'room-incoming');addSection('ROOMS YOU INVITED',roomInvites.outgoing,'room-outgoing');
-  if(!data.friends.length&&!data.incoming.length&&!data.outgoing.length&&!roomInvites.incoming.length&&!roomInvites.outgoing.length)friendsStatus.textContent='No friends or pending requests yet.';else friendsStatus.textContent=data.friends.length+' friend(s) · '+roomInvites.incoming.length+' room invite(s)';
+  if(!data.friends.length&&!data.incoming.length&&!data.outgoing.length&&!roomInvites.incoming.length&&!roomInvites.outgoing.length)friendsStatus.textContent='No friends or pending requests yet.';else friendsStatus.textContent=data.friends.length+' friend(s) · '+data.friends.filter(friend=>friend.online).length+' online · '+roomInvites.incoming.length+' room invite(s)';
  }catch(error){friendsStatus.textContent=error.message;if(error.message.includes('expired')||error.message.includes('Sign in again'))clearAccountSession()}
  finally{refreshFriendsButton.disabled=false}
 }
 sendFriendRequestButton.addEventListener('click',async()=>{if(!accountSession){friendsStatus.textContent='Sign in before adding friends.';return}const username=friendInput.value.trim();if(!/^[a-zA-Z0-9_]{3,20}$/.test(username)){friendsStatus.textContent='Enter a valid 3–20 character username.';return}sendFriendRequestButton.disabled=true;try{await accountApiRequest('/api/friends/request',{base:accountBase(),token:accountSession.token,method:'POST',body:{username}});friendInput.value='';friendsStatus.textContent='Friend request sent to '+username+'.';await loadFriends()}catch(error){friendsStatus.textContent=error.message}finally{sendFriendRequestButton.disabled=false}});
 refreshFriendsButton.addEventListener('click',loadFriends);
+if(friendPresenceRefreshTimer)clearInterval(friendPresenceRefreshTimer);friendPresenceRefreshTimer=setInterval(()=>{if(profilePanel.style.display==='block'&&accountSession&&document.visibilityState==='visible'&&!refreshFriendsButton.disabled)loadFriends()},30000);
 friendsBox.append(friendsHeading,friendsHelp,friendInput,friendsButtons,friendsStatus,friendsList);
 const accountFoot=document.createElement('small');accountFoot.textContent='Cloud sync includes avatar, XP, coins, achievements, Build Lab blocks, world checkpoints and best completion times. Passwords are never saved in browser storage. Use HTTPS on hosted servers.';accountFoot.style.cssText='display:block;margin-top:8px;color:#809eb0;font-size:9px;line-height:1.45';
 accountBox.append(accountHeading,accountHelp,apiLabel,usernameLabel,passwordLabel,accountActions,accountStatus,cloudActions,friendsBox,accountFoot);profilePanel.appendChild(accountBox);
