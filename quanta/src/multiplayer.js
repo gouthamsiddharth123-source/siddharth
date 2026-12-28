@@ -8,6 +8,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
   let privateRoomOwner = false;
   const remotes = new Map();
   const remoteRacers = new Map();
+  const QUICK_CHAT_TEXT = Object.freeze({ hello: "Hello!", follow: "Follow me!", build: "Let's build!", gg: "Good game!", thanks: "Thanks!", help: "Can you help?", ready: "Ready?", wait: "Wait here!", nice: "Nice work!" });
 
   const button = document.createElement("button");
   button.type = "button";
@@ -60,12 +61,50 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
   };
   const connectButton = makeButton("CONNECT", "#125878");
   const leaveButton = makeButton("DISCONNECT", "#263849");
+  const quickChatToggle = document.createElement("button");
+  quickChatToggle.type = "button";
+  quickChatToggle.textContent = "QUICK CHAT · PRESET PHRASES";
+  quickChatToggle.style.cssText = "width:100%;margin-top:8px;padding:8px;border:1px solid #79dfff55;border-radius:8px;background:#102d43;color:#eafaff;font:800 9px system-ui";
+  const quickChatTray = document.createElement("div");
+  quickChatTray.style.cssText = "display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:7px";
+  for (const [key, phrase] of Object.entries(QUICK_CHAT_TEXT)) {
+    const choice = document.createElement("button");
+    choice.type = "button";
+    choice.textContent = phrase;
+    choice.style.cssText = "padding:7px 5px;border:1px solid #79dfff44;border-radius:8px;background:#102538;color:#eafaff;font:700 9px system-ui";
+    choice.addEventListener("click", () => { if (sendQuickChat(key)) quickChatTray.style.display = "none"; });
+    quickChatTray.appendChild(choice);
+  }
+  const quickChatNotice = document.createElement("div");
+  quickChatNotice.setAttribute("role", "status");
+  quickChatNotice.style.cssText = "position:fixed;z-index:48;left:50%;top:17%;transform:translateX(-50%);display:none;max-width:min(88vw,420px);padding:10px 16px;border:1px solid #79dfff99;border-radius:12px;background:#061827ed;color:#f2fbff;font:800 12px/1.4 system-ui;text-align:center;box-shadow:0 8px 28px #0008;pointer-events:none";
+  root.appendChild(quickChatNotice);
+  let quickChatNoticeTimer = null;
   const note = document.createElement("small");
-  note.textContent = "Private rooms require an accepted friend invitation. Public rooms still allow guests; movement and race results are not server-authoritative.";
+  note.textContent = "Quick Chat uses preset phrases only—no free-text messages. Private rooms require an accepted friend invitation.";
   note.style.cssText = "display:block;margin-top:10px;color:#91adbd;font-size:9px;line-height:1.5";
-  panel.append(title, hint, status, roster, actions, note);
+  panel.append(title, hint, status, roster, actions, quickChatToggle, quickChatTray, note);
+  quickChatToggle.addEventListener("click", () => { quickChatTray.style.display = quickChatTray.style.display === "none" ? "grid" : "none"; });
   button.addEventListener("click", () => { panel.style.display = panel.style.display === "none" ? "block" : "none"; });
 
+  function sendQuickChat(key) {
+    if (!Object.hasOwn(QUICK_CHAT_TEXT, key)) return false;
+    if (!joined || !socket || socket.readyState !== WebSocket.OPEN) {
+      status.textContent = "QUICK CHAT · Connect to a room first.";
+      return false;
+    }
+    socket.send(JSON.stringify({ type: "quick-chat", key }));
+    return true;
+  }
+  function showQuickChat(message) {
+    const phrase = QUICK_CHAT_TEXT[message.key];
+    if (!phrase) return;
+    const name = typeof message.name === "string" ? message.name.replace(/[<>]/g, "").slice(0, 20) : "Explorer";
+    quickChatNotice.textContent = name + " · " + phrase;
+    quickChatNotice.style.display = "block";
+    if (quickChatNoticeTimer) clearTimeout(quickChatNoticeTimer);
+    quickChatNoticeTimer = setTimeout(() => { quickChatNotice.style.display = "none"; }, 2600);
+  }
   function updateRoster() {
     if (!joined) {
       roster.textContent = "Players in room: 0";
@@ -213,11 +252,13 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
           onBuildEvent({ action: "remove", id: message.id });
         } else if (message.type === "objective-already-collected" && typeof message.key === "string") {
           onObjectiveCollected(message.key, null);
+        } else if (message.type === "quick-chat") {
+          showQuickChat(message);
         } else if (message.type === "player-left") {
           removeRemote(message.id);
         } else if (message.type === "error") {
           const code=String(message.code||"unknown");
-          status.textContent=code==="private_room_invite_required"?"PRIVATE ROOM · Accept the invitation in Avatar Studio first.":"ROOM ERROR · "+code;
+          status.textContent=code==="private_room_invite_required"?"PRIVATE ROOM · Accept the invitation in Avatar Studio first.":code==="quick_chat_cooldown"?"QUICK CHAT · Wait a moment before sending another phrase.":"ROOM ERROR · "+code;
         } else if (message.type === "left") {
           joined = false;
           clearRemotes();
@@ -317,5 +358,5 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     socket.send(JSON.stringify({ type: "objective", action: "collect", key }));
     return true;
   }
-  return { update, disconnect, collectObjective, placeBuildBlock, removeBuildBlock, createPrivateRoom, joinPrivateRoom };
+  return { update, disconnect, collectObjective, placeBuildBlock, removeBuildBlock, createPrivateRoom, joinPrivateRoom, sendQuickChat };
 }
