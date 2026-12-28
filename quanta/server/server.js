@@ -254,6 +254,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         if (room.objectives.has(message.key)) { send(socket, { type: "objective-already-collected", key: message.key }); return; }
         if (room.objectives.size >= MAX_OBJECTIVES_PER_ROOM) { send(socket, { type: "error", code: "objective_limit" }); return; }
         room.objectives.add(message.key);
+        try { await persistRoomState(); } catch { send(socket, { type: "error", code: "room_state_save_failed" }); return; }
         for (const peer of room.values()) send(peer.socket, { type: "objective-collected", key: message.key, collectorId: client.id });
         return;
       }
@@ -265,12 +266,14 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           const existing = room.buildBlocks.get(message.block.id);
           if (!existing && room.buildBlocks.size >= 48) { send(socket, { type: "error", code: "build_limit" }); return; }
           room.buildBlocks.set(message.block.id, message.block);
+          try { await persistRoomState(); } catch { send(socket, { type: "error", code: "room_state_save_failed" }); return; }
           for (const peer of room.values()) send(peer.socket, { type: "build-block-placed", block: message.block, builderId: client.id });
           return;
         }
         if (message.action === "remove") {
           if (!room.buildBlocks.has(message.id)) return;
           room.buildBlocks.delete(message.id);
+          try { await persistRoomState(); } catch { send(socket, { type: "error", code: "room_state_save_failed" }); return; }
           for (const peer of room.values()) send(peer.socket, { type: "build-block-removed", id: message.id, builderId: client.id });
           return;
         }
