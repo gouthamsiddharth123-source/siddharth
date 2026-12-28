@@ -80,12 +80,12 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
 
   function normalizeCreatorProject(project) {
     if (!project || typeof project !== "object" || Array.isArray(project) || !Array.isArray(project.objects) || project.objects.length > 120) throw new AuthError("invalid_creator_project");
-    const name = typeof project.name === "string" ? project.name.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 36) : "";
-    const description = typeof project.description === "string" ? project.description.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 180) : "";
+    const name = typeof project.name === "string" ? project.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 36) : "";
+    const description = typeof project.description === "string" ? project.description.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 180) : "";
     if (!name) throw new AuthError("invalid_world_name");
     let thumbnail = "";
     if (project.thumbnail !== undefined && project.thumbnail !== "") {
-      if (typeof project.thumbnail !== "string" || project.thumbnail.length > 5000 || !/^data:image\\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(project.thumbnail)) throw new AuthError("invalid_world_thumbnail");
+      if (typeof project.thumbnail !== "string" || project.thumbnail.length > 5000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(project.thumbnail)) throw new AuthError("invalid_world_thumbnail");
       thumbnail = project.thumbnail;
     }
     const allowedGenres = new Set(["Adventure", "Obby", "Racing", "Sandbox", "Social", "Puzzle", "Other"]);
@@ -97,7 +97,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (![item.x, item.y, item.z, item.scale].every(Number.isFinite) || Math.abs(item.x) > 40 || item.y < 0 || item.y > 40 || Math.abs(item.z) > 40 || item.scale < .25 || item.scale > 8 || item.rotationY !== undefined && (!Number.isFinite(item.rotationY) || Math.abs(item.rotationY) > 360)) throw new AuthError("invalid_creator_object");
       return {
         type: item.type,
-        name: typeof item.name === "string" ? item.name.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 28) : item.type,
+        name: typeof item.name === "string" ? item.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 28) : item.type,
         x: item.x, y: item.y, z: item.z, scale: item.scale, rotationY: Number(item.rotationY) || 0, color: item.color
       };
     });
