@@ -258,7 +258,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     if (socket && socket.readyState === WebSocket.OPEN) { sendJoin(); return true; }
     return connectToServer(endpoint.href, true);
   }
-  async function createPrivateRoom(friendId) {
+  async function createPrivateRoom(friendId, roomHint = null) {
     const session = getAccountSession();
     if (!session || typeof session.token !== "string") throw new Error("Sign in before inviting a friend.");
     if (typeof friendId !== "string" || !friendId) throw new Error("Select a valid friend.");
@@ -266,7 +266,9 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     const random = new Uint8Array(8);
     crypto.getRandomValues(random);
     const slug = Array.from(random, (value) => alphabet[value % alphabet.length]).join("");
-    const room = "q-" + slug + "-w" + getWorld();
+    const currentRoom=privateRoomName&&Number(privateRoomName.slice(-1))===getWorld()?privateRoomName:null;
+    const hintedRoom=typeof roomHint==="string"&&/^[a-z0-9][a-z0-9-]{2,23}$/.test(roomHint)&&Number(roomHint.slice(-1))===getWorld()?roomHint:null;
+    const room=currentRoom||hintedRoom||("q-"+slug+"-w"+getWorld());
     const result = await requestAccountApi("/api/room-invites", {
       base: getAccountApiBase(), token: session.token, method: "POST", body: { friendId, room }
     });
