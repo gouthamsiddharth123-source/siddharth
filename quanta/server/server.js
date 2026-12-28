@@ -1,0 +1,131 @@
+import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
+import { pathToFileURL } from "node:url";
+import { WebSocket, WebSocketServer } from "ws";
+import { MAX_PLAYERS_PER_ROOM, normalizeDisplayName, parseClientMessage } from "./protocol.js";
+
+const MAX_ROOMS = 500;
+const MAX_MESSAGES_PER_SECOND = 40;
+const MAX_PAYLOAD_BYTES = 2048;
+
+function send(socket, message) {
+  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+}
+
+export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"] } = {}) {
+  const rooms = new Map();
+  const clients = new Set();
+  const allowed = new Set(allowedOrigins);
+  const httpServer = createServer((request, response) => {
+    if (request.method === "GET" && request.url === "/health") {
+      const body = JSON.stringify({ ok: true, service: "quanta-multiplayer", rooms: rooms.size, players: clients.size });
+      response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+      response.end(body);
+      return;
+    }
+    response.writeHead(404, { "content-type": "application/json" });
+    response.end(JSON.stringify({ error: "not_found" }));
+  });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD_BYTES, perMessageDeflate: false });
+
+  function leaveRoom(client) {
+    if (!client.room) return;
+    const room = rooms.get(client.room);
+    if (room) {
+      room.delete(client.id);
+      for (const peer of room.values()) send(peer.socket, { type: "player-left", id: client.id });
+      if (room.size === 0) rooms.delete(client.room);
+    }
+    client.room = null;
+  }
+
+  httpServer.on("upgrade", (request, socket, head) => {
+    const origin = request.headers.origin;
+    const originAllowed = origin ? allowed.has(origin) : process.env.NODE_ENV !== "production";
+    if (request.url !== "/multiplayer" || !originAllowed) {
+      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(request, socket, head, (ws) => wss.emit("connection", ws, request));
+  });
+
+  wss.on("connection", (socket) => {
+    const client = { id: randomUUID(), name: "Explorer", room: null, position: { x: 0, y: 0, z: 0, yaw: 0 }, socket, alive: true, messageWindow: Date.now(), messageCount: 0 };
+    clients.add(client);
+    socket.on("pong", () => { client.alive = true; });
+    socket.on("message", (raw) => {
+      const now = Date.now();
+      if (now - client.messageWindow >= 1000) { client.messageWindow = now; client.messageCount = 0; }
+      client.messageCount += 1;
+      if (client.messageCount > MAX_MESSAGES_PER_SECOND) { socket.close(1008, "rate limit"); return; }
+      const message = parseClientMessage(raw);
+      if (!message) { send(socket, { type: "error", code: "invalid_message" }); return; }
+
+      if (message.type === "join") {
+        leaveRoom(client);
+        let room = rooms.get(message.room);
+        if (!room) {
+          if (rooms.size >= MAX_ROOMS) { send(socket, { type: "error", code: "server_full" }); return; }
+          room = new Map();
+          rooms.set(message.room, room);
+        }
+        if (room.size >= MAX_PLAYERS_PER_ROOM) { send(socket, { type: "error", code: "room_full" }); if (!room.size) rooms.delete(message.room); return; }
+        client.room = message.room;
+        client.name = normalizeDisplayName(message.name);
+        client.position = { x: 0, y: 0, z: 0, yaw: 0 };
+        room.set(client.id, client);
+        send(socket, { type: "joined", room: client.room, selfId: client.id, players: [...room.values()].filter((peer) => peer !== client).map(({ id, name, position }) => ({ id, name, position })) });
+        for (const peer of room.values()) if (peer !== client) send(peer.socket, { type: "player-joined", player: { id: client.id, name: client.name, position: client.position } });
+        return;
+      }
+
+      if (message.type === "leave") { leaveRoom(client); send(socket, { type: "left" }); return; }
+      if (message.type === "move") {
+        if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
+        client.position = message.position;
+        const room = rooms.get(client.room);
+        if (room) for (const peer of room.values()) if (peer !== client) send(peer.socket, { type: "player-moved", id: client.id, name: client.name, position: client.position });
+      }
+    });
+    socket.on("close", () => { leaveRoom(client); clients.delete(client); });
+    socket.on("error", () => { leaveRoom(client); clients.delete(client); });
+  });
+
+  const heartbeat = setInterval(() => {
+    for (const client of clients) {
+      if (!client.alive) { client.socket.terminate(); continue; }
+      client.alive = false;
+      client.socket.ping();
+    }
+  }, 30000);
+  heartbeat.unref();
+
+  return {
+    rooms,
+    clients,
+    httpServer,
+    async listen() {
+      await new Promise((resolve, reject) => {
+        httpServer.once("error", reject);
+        httpServer.listen(port, host, () => { httpServer.off("error", reject); resolve(); });
+      });
+      return httpServer.address();
+    },
+    async close() {
+      clearInterval(heartbeat);
+      for (const client of clients) client.socket.close(1001, "server shutdown");
+      await new Promise((resolve) => wss.close(() => resolve()));
+      if (httpServer.listening) await new Promise((resolve) => httpServer.close(() => resolve()));
+    }
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const allowedOrigins = (process.env.ALLOWED_ORIGINS || "").split(",").map((value) => value.trim()).filter(Boolean);
+  const service = createMultiplayerServer({ host: process.env.HOST || "0.0.0.0", port: Number(process.env.PORT) || 8787, allowedOrigins });
+  service.listen().then((address) => {
+    console.log("QUANTA multiplayer listening on " + JSON.stringify(address));
+    console.log("Allowed browser origins: " + (allowedOrigins.length ? allowedOrigins.join(", ") : "local development only"));
+  }).catch((error) => { console.error(error); process.exitCode = 1; });
+}
