@@ -24,7 +24,9 @@ const crystalWorld=new THREE.Group();
 for(const obj of [...scene.children]){if(!obj.isLight){scene.remove(obj);crystalWorld.add(obj)}}
 scene.add(crystalWorld);
 const neonWorld=new THREE.Group();scene.add(neonWorld);neonWorld.visible=false;
-const neonMat=(color,emissive=color)=>new THREE.MeshStandardMaterial({color,emissive,emissiveIntensity:1.6,roughness:.32,metalness:.45});\n/* QUANTA CITY COLLISION v1: solid building footprints with player-radius padding. */\nconst neonObstacles=[];function neonBlocked(x,z){return neonObstacles.some(o=>Math.abs(x-o.x)<o.w/2+.85&&Math.abs(z-o.z)<o.d/2+.85)}
+const neonMat=(color,emissive=color)=>new THREE.MeshStandardMaterial({color,emissive,emissiveIntensity:1.6,roughness:.32,metalness:.45});
+/* QUANTA CITY COLLISION v1: solid building footprints with player-radius padding. */
+const neonObstacles=[];function neonBlocked(x,z){return neonObstacles.some(o=>Math.abs(x-o.x)<o.w/2+.85&&Math.abs(z-o.z)<o.d/2+.85)}
 const roadMat=mat(0x111b2b,.92),sideMat=mat(0x26364a,.85),towerMats=[mat(0x182b43,.38,.5),mat(0x20253d,.35,.55),mat(0x1a3444,.4,.45)];
 const cityFloor=new THREE.Mesh(new THREE.PlaneGeometry(150,150),mat(0x18283a,.95));cityFloor.rotation.x=-Math.PI/2;cityFloor.position.y=-.12;neonWorld.add(cityFloor);
 const road=new THREE.Mesh(new THREE.PlaneGeometry(22,145),roadMat);road.rotation.x=-Math.PI/2;road.position.set(0,.01,-8);neonWorld.add(road);
