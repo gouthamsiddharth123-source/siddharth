@@ -183,11 +183,11 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const recipient = Object.values(db.accounts).find((item) => item.id === friendId);
       if (!sender || !recipient || !sender.friends?.includes(recipient.id) || !recipient.friends?.includes(sender.id)) throw new AuthError("friend_not_found", 404);
       const now = Date.now();
-      db.roomInvites = db.roomInvites.filter((item) => Number(item.expiresAt) > now);
-      if (db.roomInvites.some((item) => item.room === room)) throw new AuthError("room_unavailable", 409);
-      const duplicate = db.roomInvites.find((item) => item.fromId === sender.id && item.toId === recipient.id && !item.revokedAt && Number(item.expiresAt) > now);
+      const roomInvites = db.roomInvites.filter((item) => item.room === room);
+      if (roomInvites.length && roomInvites.some((item) => item.fromId !== sender.id)) throw new AuthError("room_unavailable", 409);
+      const duplicate = db.roomInvites.find((item) => item.room === room && item.fromId === sender.id && item.toId === recipient.id && !item.revokedAt && (!!item.acceptedAt || Number(item.expiresAt) > now));
       if (duplicate) throw new AuthError("room_invite_exists", 409);
-      if (db.roomInvites.filter((item) => item.fromId === sender.id && !item.revokedAt && Number(item.expiresAt) > now).length >= 10) throw new AuthError("room_invite_limit", 429);
+      if (db.roomInvites.filter((item) => item.fromId === sender.id && !item.revokedAt && (!!item.acceptedAt || Number(item.expiresAt) > now)).length >= 10) throw new AuthError("room_invite_limit", 429);
       if (db.roomInvites.length >= 10000) throw new AuthError("room_invite_storage_full", 503);
       const invite = { id: randomUUID(), room, fromId: sender.id, toId: recipient.id, createdAt: new Date(now).toISOString(), expiresAt: now + 24 * 60 * 60 * 1000, acceptedAt: null };
       db.roomInvites.push(invite);
@@ -234,13 +234,14 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     },
     async authorizeRoomJoin(token, room) {
       const db = await load(), now = Date.now();
-      const invite = db.roomInvites.find((item) => item.room === room);
-      if (!invite) return { private: false, allowed: true };
+      const invites = db.roomInvites.filter((item) => item.room === room);
+      if (!invites.length) return { private: false, allowed: true };
       const session = sessions.get(token);
-      if (invite.revokedAt) return { private: true, allowed: false };
       if (!session || session.expiresAt <= now) { if (session) sessions.delete(token); return { private: true, allowed: false }; }
-      const account = session.accountId;
-      return { private: true, allowed: account === invite.fromId || (account === invite.toId && !!invite.acceptedAt) };
+      const account = session.accountId, ownerId = invites[0].fromId;
+      if (account === ownerId) return { private: true, allowed: true };
+      const membership = invites.some((item) => item.fromId === ownerId && item.toId === account && !item.revokedAt && !!item.acceptedAt);
+      return { private: true, allowed: membership };
     },
     async removeFriend(token, friendId) {
       const session = sessions.get(token);
