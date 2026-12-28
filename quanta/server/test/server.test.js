@@ -859,8 +859,9 @@ test("published creator worlds are public, editable by owners, and removable", a
   base = "http://127.0.0.1:" + address.port;
   const afterRestart = await fetch(base + "/api/worlds/" + published.id);
   assert.equal(afterRestart.status, 200);
-  assert.equal((await afterRestart.json()).world.name, "Crystal Garden Updated");
-  assert.equal((await (async () => JSON.parse(await afterRestart.clone().text()))()).world.thumbnail, project.thumbnail);
+  const persistedWorld = (await afterRestart.json()).world;
+  assert.equal(persistedWorld.name, "Crystal Garden Updated");
+  assert.equal(persistedWorld.thumbnail, project.thumbnail);
   const ownerLogin = await fetch(base + "/api/login", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ username: "WorldBuilder", password: "a-long-password-12345" })
