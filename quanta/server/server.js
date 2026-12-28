@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { WebSocket, WebSocketServer } from "ws";
 import { BUILD_BLOCK_ID_PATTERN, MAX_PLAYERS_PER_ROOM, OBJECTIVE_KEY_PATTERN, QUICK_CHAT_MESSAGES, ROOM_ID_PATTERN, normalizeDisplayName, parseClientMessage } from "./protocol.js";
@@ -50,29 +50,36 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     }
   }
   async function persistRoomState() {
-    const snapshot = JSON.stringify({ version: 1, rooms: Object.fromEntries([...persistedRoomData.entries()].sort(([a], [b]) => a.localeCompare(b))) });
-    const write = roomStateWrite.catch(() => {}).then(async () => {
-      await mkdir(dirname(roomDataFilePath), { recursive: true });
-      const temporaryPath = roomDataFilePath + "." + process.pid + "." + randomUUID() + ".tmp";
+    const snapshot = JSON.stringify({
+      version: 1,
+      rooms: Object.fromEntries([...persistedRoomData.entries()].sort(([a], [b]) => a.localeCompare(b)))
+    });
+    await mkdir(dirname(roomDataFilePath), { recursive: true });
+    const temporaryPath = roomDataFilePath + "." + process.pid + "." + randomUUID() + ".tmp";
+    try {
       await writeFile(temporaryPath, snapshot, { encoding: "utf8", mode: 0o600 });
       await rename(temporaryPath, roomDataFilePath);
-    });
-    roomStateWrite = write;
-    await write;
-  }
-  async function saveRoom(roomName, room) {
-    const previous = persistedRoomData.get(roomName);
-    if (!previous && persistedRoomData.size >= MAX_PERSISTED_ROOMS) throw new Error("QUANTA persisted room limit reached");
-    const next = { objectives: [...room.objectives], buildBlocks: [...room.buildBlocks.values()] };
-    persistedRoomData.set(roomName, next);
-    try { await persistRoomState(); }
-    catch (error) {
-      if (persistedRoomData.get(roomName) === next) {
-        if (previous) persistedRoomData.set(roomName, previous);
-        else persistedRoomData.delete(roomName);
-      }
+    } catch (error) {
+      await unlink(temporaryPath).catch(() => {});
       throw error;
     }
+  }
+
+  async function saveRoom(roomName, room) {
+    const operation = roomStateWrite.catch(() => {}).then(async () => {
+      const previous = persistedRoomData.get(roomName);
+      if (!previous && persistedRoomData.size >= MAX_PERSISTED_ROOMS) throw new Error("QUANTA persisted room limit reached");
+      const next = { objectives: [...room.objectives], buildBlocks: [...room.buildBlocks.values()] };
+      persistedRoomData.set(roomName, next);
+      try { await persistRoomState(); }
+      catch (error) {
+        if (previous) persistedRoomData.set(roomName, previous);
+        else persistedRoomData.delete(roomName);
+        throw error;
+      }
+    });
+    roomStateWrite = operation;
+    await operation;
   }
   const authStore = createAuthStore({ filePath: authFilePath });
   const authAttempts = new Map();
