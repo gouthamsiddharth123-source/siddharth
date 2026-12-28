@@ -1,9 +1,10 @@
-export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, getWorld, getActive, getName, getRaceState = () => null, onObjectiveSnapshot = () => {}, onObjectiveCollected = () => {}, onBuildSnapshot = () => {}, onBuildEvent = () => {} }) {
+export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, getWorld, getActive, getName, getRaceState = () => null, getAccountSession = () => null, getAccountApiBase = () => "", requestAccountApi = async () => ({}), onWorldChange = () => true, onObjectiveSnapshot = () => {}, onObjectiveCollected = () => {}, onBuildSnapshot = () => {}, onBuildEvent = () => {} }) {
   let socket = null;
   let joined = false;
   let lastSent = 0;
   let lastWorld = getWorld();
   let selfId = null;
+  let privateRoomName = null;
   const remotes = new Map();
   const remoteRacers = new Map();
 
@@ -147,7 +148,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
       status.textContent = "Room code must be 3–16 letters, numbers or hyphens.";
       return;
     }
-    const room = base + "-w" + getWorld();
+    const room = privateRoomName || (base + "-w" + getWorld());
     clearRemotes();
     joined = false;
     let accountToken=null;
@@ -159,7 +160,8 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     status.textContent = "Joining " + room + "…";
     lastWorld = getWorld();
   }
-  function disconnect() {
+  function disconnect(clearPrivateRoom = true) {
+    if (clearPrivateRoom) privateRoomName = null;
     joined = false;
     selfId = null;
     if (socket) {
@@ -171,11 +173,11 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     status.textContent = "OFFLINE";
     updateRoster();
   }
-  connectButton.addEventListener("click", () => {
-    disconnect();
+  function connectToServer(address, preservePrivateRoom = false) {
+    disconnect(!preservePrivateRoom);
     let target;
-    try { target = new URL(urlInput.value.trim()); } catch { status.textContent = "Enter a valid ws:// or wss:// URL."; return; }
-    if (!["ws:", "wss:"].includes(target.protocol)) { status.textContent = "Server URL must use ws:// or wss://."; return; }
+    try { target = new URL(address); } catch { status.textContent = "Enter a valid ws:// or wss:// URL."; return false; }
+    if (!["ws:", "wss:"].includes(target.protocol)) { status.textContent = "Server URL must use ws:// or wss://."; return false; }
     status.textContent = "CONNECTING…";
     try {
       const connection = new WebSocket(target.href);
@@ -232,9 +234,44 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
       connection.addEventListener("error", () => { if (socket === connection) status.textContent = "CONNECTION FAILED · Check server URL and allowed origins."; });
     } catch {
       status.textContent = "Could not open the connection.";
+      return false;
     }
-  });
-  leaveButton.addEventListener("click", disconnect);
+    return true;
+  }
+  connectButton.addEventListener("click", () => connectToServer(urlInput.value.trim()));
+  leaveButton.addEventListener("click", () => disconnect(true));
+  function joinPrivateRoom(room, world) {
+    if (typeof room !== "string" || !/^[a-z0-9][a-z0-9-]{2,23}$/.test(room) || !/-w[0-7]$/.test(room)) throw new Error("The private room code is invalid.");
+    const targetWorld = Number(room.slice(-1));
+    if (Number.isInteger(world) && world !== targetWorld) throw new Error("The invite world does not match its room.");
+    if (!onWorldChange(targetWorld)) return false;
+    privateRoomName = room;
+    roomInput.value = room.replace(/-w[0-7]$/, "");
+    const apiBase = getAccountApiBase();
+    const endpoint = new URL(apiBase);
+    endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
+    endpoint.pathname = "/multiplayer";
+    endpoint.search = "";
+    endpoint.hash = "";
+    urlInput.value = endpoint.href;
+    if (socket && socket.readyState === WebSocket.OPEN) { sendJoin(); return true; }
+    return connectToServer(endpoint.href, true);
+  }
+  async function createPrivateRoom(friendId) {
+    const session = getAccountSession();
+    if (!session || typeof session.token !== "string") throw new Error("Sign in before inviting a friend.");
+    if (typeof friendId !== "string" || !friendId) throw new Error("Select a valid friend.");
+    const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+    const random = new Uint8Array(8);
+    crypto.getRandomValues(random);
+    const slug = Array.from(random, (value) => alphabet[value % alphabet.length]).join("");
+    const room = "q-" + slug + "-w" + getWorld();
+    const result = await requestAccountApi("/api/room-invites", {
+      base: getAccountApiBase(), token: session.token, method: "POST", body: { friendId, room }
+    });
+    joinPrivateRoom(result.invite.room, getWorld());
+    return result.invite;
+  }
   function update() {
     if (socket && socket.readyState === WebSocket.OPEN && joined && getWorld() !== lastWorld) sendJoin();
     if (socket && socket.readyState === WebSocket.OPEN && joined && getActive() && getWorld() === 2) {
@@ -275,5 +312,5 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     socket.send(JSON.stringify({ type: "objective", action: "collect", key }));
     return true;
   }
-  return { update, disconnect, collectObjective, placeBuildBlock, removeBuildBlock };
+  return { update, disconnect, collectObjective, placeBuildBlock, removeBuildBlock, createPrivateRoom, joinPrivateRoom };
 }
