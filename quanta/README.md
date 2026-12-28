@@ -34,7 +34,7 @@ Avatar Studio includes twelve character choices: Explorer, Fox, Dragon, Robot, P
 
 ## Worlds and controls
 
-The hub includes Crystal Islands, Neon City, Sky Racers, Wild Frontier, Dungeon Run, Ocean Quest, Star Arena and Build Lab. Each has its own objective loop or creation mechanics. Desktop controls include WASD/arrow keys, Space to jump, Shift to sprint, mouse drag to rotate the camera, mouse wheel to zoom, P/Escape for pause and V to reset the game camera. Touch screens use on-screen movement, jump and sprint controls with touch camera gestures. Creator Studio playtest uses its own on-screen movement pad and jump button; drag the 3D view to look around.
+The Discover hub and in-game toolbar both open the shared Settings panel. Sound, graphics quality and camera sensitivity are saved locally; saved graphics quality is applied on startup, and Reset Settings restores the defaults. The hub includes Crystal Islands, Neon City, Sky Racers, Wild Frontier, Dungeon Run, Ocean Quest, Star Arena and Build Lab. Each has its own objective loop or creation mechanics. Desktop controls include WASD/arrow keys, Space to jump, Shift to sprint, mouse drag to rotate the camera, mouse wheel to zoom, P/Escape for pause and V to reset the game camera. Touch screens use on-screen movement, jump and sprint controls with touch camera gestures. Creator Studio playtest uses its own on-screen movement pad and jump button; drag the 3D view to look around.
 
 ## Creator Studio
 
