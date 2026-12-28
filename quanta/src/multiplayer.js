@@ -1,6 +1,10 @@
 export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, getWorld, getActive, getName, getRaceState = () => null, getAccountSession = () => null, getAccountApiBase = () => "", requestAccountApi = async () => ({}), onWorldChange = () => true, onObjectiveSnapshot = () => {}, onObjectiveCollected = () => {}, onBuildSnapshot = () => {}, onBuildEvent = () => {} }) {
   let socket = null;
   let joined = false;
+  let reconnectEnabled = false;
+  let reconnectTimer = null;
+  let reconnectAttempts = 0;
+  let lastServerAddress = "";
   let lastSent = 0;
   let lastWorld = getWorld();
   let selfId = null;
@@ -203,6 +207,9 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     lastWorld = getWorld();
   }
   function disconnect(clearPrivateRoom = true) {
+    reconnectEnabled = false;
+    reconnectAttempts = 0;
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     if (clearPrivateRoom) { privateRoomName = null; privateRoomOwner = false; }
     joined = false;
     selfId = null;
@@ -216,8 +223,13 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     status.textContent = "OFFLINE";
     updateRoster();
   }
-  function connectToServer(address, preservePrivateRoom = false) {
-    disconnect(!preservePrivateRoom);
+  function connectToServer(address, preservePrivateRoom = false, isRetry = false) {
+    if (!isRetry) {
+      disconnect(!preservePrivateRoom);
+      reconnectEnabled = true;
+      reconnectAttempts = 0;
+      lastServerAddress = address;
+    }
     let target;
     try { target = new URL(address); } catch { status.textContent = "Enter a valid ws:// or wss:// URL."; return false; }
     if (!["ws:", "wss:"].includes(target.protocol)) { status.textContent = "Server URL must use ws:// or wss://."; return false; }
@@ -231,6 +243,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         try { message = JSON.parse(event.data); } catch { return; }
         if (message.type === "joined") {
           joined = true;
+          reconnectAttempts = 0;
           joinedRoomName = message.room;
           selfId = message.selfId;
           for (const player of message.players || []) addRemote(player);
@@ -279,6 +292,18 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         status.textContent = "DISCONNECTED";
         updateRoster();
         socket = null;
+        if (reconnectEnabled && lastServerAddress && reconnectAttempts < 5) {
+          reconnectAttempts += 1;
+          const delay = Math.min(16000, 1000 * (2 ** (reconnectAttempts - 1)));
+          status.textContent = "CONNECTION LOST · Reconnecting in " + Math.ceil(delay / 1000) + "s (" + reconnectAttempts + "/5)";
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = null;
+            if (reconnectEnabled && !socket) connectToServer(lastServerAddress, true, true);
+          }, delay);
+        } else if (reconnectEnabled) {
+          status.textContent = "CONNECTION LOST · Reconnect limit reached. Press CONNECT to try again.";
+          reconnectEnabled = false;
+        }
       });
       connection.addEventListener("error", () => { if (socket === connection) status.textContent = "CONNECTION FAILED · Check server URL and allowed origins."; });
     } catch {
