@@ -107,7 +107,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     const client = { id: randomUUID(), name: "Explorer", room: null, position: { x: 0, y: 0, z: 0, yaw: 0 }, socket, alive: true, messageWindow: Date.now(), messageCount: 0 };
     clients.add(client);
     socket.on("pong", () => { client.alive = true; });
-    socket.on("message", (raw) => {
+    socket.on("message", async (raw) => {
       const now = Date.now();
       if (now - client.messageWindow >= 1000) { client.messageWindow = now; client.messageCount = 0; }
       client.messageCount += 1;
@@ -116,6 +116,11 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       if (!message) { send(socket, { type: "error", code: "invalid_message" }); return; }
 
       if (message.type === "join") {
+        let account = null;
+        if (message.token) {
+          account = await authStore.getAccount(message.token);
+          if (!account) { send(socket, { type: "error", code: "account_session_invalid" }); return; }
+        }
         leaveRoom(client);
         let room = rooms.get(message.room);
         if (!room) {
@@ -128,7 +133,8 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         }
         if (room.size >= MAX_PLAYERS_PER_ROOM) { send(socket, { type: "error", code: "room_full" }); if (!room.size) rooms.delete(message.room); return; }
         client.room = message.room;
-        client.name = normalizeDisplayName(message.name);
+        client.accountId = account?.id || null;
+        client.name = account?.username || normalizeDisplayName(message.name);
         client.position = { x: 0, y: 0, z: 0, yaw: 0 };
         room.set(client.id, client);
         send(socket, { type: "joined", room: client.room, selfId: client.id, players: [...room.values()].filter((peer) => peer !== client).map(({ id, name, position }) => ({ id, name, position })), objectives: [...room.objectives], buildBlocks: [...room.buildBlocks.values()], racePlayers: [...room.racers.values()].filter((racer) => racer.id !== client.id) });
