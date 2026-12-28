@@ -1,8 +1,10 @@
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { WebSocket, WebSocketServer } from "ws";
-import { MAX_PLAYERS_PER_ROOM, QUICK_CHAT_MESSAGES, normalizeDisplayName, parseClientMessage } from "./protocol.js";
+import { BUILD_BLOCK_ID_PATTERN, MAX_PLAYERS_PER_ROOM, OBJECTIVE_KEY_PATTERN, QUICK_CHAT_MESSAGES, ROOM_ID_PATTERN, normalizeDisplayName, parseClientMessage } from "./protocol.js";
 import { AuthError, createAuthStore } from "./auth-store.js";
 
 const MAX_ROOMS = 500;
@@ -14,8 +16,55 @@ function send(socket, message) {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
 }
 
-export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"], authFilePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json" } = {}) {
+export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"], authFilePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", roomDataFilePath = process.env.QUANTA_ROOM_DATA_FILE || "./data/rooms.json" } = {}) {
   const rooms = new Map();
+  const persistedRoomData = new Map();
+  let roomStateWrite = Promise.resolve();
+  function validSavedBlock(block) {
+    return !!block && typeof block === "object" && !Array.isArray(block) &&
+      typeof block.id === "string" && BUILD_BLOCK_ID_PATTERN.test(block.id) &&
+      [block.x, block.y, block.z].every(Number.isFinite) &&
+      Math.abs(block.x) <= 37 && Math.abs(block.z) <= 37 && block.y >= 0.45 && block.y <= 35 &&
+      Number.isInteger(block.shape) && block.shape >= 0 && block.shape <= 2 &&
+      Number.isInteger(block.colour) && block.colour >= 0 && block.colour <= 4;
+  }
+  async function loadRoomState() {
+    let raw;
+    try { raw = await readFile(roomDataFilePath, "utf8"); }
+    catch (error) { if (error.code === "ENOENT") return; throw error; }
+    const saved = JSON.parse(raw);
+    if (!saved || saved.version !== 1 || !saved.rooms || typeof saved.rooms !== "object" || Array.isArray(saved.rooms)) throw new Error("Invalid QUANTA room-state file");
+    for (const [roomName, state] of Object.entries(saved.rooms)) {
+      if (!ROOM_ID_PATTERN.test(roomName) || !state || typeof state !== "object" || Array.isArray(state)) continue;
+      const objectives = Array.isArray(state.objectives) ? [...new Set(state.objectives.filter((key) => typeof key === "string" && OBJECTIVE_KEY_PATTERN.test(key)))].slice(0, MAX_OBJECTIVES_PER_ROOM) : [];
+      const buildBlocks = Array.isArray(state.buildBlocks) ? [...new Map(state.buildBlocks.filter(validSavedBlock).map((block) => [block.id, block])).values()].slice(0, 48) : [];
+      if (objectives.length || buildBlocks.length) persistedRoomData.set(roomName, { objectives, buildBlocks });
+    }
+  }
+  async function persistRoomState() {
+    const snapshot = JSON.stringify({ version: 1, rooms: Object.fromEntries([...persistedRoomData.entries()].sort(([a], [b]) => a.localeCompare(b))) });
+    const write = roomStateWrite.catch(() => {}).then(async () => {
+      await mkdir(dirname(roomDataFilePath), { recursive: true });
+      const temporaryPath = roomDataFilePath + "." + process.pid + "." + randomUUID() + ".tmp";
+      await writeFile(temporaryPath, snapshot, { encoding: "utf8", mode: 0o600 });
+      await rename(temporaryPath, roomDataFilePath);
+    });
+    roomStateWrite = write;
+    await write;
+  }
+  async function saveRoom(roomName, room) {
+    const previous = persistedRoomData.get(roomName);
+    const next = { objectives: [...room.objectives], buildBlocks: [...room.buildBlocks.values()] };
+    persistedRoomData.set(roomName, next);
+    try { await persistRoomState(); }
+    catch (error) {
+      if (persistedRoomData.get(roomName) === next) {
+        if (previous) persistedRoomData.set(roomName, previous);
+        else persistedRoomData.delete(roomName);
+      }
+      throw error;
+    }
+  }
   const authStore = createAuthStore({ filePath: authFilePath });
   const authAttempts = new Map();
   const clients = new Set();
@@ -220,8 +269,9 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         room = rooms.get(message.room);
         if (!room) {
           room = new Map();
-          room.objectives = new Set();
-          room.buildBlocks = new Map();
+          const savedRoom = persistedRoomData.get(message.room);
+          room.objectives = new Set(savedRoom?.objectives || []);
+          room.buildBlocks = new Map((savedRoom?.buildBlocks || []).map((block) => [block.id, block]));
           room.racers = new Map();
           rooms.set(message.room, room);
         }
@@ -254,7 +304,8 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         if (room.objectives.has(message.key)) { send(socket, { type: "objective-already-collected", key: message.key }); return; }
         if (room.objectives.size >= MAX_OBJECTIVES_PER_ROOM) { send(socket, { type: "error", code: "objective_limit" }); return; }
         room.objectives.add(message.key);
-        try { await persistRoomState(); } catch { send(socket, { type: "error", code: "room_state_save_failed" }); return; }
+        try { await saveRoom(client.room, room); }
+        catch { room.objectives.delete(message.key); send(socket, { type: "error", code: "room_state_save_failed" }); return; }
         for (const peer of room.values()) send(peer.socket, { type: "objective-collected", key: message.key, collectorId: client.id });
         return;
       }
@@ -266,14 +317,17 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           const existing = room.buildBlocks.get(message.block.id);
           if (!existing && room.buildBlocks.size >= 48) { send(socket, { type: "error", code: "build_limit" }); return; }
           room.buildBlocks.set(message.block.id, message.block);
-          try { await persistRoomState(); } catch { send(socket, { type: "error", code: "room_state_save_failed" }); return; }
+          try { await saveRoom(client.room, room); }
+          catch { if (existing) room.buildBlocks.set(message.block.id, existing); else room.buildBlocks.delete(message.block.id); send(socket, { type: "error", code: "room_state_save_failed" }); return; }
           for (const peer of room.values()) send(peer.socket, { type: "build-block-placed", block: message.block, builderId: client.id });
           return;
         }
         if (message.action === "remove") {
           if (!room.buildBlocks.has(message.id)) return;
+          const removedBlock = room.buildBlocks.get(message.id);
           room.buildBlocks.delete(message.id);
-          try { await persistRoomState(); } catch { send(socket, { type: "error", code: "room_state_save_failed" }); return; }
+          try { await saveRoom(client.room, room); }
+          catch { room.buildBlocks.set(message.id, removedBlock); send(socket, { type: "error", code: "room_state_save_failed" }); return; }
           for (const peer of room.values()) send(peer.socket, { type: "build-block-removed", id: message.id, builderId: client.id });
           return;
         }
@@ -327,6 +381,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     clients,
     httpServer,
     async listen() {
+      await loadRoomState();
       await new Promise((resolve, reject) => {
         httpServer.once("error", reject);
         httpServer.listen(port, host, () => { httpServer.off("error", reject); resolve(); });
