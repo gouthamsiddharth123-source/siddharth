@@ -40,7 +40,7 @@ The server now exposes a basic account API on the same HTTP origin:
 - `GET /api/profile` with `Authorization: Bearer <token>`
 - `PUT /api/profile` with the bearer token and JSON `{"profile":{...}}`
 - `POST /api/logout` with the bearer token.
-- `GET /api/friends` to list friends, incoming requests and outgoing requests.
+- `GET /api/friends` to list friends, incoming requests and outgoing requests. Each friend entry also includes an `online` boolean derived from an active authenticated multiplayer room connection; no room code or location is exposed.
 - `POST /api/friends/request` with JSON `{"username":"OtherPilot"}` to send a friend request.
 - `POST /api/friends/respond` with JSON `{"requestId":"...","accept":true}` (or `false`) to accept or decline an incoming request.
 - `DELETE /api/friends/request` with JSON `{"requestId":"..."}` to cancel an outgoing request (only its sender can cancel it).
