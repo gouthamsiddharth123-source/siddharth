@@ -795,7 +795,7 @@ test("published creator worlds are public, editable by owners, and removable", a
   };
   const owner = await register("WorldBuilder");
   const outsider = await register("WorldVisitor");
-  const project = { name: "Crystal Garden", description: "A tiny test scene", objects: [
+  const project = { name: "Crystal Garden", description: "A tiny test scene", thumbnail: "data:image/jpeg;base64,ZmFrZQ==", objects: [
     { type: "box", name: "Starter Cube", x: 0, y: 1, z: 0, scale: 1, rotationY: 90, color: "#67dfff" },
     { type: "sphere", name: "Moon", x: 2, y: 2, z: -1, scale: 1.5, rotationY: 45, color: "#ffb86b" }
   ] };
@@ -810,13 +810,16 @@ test("published creator worlds are public, editable by owners, and removable", a
 
   const catalog = await fetch(base + "/api/worlds");
   assert.equal(catalog.status, 200);
-  assert.equal((await catalog.json()).worlds.some((world) => world.id === published.id), true);
+  const catalogWorld = (await catalog.json()).worlds.find((world) => world.id === published.id);
+  assert.ok(catalogWorld);
+  assert.equal(catalogWorld.thumbnail, project.thumbnail);
   const detail = await fetch(base + "/api/worlds/" + published.id);
   assert.equal(detail.status, 200);
   const detailWorld = (await detail.json()).world;
   assert.deepEqual(detailWorld.objects.map((item) => item.type), ["box", "sphere"]);
   assert.equal(detailWorld.objects[0].rotationY, 90);
   assert.equal(detailWorld.objects[1].rotationY, 45);
+  assert.equal(detailWorld.thumbnail, project.thumbnail);
 
   const update = await fetch(base + "/api/worlds", {
     method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
@@ -837,6 +840,12 @@ test("published creator worlds are public, editable by owners, and removable", a
   });
   assert.equal(invalidRotation.status, 400);
   assert.equal((await invalidRotation.json()).error, "invalid_creator_object");
+  const invalidThumbnail = await fetch(base + "/api/worlds", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
+    body: JSON.stringify({ project: { ...project, thumbnail: "data:image/svg+xml;base64,PHN2Zy8+" } })
+  });
+  assert.equal(invalidThumbnail.status, 400);
+  assert.equal((await invalidThumbnail.json()).error, "invalid_world_thumbnail");
 
   const strangerDelete = await fetch(base + "/api/worlds", {
     method: "DELETE", headers: { "content-type": "application/json", authorization: "Bearer " + outsider.token },
@@ -851,6 +860,7 @@ test("published creator worlds are public, editable by owners, and removable", a
   const afterRestart = await fetch(base + "/api/worlds/" + published.id);
   assert.equal(afterRestart.status, 200);
   assert.equal((await afterRestart.json()).world.name, "Crystal Garden Updated");
+  assert.equal((await (async () => JSON.parse(await afterRestart.clone().text()))()).world.thumbnail, project.thumbnail);
   const ownerLogin = await fetch(base + "/api/login", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ username: "WorldBuilder", password: "a-long-password-12345" })
