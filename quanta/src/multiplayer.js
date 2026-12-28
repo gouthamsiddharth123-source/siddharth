@@ -5,6 +5,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
   let lastWorld = getWorld();
   let selfId = null;
   let privateRoomName = null;
+  let privateRoomOwner = false;
   const remotes = new Map();
   const remoteRacers = new Map();
 
@@ -161,7 +162,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     lastWorld = getWorld();
   }
   function disconnect(clearPrivateRoom = true) {
-    if (clearPrivateRoom) privateRoomName = null;
+    if (clearPrivateRoom) { privateRoomName = null; privateRoomOwner = false; }
     joined = false;
     selfId = null;
     if (socket) {
@@ -241,12 +242,13 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
   }
   connectButton.addEventListener("click", () => connectToServer(urlInput.value.trim()));
   leaveButton.addEventListener("click", () => disconnect(true));
-  function joinPrivateRoom(room, world) {
+  function joinPrivateRoom(room, world, isOwner = false) {
     if (typeof room !== "string" || !/^[a-z0-9][a-z0-9-]{2,23}$/.test(room) || !/-w[0-7]$/.test(room)) throw new Error("The private room code is invalid.");
     const targetWorld = Number(room.slice(-1));
     if (Number.isInteger(world) && world !== targetWorld) throw new Error("The invite world does not match its room.");
     if (!onWorldChange(targetWorld)) return false;
     privateRoomName = room;
+    privateRoomOwner = isOwner === true;
     roomInput.value = room.replace(/-w[0-7]$/, "");
     const apiBase = getAccountApiBase();
     const endpoint = new URL(apiBase);
@@ -266,13 +268,13 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     const random = new Uint8Array(8);
     crypto.getRandomValues(random);
     const slug = Array.from(random, (value) => alphabet[value % alphabet.length]).join("");
-    const currentRoom=privateRoomName&&Number(privateRoomName.slice(-1))===getWorld()?privateRoomName:null;
+    const currentRoom=privateRoomOwner&&privateRoomName&&Number(privateRoomName.slice(-1))===getWorld()?privateRoomName:null;
     const hintedRoom=typeof roomHint==="string"&&/^[a-z0-9][a-z0-9-]{2,23}$/.test(roomHint)&&Number(roomHint.slice(-1))===getWorld()?roomHint:null;
     const room=currentRoom||hintedRoom||("q-"+slug+"-w"+getWorld());
     const result = await requestAccountApi("/api/room-invites", {
       base: getAccountApiBase(), token: session.token, method: "POST", body: { friendId, room }
     });
-    joinPrivateRoom(result.invite.room, getWorld());
+    joinPrivateRoom(result.invite.room, getWorld(), true);
     return result.invite;
   }
   function update() {
