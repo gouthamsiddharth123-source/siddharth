@@ -877,6 +877,26 @@ test("published creator worlds are public, editable by owners, and removable", a
   assert.equal(missing.status, 404);
 });
 
+test("creator accounts can publish at most five public worlds", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-world-quota-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const owner = await store.register("WorldQuotaOwner", "a-long-password-for-world-quota");
+  const published = [];
+  for (let index = 1; index <= 5; index += 1) {
+    published.push(await store.publishWorld(owner.token, {
+      name: "Quota World " + index, description: "", objects: []
+    }));
+  }
+  assert.equal(published.length, 5);
+  await assert.rejects(
+    store.publishWorld(owner.token, { name: "Sixth World", description: "", objects: [] }),
+    (error) => error.code === "creator_publish_limit"
+  );
+  const catalog = await store.listPublishedWorlds();
+  assert.equal(catalog.filter((world) => world.ownerName === "WorldQuotaOwner").length, 5);
+});
+
 test("account store recovers from a failed disk write and retries registration", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-write-recovery-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
