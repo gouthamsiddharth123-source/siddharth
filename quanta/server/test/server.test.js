@@ -1221,3 +1221,43 @@ test("joining a full room does not remove the player from their current room", a
   assert.equal(service.rooms.get("source-room").get(sourceClient.id), sourceClient);
   assert.equal(service.rooms.get("full-destination").size, 16);
 });
+
+test("reconnecting to a live room restores its objective and Build Lab snapshots", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const first = await connect(url);
+  const second = await connect(url);
+  t.after(() => { first.close(); second.close(); });
+
+  const firstJoin = waitForMessage(first, (message) => message.type === "joined");
+  first.send(JSON.stringify({ type: "join", room: "reconnect-state", name: "Returning Builder" }));
+  await firstJoin;
+  const secondJoin = waitForMessage(second, (message) => message.type === "joined");
+  second.send(JSON.stringify({ type: "join", room: "reconnect-state", name: "Room Mate" }));
+  await secondJoin;
+
+  const objectiveKey = "world0:crystal:reconnect";
+  const objectiveUpdate = waitForMessage(second, (message) => message.type === "objective-collected");
+  first.send(JSON.stringify({ type: "objective", action: "collect", key: objectiveKey }));
+  await objectiveUpdate;
+
+  const block = { id: "block_00000009", x: 1, y: 0.45, z: -2, shape: 1, colour: 4 };
+  const blockUpdate = waitForMessage(second, (message) => message.type === "build-block-placed");
+  first.send(JSON.stringify({ type: "build", action: "place", block }));
+  await blockUpdate;
+
+  const left = waitForMessage(second, (message) => message.type === "player-left");
+  first.close();
+  await left;
+
+  const returning = await connect(url);
+  t.after(() => returning.close());
+  const restored = waitForMessage(returning, (message) => message.type === "joined");
+  returning.send(JSON.stringify({ type: "join", room: "reconnect-state", name: "Returning Builder" }));
+  const welcome = await restored;
+  assert.deepEqual(welcome.objectives, [objectiveKey]);
+  assert.deepEqual(welcome.buildBlocks, [block]);
+  assert.equal(welcome.players.length, 1);
+});
