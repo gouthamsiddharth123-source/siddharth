@@ -88,6 +88,11 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         if (request.method === "GET" && /^[0-9a-f-]{36}$/i.test(worldDetailId)) {
           sendJson(200, { world: await authStore.getPublishedWorld(worldDetailId) }); return;
         }
+        const worldReportMatch = /^\/api\/worlds\/([0-9a-f-]{36})\/report$/i.exec(request.url || "");
+        if (request.method === "POST" && worldReportMatch) {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(201, { report: await authStore.reportPublishedWorld(token, worldReportMatch[1], body.reason, body.note) }); return;
+        }
         if (request.method === "POST" && request.url === "/api/worlds") {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
           sendJson(201, { world: await authStore.publishWorld(token, body.project) }); return;
