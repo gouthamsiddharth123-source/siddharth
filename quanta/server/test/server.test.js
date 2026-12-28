@@ -360,3 +360,33 @@ test("account API sends CORS headers only to configured origins", async (t) => {
   assert.equal(rejectedRequest.status, 403);
   assert.deepEqual(await rejectedRequest.json(), { error: "origin_not_allowed" });
 });
+
+
+test("authenticated QUANTA accounts use their verified username in multiplayer rooms", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-multiplayer-account-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json") });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const base = `http://127.0.0.1:${address.port}`;
+  const response = await fetch(base + "/api/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "CloudPilot", password: "correct-horse-battery-staple" })
+  });
+  assert.equal(response.status, 201);
+  const { token } = await response.json();
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "account-room", name: "SpoofedName", token }));
+  await joined;
+  const peer = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => peer.close());
+  const peerJoin = waitForMessage(peer, (message) => message.type === "joined");
+  const peerSeesAccount = waitForMessage(socket, (message) => message.type === "player-joined");
+  peer.send(JSON.stringify({ type: "join", room: "account-room", name: "Guest" }));
+  await peerJoin;
+  const notice = await peerSeesAccount;
+  assert.equal(notice.player.name, "CloudPilot");
+});
