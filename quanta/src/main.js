@@ -377,8 +377,8 @@ logoutAccountButton.addEventListener('click',async()=>{
 });
 if(accountSession&&!accountSessionVerified){
  accountSessionVerified=true;
- try{const note=await accountApiRequest('/api/profile',{base:apiInput.value.trim(),token:accountSession.token});if(note.profile&&applyCloudCosmetics(note.profile)){accountStatus.textContent='Signed in as '+accountSession.username+' · cloud avatar restored.'}else accountStatus.textContent='Signed in as '+accountSession.username+' · no cloud avatar saved.'}
- catch(error){accountStatus.textContent=error.message;if(error.message.includes('expired')||error.message.includes('Sign in again'))clearAccountSession()}
+ void (async()=>{try{const note=await restoreAccountCosmetics(accountSession.token,apiInput.value.trim());accountStatus.textContent='Signed in as '+accountSession.username+' · '+note}
+ catch(error){accountStatus.textContent=error.message;if(error.message.includes('expired')||error.message.includes('Sign in again'))clearAccountSession()}})();
 }
 const identity=document.createElement('div');identity.textContent=playerProfile.avatar+'  '+playerProfile.displayName;identity.style.cssText='font-size:25px;font-weight:900;margin:8px 0 14px;padding:14px;border:1px solid #79dfff55;border-radius:13px;background:linear-gradient(120deg,#173c57,#24234c);text-align:center';profilePanel.appendChild(identity);const frameOptions={aurora:{label:'AURORA',background:'linear-gradient(120deg,#173c57,#24234c)',border:'#79dfff'},solar:{label:'SOLAR',background:'linear-gradient(120deg,#62421f,#43244d)',border:'#ffc96b'},nebula:{label:'NEBULA',background:'linear-gradient(120deg,#38245e,#172d59)',border:'#bb9cff'},frost:{label:'FROST',background:'linear-gradient(120deg,#24506a,#223e50)',border:'#b7efff'}};
 let selectedAvatar=playerProfile.avatar,selectedFrame=frameOptions[playerProfile.avatarFrame]?playerProfile.avatarFrame:'aurora';
