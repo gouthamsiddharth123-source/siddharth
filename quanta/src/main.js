@@ -192,16 +192,16 @@ function applyAvatarAppearance(avatar=playerProfile.avatar,frame=playerProfile.a
  }
  const accent=new THREE.MeshStandardMaterial({color:look.glow,emissive:look.glow,emissiveIntensity:.28,roughness:.38,metalness:.12});
  const dark=new THREE.MeshStandardMaterial({color:0x17202b,roughness:.72});
- const frameColors={aurora:0x79dfff,solar:0xffc96b,nebula:0xbb9cff,frost:0xb7efff};
- const frameMaterial=new THREE.MeshStandardMaterial({color:frameColors[frame]||frameColors.aurora,emissive:frameColors[frame]||frameColors.aurora,emissiveIntensity:.65,roughness:.28,metalness:.3});
- const frameHalo=add(new THREE.TorusGeometry(.76,.045,8,40),frameMaterial,[0,.12,0],[Math.PI/2,0,0]);
- frameHalo.name='PROFILE_FRAME_HALO';
-
  const pale=new THREE.MeshStandardMaterial({color:0xf4e9dc,roughness:.8});
  const pink=new THREE.MeshStandardMaterial({color:0xffa6c8,roughness:.65});
  const add=(geometry,material,position,rotation=[0,0,0],scale=[1,1,1])=>{
   const mesh=new THREE.Mesh(geometry,material);mesh.position.set(...position);mesh.rotation.set(...rotation);mesh.scale.set(...scale);mesh.castShadow=true;mesh.receiveShadow=true;avatarAccessoryGroup.add(mesh);return mesh;
  };
+ const frameColors={aurora:0x79dfff,solar:0xffc96b,nebula:0xbb9cff,frost:0xb7efff};
+ const frameColor=frameColors[frame]||frameColors.aurora;
+ const frameMaterial=new THREE.MeshStandardMaterial({color:frameColor,emissive:frameColor,emissiveIntensity:.65,roughness:.28,metalness:.3});
+ const frameHalo=add(new THREE.TorusGeometry(.76,.045,8,40),frameMaterial,[0,.12,0],[Math.PI/2,0,0]);
+ frameHalo.name='PROFILE_FRAME_HALO';
  const ear=(x,material,height=.42)=>add(new THREE.ConeGeometry(.17,height,7),material,[x,2.58,0],[0,0,x<0?.18:-.18]);
  if(avatar==='🧑‍🚀'){
   add(new THREE.TorusGeometry(.43,.055,8,24),accent,[0,2.25,0],[Math.PI/2,0,0]);
