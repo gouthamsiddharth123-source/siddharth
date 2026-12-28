@@ -75,6 +75,10 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
           sendJson(200, await authStore.respondFriendRequest(token, body.requestId, body.accept)); return;
         }
+        if (request.method === "DELETE" && request.url === "/api/friends/request") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(200, await authStore.cancelFriendRequest(token, body.requestId)); return;
+        }
         if (request.method === "DELETE" && request.url === "/api/friends") {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
           sendJson(200, await authStore.removeFriend(token, body.friendId)); return;
