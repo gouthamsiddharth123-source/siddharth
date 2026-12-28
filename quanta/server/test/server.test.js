@@ -758,3 +758,21 @@ test("private room invitations enforce fifteen seats per room, not per owner", a
   const secondRoomInvite = await store.createRoomInvite(owner.token, sixteenth.id, "capacity-room-two-w0");
   assert.equal(secondRoomInvite.to.username, accounts[15].username);
 });
+
+
+test("concurrent registrations cannot overwrite the same username", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-register-race-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+  const results = await Promise.allSettled([
+    store.register("RacePilot", "a-long-password-for-racer-one"),
+    store.register("racepilot", "a-long-password-for-racer-two")
+  ]);
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+  const rejected = results.find((result) => result.status === "rejected");
+  assert.equal(rejected.reason.code, "username_unavailable");
+  const database = JSON.parse(await readFile(filePath, "utf8"));
+  assert.equal(Object.keys(database.accounts).length, 1);
+  assert.equal(database.accounts.racepilot.username.toLowerCase(), "racepilot");
+});
