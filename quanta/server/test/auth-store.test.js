@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AuthError, createAuthStore } from "../auth-store.js";
+
+test("registered accounts can save and restore cloud profiles after a server restart", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-auth-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const firstStore = createAuthStore({ filePath });
+  const created = await firstStore.register("Pilot_One", "a-long-test-password-123");
+  assert.equal(created.username, "Pilot_One");
+  const profile = { displayName: "Pilot", xp: 120, worldsCleared: [0, 2], settings: { sound: true } };
+  assert.deepEqual(await firstStore.saveProfile(created.token, profile), profile);
+  const restartedStore = createAuthStore({ filePath });
+  const login = await restartedStore.login("pilot_one", "a-long-test-password-123");
+  assert.equal(login.username, "Pilot_One");
+  assert.deepEqual(await restartedStore.getProfile(login.token), profile);
+  assert.equal(await restartedStore.getAccount(login.token).then((account) => account.username), "Pilot_One");
+});
+
+test("account registration validates usernames and passwords and prevents duplicates", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-auth-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  await assert.rejects(store.register("ab", "a-long-test-password-123"), (error) => error instanceof AuthError && error.code === "invalid_username");
+  await assert.rejects(store.register("Pilot", "short"), (error) => error instanceof AuthError && error.code === "invalid_password");
+  await store.register("Pilot", "a-long-test-password-123");
+  await assert.rejects(store.register("pilot", "a-long-test-password-123"), (error) => error instanceof AuthError && error.code === "username_unavailable");
+  await assert.rejects(store.login("Pilot", "wrong-password"), (error) => error instanceof AuthError && error.code === "invalid_credentials");
+});
+
+test("cloud profile writes require a live session and enforce a size limit", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-auth-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  await assert.rejects(store.saveProfile("not-a-session", {}), (error) => error.code === "unauthorized");
+  const account = await store.register("Builder", "another-long-password-456");
+  await assert.rejects(store.saveProfile(account.token, { data: "x".repeat(33000) }), (error) => error.code === "profile_too_large");
+  store.logout(account.token);
+  await assert.rejects(store.saveProfile(account.token, {}), (error) => error.code === "unauthorized");
+});
