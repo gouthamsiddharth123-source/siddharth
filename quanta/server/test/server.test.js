@@ -160,3 +160,58 @@ test("room objective snapshots have a bounded size", async (t) => {
   assert.equal((await rejected).code, "objective_limit");
   assert.equal(service.rooms.get("bounded-objectives").objectives.size, 128);
 });
+
+
+test("Build Lab blocks synchronize, can be removed, and appear in later join snapshots", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const first = await connect(url);
+  const second = await connect(url);
+  const third = await connect(url);
+  t.after(() => { first.close(); second.close(); third.close(); });
+  const firstJoin = waitForMessage(first, (m) => m.type === "joined");
+  first.send(JSON.stringify({ type: "join", room: "build-room", name: "Builder" }));
+  await firstJoin;
+  const secondJoin = waitForMessage(second, (m) => m.type === "joined");
+  second.send(JSON.stringify({ type: "join", room: "build-room", name: "Partner" }));
+  await secondJoin;
+  const block = { id: "block_00000001", x: 2, y: 0.45, z: -4, shape: 2, colour: 3 };
+  const firstPlaced = waitForMessage(first, (m) => m.type === "build-block-placed");
+  const secondPlaced = waitForMessage(second, (m) => m.type === "build-block-placed");
+  first.send(JSON.stringify({ type: "build", action: "place", block }));
+  assert.deepEqual((await firstPlaced).block, block);
+  assert.deepEqual((await secondPlaced).block, block);
+  const thirdJoin = waitForMessage(third, (m) => m.type === "joined");
+  third.send(JSON.stringify({ type: "join", room: "build-room", name: "Late Builder" }));
+  assert.deepEqual((await thirdJoin).buildBlocks, [block]);
+  const removed = waitForMessage(second, (m) => m.type === "build-block-removed");
+  first.send(JSON.stringify({ type: "build", action: "remove", id: block.id }));
+  assert.equal((await removed).id, block.id);
+  assert.equal(service.rooms.get("build-room").buildBlocks.size, 0);
+});
+
+test("Build Lab rejects invalid block geometry and enforces the room block limit", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const joined = waitForMessage(socket, (m) => m.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "build-limit", name: "Builder" }));
+  await joined;
+  const invalid = waitForMessage(socket, (m) => m.type === "error");
+  socket.send(JSON.stringify({ type: "build", action: "place", block: { id: "block_bad0001", x: 500, y: 0.45, z: 0, shape: 0, colour: 0 } }));
+  assert.equal((await invalid).code, "invalid_message");
+  for (let index = 0; index < 48; index += 1) {
+    const placed = waitForMessage(socket, (m) => m.type === "build-block-placed" && m.block.id === "block_" + String(index).padStart(8, "0"));
+    socket.send(JSON.stringify({ type: "build", action: "place", block: { id: "block_" + String(index).padStart(8, "0"), x: (index % 18) * 2 - 17, y: 0.45 + Math.floor(index / 18) * 1.9, z: 0, shape: index % 3, colour: index % 5 } }));
+    await placed;
+    await new Promise((resolve) => setTimeout(resolve, 26));
+  }
+  const overflow = waitForMessage(socket, (m) => m.type === "error");
+  socket.send(JSON.stringify({ type: "build", action: "place", block: { id: "block_overflow1", x: 0, y: 0.45, z: 2, shape: 0, colour: 0 } }));
+  assert.equal((await overflow).code, "build_limit");
+  assert.equal(service.rooms.get("build-limit").buildBlocks.size, 48);
+});
