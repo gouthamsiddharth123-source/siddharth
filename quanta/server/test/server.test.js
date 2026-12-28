@@ -138,3 +138,24 @@ test("objective keys are validated and cannot mutate another room", async (t) =>
   assert.deepEqual([...service.rooms.get("room-alpha").objectives], []);
   assert.deepEqual([...service.rooms.get("room-bravo").objectives], []);
 });
+
+
+test("room objective snapshots have a bounded size", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const joined = waitForMessage(socket, (m) => m.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "bounded-objectives", name: "Builder" }));
+  await joined;
+  for (let index = 0; index < 128; index += 1) {
+    const collected = waitForMessage(socket, (m) => m.type === "objective-collected" && m.key === "item:" + index);
+    socket.send(JSON.stringify({ type: "objective", action: "collect", key: "item:" + index }));
+    await collected;
+  }
+  const rejected = waitForMessage(socket, (m) => m.type === "error");
+  socket.send(JSON.stringify({ type: "objective", action: "collect", key: "item:overflow" }));
+  assert.equal((await rejected).code, "objective_limit");
+  assert.equal(service.rooms.get("bounded-objectives").objectives.size, 128);
+});
