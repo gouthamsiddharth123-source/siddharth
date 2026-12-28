@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
@@ -777,6 +777,70 @@ test("concurrent registrations cannot overwrite the same username", async (t) =>
   assert.equal(database.accounts.racepilot.username.toLowerCase(), "racepilot");
 });
 
+
+test("published creator worlds are public, editable by owners, and removable", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-published-worlds-"));
+  const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json") });
+  const address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const base = "http://127.0.0.1:" + address.port;
+  const register = async (username) => {
+    const response = await fetch(base + "/api/register", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, password: "a-long-password-12345" })
+    });
+    assert.equal(response.status, 201);
+    return response.json();
+  };
+  const owner = await register("WorldBuilder");
+  const outsider = await register("WorldVisitor");
+  const project = { name: "Crystal Garden", description: "A tiny test scene", objects: [
+    { type: "box", name: "Starter Cube", x: 0, y: 1, z: 0, scale: 1, color: "#67dfff" },
+    { type: "sphere", name: "Moon", x: 2, y: 2, z: -1, scale: 1.5, color: "#ffb86b" }
+  ] };
+  const publish = await fetch(base + "/api/worlds", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
+    body: JSON.stringify({ project })
+  });
+  assert.equal(publish.status, 201);
+  const published = (await publish.json()).world;
+  assert.equal(published.name, "Crystal Garden");
+  assert.equal(published.objectCount, 2);
+
+  const catalog = await fetch(base + "/api/worlds");
+  assert.equal(catalog.status, 200);
+  assert.equal((await catalog.json()).worlds.some((world) => world.id === published.id), true);
+  const detail = await fetch(base + "/api/worlds/" + published.id);
+  assert.equal(detail.status, 200);
+  assert.deepEqual((await detail.json()).world.objects.map((item) => item.type), ["box", "sphere"]);
+
+  const update = await fetch(base + "/api/worlds", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
+    body: JSON.stringify({ project: { ...project, id: published.id, name: "Crystal Garden Updated" } })
+  });
+  assert.equal(update.status, 201);
+  assert.equal((await update.json()).world.id, published.id);
+
+  const invalid = await fetch(base + "/api/worlds", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
+    body: JSON.stringify({ project: { ...project, objects: [{ type: "box", x: 999, y: 1, z: 0, scale: 1, color: "#ffffff" }] } })
+  });
+  assert.equal(invalid.status, 400);
+  assert.equal((await invalid.json()).error, "invalid_creator_object");
+
+  const strangerDelete = await fetch(base + "/api/worlds", {
+    method: "DELETE", headers: { "content-type": "application/json", authorization: "Bearer " + outsider.token },
+    body: JSON.stringify({ id: published.id })
+  });
+  assert.equal(strangerDelete.status, 404);
+  const removed = await fetch(base + "/api/worlds", {
+    method: "DELETE", headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
+    body: JSON.stringify({ id: published.id })
+  });
+  assert.equal(removed.status, 200);
+  const missing = await fetch(base + "/api/worlds/" + published.id);
+  assert.equal(missing.status, 404);
+});
 
 test("account store recovers from a failed disk write and retries registration", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-write-recovery-"));
