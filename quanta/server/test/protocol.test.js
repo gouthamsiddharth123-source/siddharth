@@ -31,3 +31,11 @@ test("client messages are schema checked", () => {
   assert.equal(parseClientMessage(JSON.stringify({ type: "admin", command: "grant" })), null);
   assert.equal(parseClientMessage(JSON.stringify({ type: "move", position: { x: "0", y: 0, z: 0, yaw: 0 } })), null);
 });
+
+
+test("quick chat only accepts approved preset message keys", () => {
+  assert.deepEqual(parseClientMessage(JSON.stringify({ type: "quick-chat", key: "hello" })), { type: "quick-chat", key: "hello" });
+  assert.deepEqual(parseClientMessage(JSON.stringify({ type: "quick-chat", key: "build" })), { type: "quick-chat", key: "build" });
+  assert.equal(parseClientMessage(JSON.stringify({ type: "quick-chat", key: "custom", text: "arbitrary content" })), null);
+  assert.equal(parseClientMessage(JSON.stringify({ type: "quick-chat", key: "hello<script>" })), null);
+});
