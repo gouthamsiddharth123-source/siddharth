@@ -1345,6 +1345,27 @@ test("removing a Build Lab block remains removed after a server restart", async 
   assert.deepEqual(welcome.buildBlocks, []);
 });
 
+test("room-state storage rejects files above its configured size limit", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-oversize-"));
+  const roomDataFilePath = join(directory, "rooms.json");
+  const oversized = " ".repeat(8 * 1024 * 1024 + 1);
+  await writeFile(roomDataFilePath, oversized, "utf8");
+  const service = createMultiplayerServer({ roomDataFilePath, authFilePath: join(directory, "accounts.json") });
+  await assert.rejects(service.listen(), /exceeds the size limit/);
+  assert.equal((await readFile(roomDataFilePath, "utf8")).length, oversized.length);
+  await rm(directory, { recursive: true, force: true });
+});
+
+test("room-state storage rejects more than 500 saved room entries", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-count-"));
+  const roomDataFilePath = join(directory, "rooms.json");
+  const rooms = Object.fromEntries(Array.from({ length: 501 }, (_, index) => [`room-${String(index).padStart(3, "0")}`, { objectives: [], buildBlocks: [] }]));
+  await writeFile(roomDataFilePath, JSON.stringify({ version: 1, rooms }), "utf8");
+  const service = createMultiplayerServer({ roomDataFilePath, authFilePath: join(directory, "accounts.json") });
+  await assert.rejects(service.listen(), /exceeds the room limit/);
+  await rm(directory, { recursive: true, force: true });
+});
+
 test("corrupt room-state files fail startup instead of silently overwriting saved data", async () => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-room-corrupt-"));
   const roomDataFilePath = join(directory, "rooms.json");
