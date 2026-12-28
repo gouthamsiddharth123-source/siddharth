@@ -36,7 +36,7 @@ export function parseClientMessage(raw) {
       if (!room) return null;
       const token = message.token === undefined ? null : (typeof message.token === "string" && /^[A-Za-z0-9_-]{30,80}$/.test(message.token) ? message.token : false);
       if (token === false) return null;
-      return { type: "join", room, name: normalizeDisplayName(message.name), token };
+      return token ? { type: "join", room, name: normalizeDisplayName(message.name), token } : { type: "join", room, name: normalizeDisplayName(message.name) };
     }
     if (message.type === "move") {
       const position = normalizeMovement(message.position);
