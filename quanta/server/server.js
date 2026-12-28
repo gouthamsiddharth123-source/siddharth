@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { WebSocket, WebSocketServer } from "ws";
-import { MAX_PLAYERS_PER_ROOM, normalizeDisplayName, parseClientMessage } from "./protocol.js";
+import { MAX_PLAYERS_PER_ROOM, QUICK_CHAT_MESSAGES, normalizeDisplayName, parseClientMessage } from "./protocol.js";
 import { AuthError, createAuthStore } from "./auth-store.js";
 
 const MAX_ROOMS = 500;
@@ -142,7 +142,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
   });
 
   wss.on("connection", (socket) => {
-    const client = { id: randomUUID(), name: "Explorer", room: null, position: { x: 0, y: 0, z: 0, yaw: 0 }, socket, alive: true, messageWindow: Date.now(), messageCount: 0 };
+    const client = { id: randomUUID(), name: "Explorer", room: null, position: { x: 0, y: 0, z: 0, yaw: 0 }, socket, alive: true, messageWindow: Date.now(), messageCount: 0, lastQuickChatAt: 0 };
     clients.add(client);
     socket.on("pong", () => { client.alive = true; });
     socket.on("message", async (raw) => {
@@ -186,6 +186,17 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       }
 
       if (message.type === "leave") { leaveRoom(client); send(socket, { type: "left" }); return; }
+      if (message.type === "quick-chat") {
+        if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
+        const now = Date.now();
+        if (now - client.lastQuickChatAt < 1200) { send(socket, { type: "error", code: "quick_chat_cooldown" }); return; }
+        client.lastQuickChatAt = now;
+        const room = rooms.get(client.room);
+        if (!room) return;
+        const packet = { type: "quick-chat", id: client.id, name: client.name, key: message.key, text: QUICK_CHAT_MESSAGES[message.key], sentAt: now };
+        for (const peer of room.values()) send(peer.socket, packet);
+        return;
+      }
       if (message.type === "objective") {
         if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
         const room = rooms.get(client.room);
