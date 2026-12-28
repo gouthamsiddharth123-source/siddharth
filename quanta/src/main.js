@@ -312,14 +312,29 @@ function rememberAccountSession(value){accountSession=value;accountSessionVerifi
 function clearAccountSession(){accountSession=null;accountSessionVerified=false;try{sessionStorage.removeItem(ACCOUNT_SESSION_KEY)}catch{}}
 function applyCloudCosmetics(cloud){
  const avatars=['🧑‍🚀','🦊','🐉','🤖','🐼','🦄','🐺','🐸'],frames=['aurora','solar','nebula','frost'];
- if(!cloud||cloud.type!=='quanta-cosmetics'||cloud.version!==1||typeof cloud.displayName!=='string'||!avatars.includes(cloud.avatar)||!frames.includes(cloud.avatarFrame))return false;
- playerProfile.displayName=cloud.displayName.trim().slice(0,20)||'Explorer';
- playerProfile.avatar=cloud.avatar;playerProfile.avatarFrame=cloud.avatarFrame;
+ if(!cloud||typeof cloud!=='object')return false;
+ if(cloud.type==='quanta-cosmetics'&&cloud.version===1){
+  if(typeof cloud.displayName!=='string'||!avatars.includes(cloud.avatar)||!frames.includes(cloud.avatarFrame))return false;
+  playerProfile.displayName=cloud.displayName.trim().slice(0,20)||'Explorer';
+  playerProfile.avatar=cloud.avatar;playerProfile.avatarFrame=cloud.avatarFrame;
+ }else if(cloud.type==='quanta-player-profile'&&cloud.version===2){
+  if(typeof cloud.displayName!=='string'||!avatars.includes(cloud.avatar)||!frames.includes(cloud.avatarFrame))return false;
+  const bounded=(value,max)=>Number.isFinite(value)?Math.max(0,Math.min(max,Math.floor(value))):0;
+  playerProfile.displayName=cloud.displayName.trim().slice(0,20)||'Explorer';
+  playerProfile.avatar=cloud.avatar;playerProfile.avatarFrame=cloud.avatarFrame;
+  playerProfile.xp=bounded(cloud.xp,100000000);
+  playerProfile.coins=bounded(cloud.coins,100000000);
+  playerProfile.runsPlayed=bounded(cloud.runsPlayed,10000000);
+  playerProfile.worldsCleared=Array.isArray(cloud.worldsCleared)?[...new Set(cloud.worldsCleared.filter(v=>Number.isInteger(v)&&v>=0&&v<8))]:[];
+  playerProfile.achievements=Array.isArray(cloud.achievements)?[...new Set(cloud.achievements.filter(v=>typeof v==='string'&&v.length<=48))].slice(0,64):[];
+  playerProfile.dailyWorlds=Array.isArray(cloud.dailyWorlds)?[...new Set(cloud.dailyWorlds.filter(v=>Number.isInteger(v)&&v>=0&&v<8))].slice(0,8):[];
+  playerProfile.dailyClaimed=cloud.dailyClaimed===true;
+ }else return false;
  applyAvatarAppearance(playerProfile.avatar,playerProfile.avatarFrame);
- savePlayerProfile();updatePlayerProfileUI();
+ savePlayerProfile();updatePlayerProfileUI();updateAchievementChecks();refreshWorldCardStats();renderWorldCards();updateDailyHud();
  return true;
 }
-function currentCloudCosmetics(){return {type:'quanta-cosmetics',version:1,displayName:playerProfile.displayName,avatar:playerProfile.avatar,avatarFrame:playerProfile.avatarFrame}}
+function currentCloudCosmetics(){return {type:'quanta-player-profile',version:2,displayName:playerProfile.displayName,avatar:playerProfile.avatar,avatarFrame:playerProfile.avatarFrame,xp:playerProfile.xp,coins:playerProfile.coins,runsPlayed:playerProfile.runsPlayed,worldsCleared:playerProfile.worldsCleared,achievements:playerProfile.achievements||[],dailyWorlds:playerProfile.dailyWorlds||[],dailyClaimed:playerProfile.dailyClaimed===true}}
 const profilePanel=document.createElement('div');profilePanel.style.cssText='position:fixed;z-index:40;right:16px;top:76px;width:min(360px,calc(100vw - 32px));max-height:calc(100dvh - 96px);overflow-y:auto;padding:16px;border:1px solid #83dcff66;border-radius:16px;background:rgba(5,17,30,.97);color:#edf8ff;font:12px/1.7 system-ui;white-space:pre-line;display:none;pointer-events:auto';root.appendChild(profilePanel);
 function refreshProfilePanel(){profilePanel.replaceChildren();const title=document.createElement('strong');title.textContent='AVATAR STUDIO';title.style.cssText='display:block;font-size:14px;margin-bottom:8px';profilePanel.appendChild(title);
 const accountBox=document.createElement('section');accountBox.style.cssText='margin:8px 0 14px;padding:12px;border:1px solid #6fc8ed55;border-radius:13px;background:linear-gradient(145deg,#10263a,#091725)';
@@ -339,7 +354,7 @@ const cloudActions=document.createElement('div');cloudActions.style.cssText='dis
 const syncCloudButton=document.createElement('button');syncCloudButton.type='button';syncCloudButton.textContent='↑ SYNC AVATAR';syncCloudButton.style.cssText='padding:9px 6px;border:1px solid #8cdbb566;border-radius:9px;background:#123d38;color:#b9ffdf;font:800 10px system-ui';
 const logoutAccountButton=document.createElement('button');logoutAccountButton.type='button';logoutAccountButton.textContent='SIGN OUT';logoutAccountButton.style.cssText='padding:9px 6px;border:1px solid #ffffff33;border-radius:9px;background:#273342;color:#e7f1f7;font:800 10px system-ui';
 cloudActions.append(syncCloudButton,logoutAccountButton);
-const accountFoot=document.createElement('small');accountFoot.textContent='Save your avatar below before syncing. Passwords are never saved in browser storage. Use HTTPS on hosted servers. Cloud sync covers cosmetics only.';accountFoot.style.cssText='display:block;margin-top:8px;color:#809eb0;font-size:9px;line-height:1.45';
+const accountFoot=document.createElement('small');accountFoot.textContent='Sync your avatar, XP, coins, cleared worlds and achievements to your account. Passwords are never saved in browser storage. Use HTTPS on hosted servers.';accountFoot.style.cssText='display:block;margin-top:8px;color:#809eb0;font-size:9px;line-height:1.45';
 accountBox.append(accountHeading,accountHelp,apiLabel,usernameLabel,passwordLabel,accountActions,accountStatus,cloudActions,accountFoot);profilePanel.appendChild(accountBox);
 function accountBase(){const root=resolveAccountApiRoot(apiInput.value.trim());try{localStorage.setItem(ACCOUNT_API_KEY,root)}catch{}return root}
 async function restoreAccountCosmetics(token,base){const result=await accountApiRequest('/api/profile',{base,token});if(result.profile===null||result.profile===undefined)return 'Signed in · no cloud avatar saved yet.';if(!applyCloudCosmetics(result.profile))return 'Signed in · cloud profile format is not a QUANTA cosmetics backup.';updateAvatarControlsFromProfile();return 'Cloud avatar restored successfully.'}
@@ -363,8 +378,8 @@ loginAccountButton.addEventListener('click',()=>runAccountAction('login'));
 syncCloudButton.addEventListener('click',async()=>{
  if(!accountSession){accountStatus.textContent='Sign in before syncing.';return}
  let base;try{base=accountBase()}catch(error){accountStatus.textContent=error.message;return}
- syncCloudButton.disabled=true;accountStatus.textContent='Syncing avatar to your account…';
- try{await accountApiRequest('/api/profile',{base,token:accountSession.token,method:'PUT',body:{profile:currentCloudCosmetics()}});accountStatus.textContent='Cloud avatar saved for '+accountSession.username+'.'}
+ syncCloudButton.disabled=true;accountStatus.textContent='Syncing your player profile to your account…';
+ try{await accountApiRequest('/api/profile',{base,token:accountSession.token,method:'PUT',body:{profile:currentCloudCosmetics()}});accountStatus.textContent='Cloud player profile saved for '+accountSession.username+'.'}
  catch(error){accountStatus.textContent=error.message;if(error.message.includes('expired')||error.message.includes('Sign in again'))clearAccountSession()}
  finally{syncCloudButton.disabled=false}
 });
