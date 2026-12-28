@@ -44,11 +44,16 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
 
   async function persist() {
     const snapshot = JSON.stringify(database);
-    writeQueue = writeQueue.then(async () => {
+    writeQueue = writeQueue.catch(() => {}).then(async () => {
       await mkdir(dirname(filePath), { recursive: true });
       const temporary = filePath + "." + randomUUID() + ".tmp";
-      await writeFile(temporary, snapshot, { mode: 0o600 });
-      await rename(temporary, filePath);
+      try {
+        await writeFile(temporary, snapshot, { mode: 0o600 });
+        await rename(temporary, filePath);
+      } catch (error) {
+        await import("node:fs/promises").then(({ unlink }) => unlink(temporary).catch(() => {}));
+        throw error;
+      }
     });
     await writeQueue;
   }
@@ -74,7 +79,12 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         if (db.accounts[key]) throw new AuthError("username_unavailable", 409);
         const account = { id: randomUUID(), username, salt: salt.toString("hex"), passwordHash: derived.toString("hex"), createdAt: new Date().toISOString(), profile: null, friends: [] };
         db.accounts[key] = account;
-        await persist();
+        try {
+          await persist();
+        } catch (error) {
+          delete db.accounts[key];
+          throw error;
+        }
         return issueSession(account);
       } finally {
         pendingUsernames.delete(key);
