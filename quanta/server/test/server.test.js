@@ -575,6 +575,8 @@ test("private friend rooms require an accepted invitation and reject outsiders",
 
   const revoked = await api("/api/room-invites", owner.token, "DELETE", { inviteId: invite.id });
   assert.equal(revoked.status, 200);
+  const ownerRoomList = await api("/api/room-invites", owner.token);
+  assert.equal((await ownerRoomList.json()).outgoing.some((item) => item.id === invite.id && item.revoked), true);
   const friendAfterRevocation = await connect(url);
   t.after(() => friendAfterRevocation.close());
   const afterRevocation = waitForMessage(friendAfterRevocation, (message) => message.type === "error");
