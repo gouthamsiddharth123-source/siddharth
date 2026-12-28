@@ -1499,3 +1499,34 @@ test("simultaneous room updates are serialized and both survive restart", async 
   const welcome = await restored;
   assert.deepEqual(new Set(welcome.objectives), new Set([keyOne, keyTwo]));
 });
+
+test("disconnecting a racer removes it from live and late-join room state", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const racer = await connect(url);
+  const observer = await connect(url);
+  t.after(() => { racer.close(); observer.close(); });
+  const racerJoin = waitForMessage(racer, (message) => message.type === "joined");
+  racer.send(JSON.stringify({ type: "join", room: "race-lifecycle", name: "Racer" }));
+  const racerWelcome = await racerJoin;
+  const observerJoin = waitForMessage(observer, (message) => message.type === "joined");
+  observer.send(JSON.stringify({ type: "join", room: "race-lifecycle", name: "Observer" }));
+  await observerJoin;
+
+  const raceUpdate = waitForMessage(observer, (message) => message.type === "race-state");
+  racer.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0, lane: 0, speed: 0, laps: 0 }));
+  await raceUpdate;
+
+  const left = waitForMessage(observer, (message) => message.type === "player-left" && message.id === racerWelcome.selfId);
+  racer.close();
+  await left;
+  assert.equal(service.rooms.get("race-lifecycle").racers.has(racerWelcome.selfId), false);
+
+  const late = await connect(url);
+  t.after(() => late.close());
+  const lateJoin = waitForMessage(late, (message) => message.type === "joined");
+  late.send(JSON.stringify({ type: "join", room: "race-lifecycle", name: "Late Observer" }));
+  assert.deepEqual((await lateJoin).racePlayers, []);
+});
