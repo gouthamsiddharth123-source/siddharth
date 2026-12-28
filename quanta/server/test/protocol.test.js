@@ -24,6 +24,8 @@ test("movement accepts finite bounded coordinates only", () => {
 
 test("client messages are schema checked", () => {
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: "join", room: "Open-World", name: "Pilot" })), { type: "join", room: "open-world", name: "Pilot" });
+  assert.deepEqual(parseClientMessage(JSON.stringify({ type: "join", room: "Open-World", name: "Pilot", token: "A".repeat(40) })), { type: "join", room: "open-world", name: "Pilot", token: "A".repeat(40) });
+  assert.equal(parseClientMessage(JSON.stringify({ type: "join", room: "Open-World", token: "bad token" })), null);
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: "leave" })), { type: "leave" });
   assert.equal(parseClientMessage("{"), null);
   assert.equal(parseClientMessage(JSON.stringify({ type: "admin", command: "grant" })), null);
