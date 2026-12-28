@@ -393,6 +393,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       for (const client of clients) client.socket.terminate();
       await new Promise((resolve) => wss.close(() => resolve()));
       if (httpServer.listening) await new Promise((resolve) => httpServer.close(() => resolve()));
+      await roomStateWrite.catch(() => {});
     }
   };
 }
