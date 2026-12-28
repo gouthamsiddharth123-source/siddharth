@@ -281,7 +281,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (!Array.isArray(db.publishedWorlds)) db.publishedWorlds = [];
       return db.publishedWorlds.slice().sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 100).map((world) => ({
         id: world.id, name: world.name, description: world.description, ownerName: world.ownerName,
-        objectCount: world.objects.length, publishedAt: world.publishedAt, updatedAt: world.updatedAt
+        objectCount: world.objects.length, thumbnail: world.thumbnail || "", publishedAt: world.publishedAt, updatedAt: world.updatedAt
       }));
     },
     async getPublishedWorld(worldId) {
@@ -289,7 +289,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const db = await load();
       const world = (db.publishedWorlds || []).find((item) => item.id === worldId);
       if (!world) throw new AuthError("world_not_found", 404);
-      return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, objects: world.objects, publishedAt: world.publishedAt, updatedAt: world.updatedAt };
+      return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, objects: world.objects, thumbnail: world.thumbnail || "", publishedAt: world.publishedAt, updatedAt: world.updatedAt };
     },
     async publishWorld(token, project) {
       const session = sessions.get(token);
@@ -301,6 +301,11 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const name = typeof project.name === "string" ? project.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 36) : "";
       const description = typeof project.description === "string" ? project.description.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 180) : "";
       if (!name) throw new AuthError("invalid_world_name");
+      let thumbnail = "";
+      if (project.thumbnail !== undefined && project.thumbnail !== "") {
+        if (typeof project.thumbnail !== "string" || project.thumbnail.length > 9000 || !/^data:image\\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(project.thumbnail)) throw new AuthError("invalid_world_thumbnail");
+        thumbnail = project.thumbnail;
+      }
       const allowedTypes = new Set(["box", "sphere", "cylinder", "cone", "torus"]);
       const objects = project.objects.map((item) => {
         if (!item || !allowedTypes.has(item.type) || typeof item.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(item.color)) throw new AuthError("invalid_creator_object");
@@ -311,7 +316,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
           x: item.x, y: item.y, z: item.z, scale: item.scale, rotationY: Number(item.rotationY) || 0, color: item.color
         };
       });
-      const encoded = JSON.stringify({ name, description, objects });
+      const encoded = JSON.stringify({ name, description, thumbnail, objects });
       if (Buffer.byteLength(encoded, "utf8") > 30000) throw new AuthError("creator_project_too_large", 413);
       if (!Array.isArray(db.publishedWorlds)) db.publishedWorlds = [];
       const existing = typeof project.id === "string" ? db.publishedWorlds.find((item) => item.id === project.id && item.ownerId === account.id) : null;
@@ -319,10 +324,10 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (!existing && db.publishedWorlds.length >= 500) throw new AuthError("world_catalog_full", 503);
       const now = new Date().toISOString();
       const world = existing || { id: randomUUID(), ownerId: account.id, ownerName: account.username, publishedAt: now };
-      Object.assign(world, { name, description, objects, ownerName: account.username, updatedAt: now });
+      Object.assign(world, { name, description, thumbnail, objects, ownerName: account.username, updatedAt: now });
       if (!existing) db.publishedWorlds.push(world);
       await persist();
-      return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, objectCount: world.objects.length, publishedAt: world.publishedAt, updatedAt: world.updatedAt };
+      return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, objectCount: world.objects.length, thumbnail: world.thumbnail || "", publishedAt: world.publishedAt, updatedAt: world.updatedAt };
     },
     async unpublishWorld(token, worldId) {
       const session = sessions.get(token);
