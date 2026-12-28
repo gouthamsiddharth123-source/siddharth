@@ -379,8 +379,17 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           const wrappedProgress = message.progress - previous.progress;
           const travelled = lapDelta === 1 ? (1 - previous.progress) + message.progress : wrappedProgress;
           const maxTravel = (40 * elapsed / 260) + 0.025;
+          const laneChange = Math.abs(message.lane - previous.lane);
+          const speedIncrease = message.speed - previous.speed;
+          const speedDecrease = previous.speed - message.speed;
+          // Sky Racers accelerates at up to 22 units/s, brakes at 30 units/s,
+          // and boost gates can add up to 9 units instantly.
+          const maxSpeedIncrease = (22 * elapsed) + 9.5;
+          const maxSpeedDecrease = (30 * elapsed) + 0.5;
+          const maxLaneChange = (7 * elapsed) + 0.2;
           if (lapDelta < 0 || lapDelta > 1 || (lapDelta === 0 && wrappedProgress < -0.0001) ||
-              travelled < 0 || travelled > maxTravel) {
+              travelled < 0 || travelled > maxTravel || laneChange > maxLaneChange ||
+              speedIncrease > maxSpeedIncrease || speedDecrease > maxSpeedDecrease) {
             send(socket, { type: "error", code: "race_state_rejected" });
             return;
           }
