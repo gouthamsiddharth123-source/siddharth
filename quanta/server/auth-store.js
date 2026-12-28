@@ -30,10 +30,11 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
           database = parsed;
           if (!Array.isArray(database.friendRequests)) database.friendRequests = [];
           if (!Array.isArray(database.roomInvites)) database.roomInvites = [];
+          if (!Array.isArray(database.publishedWorlds)) database.publishedWorlds = [];
           for (const account of Object.values(database.accounts)) if (!Array.isArray(account.friends)) account.friends = [];
         } catch (error) {
           if (error.code !== "ENOENT") throw error;
-          database = { version: 1, accounts: {}, friendRequests: [], roomInvites: [] };
+          database = { version: 1, accounts: {}, friendRequests: [], roomInvites: [], publishedWorlds: [] };
         }
         return database;
       })();
@@ -274,6 +275,65 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       db.roomInvites.forEach((item) => { if ((item.fromId === account.id && item.toId === friend.id) || (item.fromId === friend.id && item.toId === account.id)) item.revokedAt = item.revokedAt || new Date().toISOString(); });
       await persist();
       return { removed: true };
+    },
+    async listPublishedWorlds() {
+      const db = await load();
+      if (!Array.isArray(db.publishedWorlds)) db.publishedWorlds = [];
+      return db.publishedWorlds.slice().sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 100).map((world) => ({
+        id: world.id, name: world.name, description: world.description, ownerName: world.ownerName,
+        objectCount: world.objects.length, publishedAt: world.publishedAt, updatedAt: world.updatedAt
+      }));
+    },
+    async getPublishedWorld(worldId) {
+      if (typeof worldId !== "string" || !/^[0-9a-f-]{36}$/i.test(worldId)) throw new AuthError("world_not_found", 404);
+      const db = await load();
+      const world = (db.publishedWorlds || []).find((item) => item.id === worldId);
+      if (!world) throw new AuthError("world_not_found", 404);
+      return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, objects: world.objects, publishedAt: world.publishedAt, updatedAt: world.updatedAt };
+    },
+    async publishWorld(token, project) {
+      const session = sessions.get(token);
+      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      const db = await load();
+      const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
+      if (!account) throw new AuthError("unauthorized", 401);
+      if (!project || typeof project !== "object" || Array.isArray(project) || !Array.isArray(project.objects) || project.objects.length > 120) throw new AuthError("invalid_creator_project");
+      const name = typeof project.name === "string" ? project.name.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 36) : "";
+      const description = typeof project.description === "string" ? project.description.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 180) : "";
+      if (!name) throw new AuthError("invalid_world_name");
+      const allowedTypes = new Set(["box", "sphere", "cylinder", "cone", "torus"]);
+      const objects = project.objects.map((item) => {
+        if (!item || !allowedTypes.has(item.type) || typeof item.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(item.color)) throw new AuthError("invalid_creator_object");
+        if (![item.x, item.y, item.z, item.scale].every(Number.isFinite) || Math.abs(item.x) > 40 || item.y < 0 || item.y > 40 || Math.abs(item.z) > 40 || item.scale < .25 || item.scale > 8) throw new AuthError("invalid_creator_object");
+        return {
+          type: item.type,
+          name: typeof item.name === "string" ? item.name.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 28) : item.type,
+          x: item.x, y: item.y, z: item.z, scale: item.scale, color: item.color
+        };
+      });
+      const encoded = JSON.stringify({ name, description, objects });
+      if (Buffer.byteLength(encoded, "utf8") > 30000) throw new AuthError("creator_project_too_large", 413);
+      if (!Array.isArray(db.publishedWorlds)) db.publishedWorlds = [];
+      const existing = typeof project.id === "string" ? db.publishedWorlds.find((item) => item.id === project.id && item.ownerId === account.id) : null;
+      if (!existing && db.publishedWorlds.filter((item) => item.ownerId === account.id).length >= 5) throw new AuthError("creator_publish_limit", 409);
+      if (!existing && db.publishedWorlds.length >= 500) throw new AuthError("world_catalog_full", 503);
+      const now = new Date().toISOString();
+      const world = existing || { id: randomUUID(), ownerId: account.id, ownerName: account.username, publishedAt: now };
+      Object.assign(world, { name, description, objects, ownerName: account.username, updatedAt: now });
+      if (!existing) db.publishedWorlds.push(world);
+      await persist();
+      return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, objectCount: world.objects.length, publishedAt: world.publishedAt, updatedAt: world.updatedAt };
+    },
+    async unpublishWorld(token, worldId) {
+      const session = sessions.get(token);
+      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (typeof worldId !== "string") throw new AuthError("world_not_found", 404);
+      const db = await load();
+      const index = (db.publishedWorlds || []).findIndex((item) => item.id === worldId && item.ownerId === session.accountId);
+      if (index < 0) throw new AuthError("world_not_found", 404);
+      db.publishedWorlds.splice(index, 1);
+      await persist();
+      return { unpublished: true };
     },
     logout(token) { sessions.delete(token); }
   };
