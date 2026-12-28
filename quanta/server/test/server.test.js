@@ -543,6 +543,13 @@ test("private friend rooms require an accepted invitation and reject outsiders",
   friendSocket.send(JSON.stringify({ type: "join", room: invite.room, token: friend.token, name: "Friend" }));
   assert.equal((await friendWelcome).room, invite.room);
   await ownerSeesFriend;
+  const onlineStatus = await api("/api/friends", owner.token);
+  assert.equal((await onlineStatus.json()).friends[0].online, true);
+  const friendClosed = once(friendSocket, "close");
+  friendSocket.close();
+  await friendClosed;
+  const offlineStatus = await api("/api/friends", owner.token);
+  assert.equal((await offlineStatus.json()).friends[0].online, false);
 
   const revoked = await api("/api/room-invites", owner.token, "DELETE", { inviteId: invite.id });
   assert.equal(revoked.status, 200);
