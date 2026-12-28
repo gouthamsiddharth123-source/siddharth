@@ -102,7 +102,13 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
     {type:'box',name:'Step 3',x:-1,y:1.4,z:-10,scale:1.2,color:'#6ee7a8'},
     {type:'box',name:'Step 4',x:2,y:1.7,z:-13,scale:1.2,color:'#ff7ca8'},
     {type:'box',name:'Step 5',x:0,y:2,z:-16,scale:1.25,color:'#67dfff'},
-    {type:'box',name:'Goal Platform',x:0,y:2.2,z:-20,scale:2,color:'#e9edf5'}
+    {type:'box',name:'Goal Platform',x:0,y:2.2,z:-20,scale:2,color:'#e9edf5'},
+    {type:'spawn',name:'Start Spawn',x:0,y:1,z:4,scale:1,color:'#6ee7a8'},
+    {type:'star',name:'Star 1',x:0,y:1.2,z:-4,scale:1,color:'#ffb86b'},
+    {type:'checkpoint',name:'Midpoint Checkpoint',x:0,y:1,z:-10,scale:1,color:'#9d82ff'},
+    {type:'star',name:'Star 2',x:1,y:1.2,z:-14,scale:1,color:'#ffb86b'},
+    {type:'star',name:'Star 3',x:0,y:1.2,z:-18,scale:1,color:'#ffb86b'},
+    {type:'goal',name:'Finish Gate',x:0,y:2,z:-23,scale:1,color:'#67dfff'}
    ]},
    castle:{genre:'Adventure',items:[
     {type:'box',name:'Castle Courtyard',x:0,y:.65,z:-6,scale:6,color:'#5e7188'},
@@ -113,7 +119,10 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
     {type:'cone',name:'Tower A',x:-3,y:4.1,z:-9,scale:1.4,color:'#ffb86b'},
     {type:'cone',name:'Tower B',x:3,y:4.1,z:-9,scale:1.4,color:'#ffb86b'},
     {type:'cone',name:'Tower C',x:-3,y:4.1,z:-3,scale:1.4,color:'#ffb86b'},
-    {type:'cone',name:'Tower D',x:3,y:4.1,z:-3,scale:1.4,color:'#ffb86b'}
+    {type:'cone',name:'Tower D',x:3,y:4.1,z:-3,scale:1.4,color:'#ffb86b'},
+    {type:'spawn',name:'Courtyard Spawn',x:0,y:1,z:-6,scale:1,color:'#6ee7a8'},
+    {type:'star',name:'Treasure Star',x:0,y:1.4,z:-6,scale:1,color:'#ffb86b'},
+    {type:'goal',name:'Castle Exit',x:0,y:2,z:-11,scale:1,color:'#67dfff'}
    ]},
    race:{genre:'Racing',items:[
     {type:'torus',name:'Start Gate',x:0,y:2,z:-4,scale:2.2,color:'#67dfff'},
@@ -122,7 +131,12 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
     {type:'torus',name:'Gate 3',x:2,y:3,z:-22,scale:2,color:'#6ee7a8'},
     {type:'torus',name:'Finish Gate',x:0,y:2,z:-28,scale:2.2,color:'#ff7ca8'},
     {type:'box',name:'Track Marker A',x:-5,y:.35,z:-10,scale:.6,color:'#e9edf5'},
-    {type:'box',name:'Track Marker B',x:5,y:.35,z:-22,scale:.6,color:'#e9edf5'}
+    {type:'box',name:'Track Marker B',x:5,y:.35,z:-22,scale:.6,color:'#e9edf5'},
+    {type:'spawn',name:'Race Spawn',x:0,y:1,z:0,scale:1,color:'#6ee7a8'},
+    {type:'star',name:'Boost Token 1',x:3,y:1.2,z:-10,scale:1,color:'#ffb86b'},
+    {type:'star',name:'Boost Token 2',x:-3,y:1.2,z:-16,scale:1,color:'#ffb86b'},
+    {type:'star',name:'Boost Token 3',x:2,y:1.2,z:-22,scale:1,color:'#ffb86b'},
+    {type:'goal',name:'Race Finish',x:0,y:2,z:-30,scale:1,color:'#67dfff'}
    ]}
   };
   const template=templates[kind];if(!template){setStatus('Unknown scene template.');return}
