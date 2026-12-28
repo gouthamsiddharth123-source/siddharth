@@ -409,7 +409,7 @@ const logoutAccountButton=document.createElement('button');logoutAccountButton.t
 cloudActions.append(syncCloudButton,logoutAccountButton);
 const friendsBox=document.createElement('section');friendsBox.style.cssText='margin:10px 0;padding:11px;border:1px solid #79dfff44;border-radius:12px;background:#091a29';
 const friendsHeading=document.createElement('strong');friendsHeading.textContent='FRIENDS';friendsHeading.style.cssText='display:block;color:#b7eaff;font-size:10px;letter-spacing:.12em';
-const friendsHelp=document.createElement('p');friendsHelp.textContent='Add QUANTA players by username. Requests must be accepted before they become friends.';friendsHelp.style.cssText='margin:5px 0 8px;color:#91adbf;font-size:9px;line-height:1.4';
+const friendsHelp=document.createElement('p');friendsHelp.textContent='Add players by username, then invite accepted friends into access-controlled private rooms.';friendsHelp.style.cssText='margin:5px 0 8px;color:#91adbf;font-size:9px;line-height:1.4';
 const friendInput=document.createElement('input');friendInput.type='text';friendInput.maxLength=20;friendInput.placeholder='Player username';friendInput.setAttribute('aria-label','Friend username');friendInput.style.cssText=apiInput.style.cssText;
 const friendsButtons=document.createElement('div');friendsButtons.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px';
 const friendButton=(label)=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.style.cssText='padding:8px 5px;border:1px solid #79dfff55;border-radius:8px;background:#15374c;color:#eaf8ff;font:800 9px system-ui';friendsButtons.appendChild(button);return button};
@@ -421,25 +421,33 @@ async function loadFriends(){
  refreshFriendsButton.disabled=true;friendsStatus.textContent='Loading friends…';
  try{
   const data=await accountApiRequest('/api/friends',{base:accountBase(),token:accountSession.token});
+  const roomInvites=await accountApiRequest('/api/room-invites',{base:accountBase(),token:accountSession.token});
   friendsList.replaceChildren();
   const addSection=(label,items,kind)=>{
    if(!items.length)return;
    const heading=document.createElement('strong');heading.textContent=label;heading.style.cssText='margin-top:5px;color:#9fdfff;font-size:9px';friendsList.appendChild(heading);
    for(const item of items){
-    const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px;border:1px solid #ffffff1c;border-radius:7px;background:#102538';
-    const name=document.createElement('span');name.textContent=kind==='incoming'?item.from.username:kind==='outgoing'?item.to.username:item.username;name.style.cssText='font-size:10px;color:#effaff;overflow-wrap:anywhere';row.appendChild(name);
+    const row=document.createElement('div');row.style.cssText='display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:6px;border:1px solid #ffffff1c;border-radius:7px;background:#102538';
+    const name=document.createElement('span');name.textContent=kind==='incoming'||kind==='room-incoming'?item.from.username:kind==='outgoing'||kind==='room-outgoing'?item.to.username:item.username;name.style.cssText='font-size:10px;color:#effaff;overflow-wrap:anywhere';row.appendChild(name);
     if(kind==='incoming'){
      for(const [label,accept] of [['ACCEPT',true],['DECLINE',false]]){const action=document.createElement('button');action.type='button';action.textContent=label;action.style.cssText='padding:5px;border:1px solid #79dfff55;border-radius:6px;background:#183e51;color:#fff;font:800 8px system-ui';action.addEventListener('click',async()=>{action.disabled=true;try{await accountApiRequest('/api/friends/respond',{base:accountBase(),token:accountSession.token,method:'POST',body:{requestId:item.id,accept}});await loadFriends()}catch(error){friendsStatus.textContent=error.message;action.disabled=false}});row.appendChild(action)}
     }else if(kind==='friends'){
+     const invite=document.createElement('button');invite.type='button';invite.textContent='INVITE TO ROOM';invite.style.cssText='padding:5px;border:1px solid #79dfff66;border-radius:6px;background:#17465b;color:#fff;font:800 8px system-ui';invite.addEventListener('click',async()=>{invite.disabled=true;try{const created=await multiplayer.createPrivateRoom(item.id);friendsStatus.textContent='Private invite sent to '+item.username+' · joining '+created.room;await loadFriends()}catch(error){friendsStatus.textContent=error.message;invite.disabled=false}});row.appendChild(invite);
      const remove=document.createElement('button');remove.type='button';remove.textContent='REMOVE';remove.style.cssText='padding:5px;border:1px solid #ff9b9b55;border-radius:6px;background:#47272b;color:#fff;font:800 8px system-ui';remove.addEventListener('click',async()=>{remove.disabled=true;try{await accountApiRequest('/api/friends',{base:accountBase(),token:accountSession.token,method:'DELETE',body:{friendId:item.id}});await loadFriends()}catch(error){friendsStatus.textContent=error.message;remove.disabled=false}});row.appendChild(remove)
     }else if(kind==='outgoing'){
      const cancel=document.createElement('button');cancel.type='button';cancel.textContent='CANCEL';cancel.style.cssText='padding:5px;border:1px solid #ffbf7955;border-radius:6px;background:#453522;color:#fff;font:800 8px system-ui';cancel.addEventListener('click',async()=>{cancel.disabled=true;try{await accountApiRequest('/api/friends/request',{base:accountBase(),token:accountSession.token,method:'DELETE',body:{requestId:item.id}});await loadFriends()}catch(error){friendsStatus.textContent=error.message;cancel.disabled=false}});row.appendChild(cancel)
+    }else if(kind==='room-incoming'){
+     const join=document.createElement('button');join.type='button';join.textContent=item.accepted?'JOIN':'ACCEPT & JOIN';join.style.cssText='padding:5px;border:1px solid #79dfff66;border-radius:6px;background:#17465b;color:#fff;font:800 8px system-ui';join.addEventListener('click',async()=>{join.disabled=true;try{const invite=await accountApiRequest('/api/room-invites/accept',{base:accountBase(),token:accountSession.token,method:'POST',body:{inviteId:item.id}});const connected=multiplayer.joinPrivateRoom(invite.room,invite.world);await loadFriends();friendsStatus.textContent=connected?'Joining '+invite.inviter+' in '+worldData[invite.world][0]+'.':'Invitation accepted. Leave your current run, then press JOIN.';join.disabled=false}catch(error){friendsStatus.textContent=error.message;join.disabled=false}});row.appendChild(join)
+    }else if(kind==='room-outgoing'){
+     const state=document.createElement('small');state.textContent=item.accepted?'ACCEPTED':'WAITING';state.style.cssText='color:#a9c9d9;font-size:8px';row.appendChild(state);
+     const cancel=document.createElement('button');cancel.type='button';cancel.textContent='REVOKE';cancel.style.cssText='padding:5px;border:1px solid #ffbf7955;border-radius:6px;background:#453522;color:#fff;font:800 8px system-ui';cancel.addEventListener('click',async()=>{cancel.disabled=true;try{await accountApiRequest('/api/room-invites',{base:accountBase(),token:accountSession.token,method:'DELETE',body:{inviteId:item.id}});await loadFriends()}catch(error){friendsStatus.textContent=error.message;cancel.disabled=false}});row.appendChild(cancel)
     }else{const pending=document.createElement('small');pending.textContent='PENDING';pending.style.cssText='color:#a9c9d9;font-size:8px';row.appendChild(pending)}
     friendsList.appendChild(row)
    }
   };
   addSection('YOUR FRIENDS',data.friends,'friends');addSection('INCOMING REQUESTS',data.incoming,'incoming');addSection('SENT REQUESTS',data.outgoing,'outgoing');
-  if(!data.friends.length&&!data.incoming.length&&!data.outgoing.length)friendsStatus.textContent='No friends or pending requests yet.';else friendsStatus.textContent=data.friends.length+' friend(s) · '+data.incoming.length+' incoming · '+data.outgoing.length+' sent';
+  addSection('ROOM INVITATIONS',roomInvites.incoming,'room-incoming');addSection('ROOMS YOU INVITED',roomInvites.outgoing,'room-outgoing');
+  if(!data.friends.length&&!data.incoming.length&&!data.outgoing.length&&!roomInvites.incoming.length&&!roomInvites.outgoing.length)friendsStatus.textContent='No friends or pending requests yet.';else friendsStatus.textContent=data.friends.length+' friend(s) · '+roomInvites.incoming.length+' room invite(s)';
  }catch(error){friendsStatus.textContent=error.message;if(error.message.includes('expired')||error.message.includes('Sign in again'))clearAccountSession()}
  finally{refreshFriendsButton.disabled=false}
 }
