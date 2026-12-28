@@ -10,7 +10,7 @@ export function normalizeRoomId(value) {
 
 export function normalizeDisplayName(value) {
   if (typeof value !== "string") return "Explorer";
-  const name = value.replace(/[\\u0000-\\u001f\\u007f<>]/g, "").trim().slice(0, 20);
+  const name = value.replace(/[\x00-\x1f\x7f<>]/g, "").trim().slice(0, 20);
   return name || "Explorer";
 }
 
