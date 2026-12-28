@@ -133,9 +133,10 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     if (!["ws:", "wss:"].includes(target.protocol)) { status.textContent = "Server URL must use ws:// or wss://."; return; }
     status.textContent = "CONNECTING…";
     try {
-      socket = new WebSocket(target.href);
-      socket.addEventListener("open", () => { status.textContent = "CONNECTED · joining room"; sendJoin(); });
-      socket.addEventListener("message", (event) => {
+      const connection = new WebSocket(target.href);
+      socket = connection;
+      connection.addEventListener("open", () => { if (socket !== connection) return; status.textContent = "CONNECTED · joining room"; sendJoin(); });
+      connection.addEventListener("message", (event) => { if (socket !== connection) return;
         let message;
         try { message = JSON.parse(event.data); } catch { return; }
         if (message.type === "joined") {
@@ -162,7 +163,8 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
           updateRoster();
         }
       });
-      socket.addEventListener("close", () => {
+      connection.addEventListener("close", () => {
+        if (socket !== connection) return;
         joined = false;
         selfId = null;
         clearRemotes();
@@ -170,7 +172,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         updateRoster();
         socket = null;
       });
-      socket.addEventListener("error", () => { status.textContent = "CONNECTION FAILED · Check server URL and allowed origins."; });
+      connection.addEventListener("error", () => { if (socket === connection) status.textContent = "CONNECTION FAILED · Check server URL and allowed origins."; });
     } catch {
       status.textContent = "Could not open the connection.";
     }
