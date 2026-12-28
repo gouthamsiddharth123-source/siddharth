@@ -9,6 +9,8 @@ import { AuthError, createAuthStore } from "./auth-store.js";
 
 const MAX_ROOMS = 500;
 const MAX_CONNECTED_CLIENTS = 500;
+const MAX_PLAYER_SPEED = 35;
+const PLAYER_MOVEMENT_GRACE_DISTANCE = 2.5;
 const MAX_MESSAGES_PER_SECOND = 40;
 const MAX_AUTH_ATTEMPT_BUCKETS = 4096;
 const MAX_PAYLOAD_BYTES = 2048;
@@ -311,6 +313,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         client.accountId = account?.id || null;
         client.name = account?.username || normalizeDisplayName(message.name);
         client.position = { x: 0, y: 0, z: 0, yaw: 0 };
+        client.lastPositionAt = null;
         room.set(client.id, client);
         send(socket, { type: "joined", room: client.room, selfId: client.id, players: [...room.values()].filter((peer) => peer !== client).map(({ id, name, position }) => ({ id, name, position })), objectives: [...room.objectives], buildBlocks: [...room.buildBlocks.values()], racePlayers: [...room.racers.values()].filter((racer) => racer.id !== client.id) });
         for (const peer of room.values()) if (peer !== client) send(peer.socket, { type: "player-joined", player: { id: client.id, name: client.name, position: client.position } });
@@ -390,9 +393,23 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       }
       if (message.type === "move") {
         if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
-        client.position = message.position;
         const room = rooms.get(client.room);
-        if (room) for (const peer of room.values()) if (peer !== client) send(peer.socket, { type: "player-moved", id: client.id, name: client.name, position: client.position });
+        if (!room) return;
+        if (client.lastPositionAt !== null) {
+          const elapsed = Math.min(2, Math.max(0, (now - client.lastPositionAt) / 1000));
+          const dx = message.position.x - client.position.x;
+          const dy = message.position.y - client.position.y;
+          const dz = message.position.z - client.position.z;
+          const distance = Math.hypot(dx, dy, dz);
+          const allowedDistance = PLAYER_MOVEMENT_GRACE_DISTANCE + MAX_PLAYER_SPEED * elapsed;
+          if (distance > allowedDistance) {
+            send(socket, { type: "error", code: "movement_rejected" });
+            return;
+          }
+        }
+        client.position = message.position;
+        client.lastPositionAt = now;
+        for (const peer of room.values()) if (peer !== client) send(peer.socket, { type: "player-moved", id: client.id, name: client.name, position: client.position });
       }
     });
     socket.on("close", () => { leaveRoom(client); clients.delete(client); });
