@@ -1,21 +1,45 @@
 # QUANTA
 
-A responsive browser-based 3D game hub prototype built with Three.js and Vite.
+QUANTA is a browser-based 3D game hub built with Three.js and Vite. The repository now includes eight playable 3D worlds, a player progression/profile layer, guest and authenticated multiplayer rooms, account/friends/private-room APIs, a 3D Creator Studio and a public catalog for safe creator-made scene projects.
 
-## Run locally
-1. Install Node.js 20 or newer.
-2. Open this `quanta` folder in a terminal.
-3. Run `npm install`.
-4. Run `npm run dev` and open the local URL printed by Vite.
+## Run the game locally
 
-## Controls
-- Desktop: WASD or arrow keys to move, Space to jump, drag the scene to rotate the view.
-- Touch screens: on-screen directional pad and jump button; drag the 3D scene to look around.
+Install Node.js 20 or newer. Open this `quanta` folder in Terminal or VS Code:
 
-## Current prototype scope
-- Real-time Three.js 3D terrain, trees, rocks, floating islands, crystals, water and lighting.
-- Third-person explorer with terrain-following movement, jumping, and basic limb animation.
-- Responsive discovery hub with eight world concepts.
-- Crystal Islands is the playable world in this prototype. The other seven cards are roadmap entries, not finished games.
+```sh
+npm install
+npm run dev
+```
 
-This is an early prototype, not a finished Roblox-scale platform or AAA asset production.
+Open the local address printed by Vite. The browser game can run without the account server; sign-in, cloud saves, friends, private rooms and online world publishing need the server.
+
+## Run the account and multiplayer server
+
+Open a second terminal:
+
+```sh
+cd server
+npm install
+npm test
+npm start
+```
+
+The server listens on port `8787` by default. Health check: `http://localhost:8787/health`. In the game, Avatar Studio lets you set the account API origin; local default is `http://localhost:8787`.
+
+For local development, the server allows `http://localhost:5173` and `http://127.0.0.1:5173`. Set `ALLOWED_ORIGINS` to the exact website origin before hosting. Set `QUANTA_DATA_FILE` to a private path on persistent storage. The JSON database includes account password hashes, friends, private-room invitations, cloud profiles and published Creator Studio worlds. Do not commit it or place it in a public static directory. More deployment and API details are in [server/README.md](server/README.md).
+
+## Worlds and controls
+
+The hub includes Crystal Islands, Neon City, Sky Racers, Wild Frontier, Dungeon Run, Ocean Quest, Star Arena and Build Lab. Each has its own objective loop or creation mechanics. Desktop controls include WASD/arrow keys, Space to jump, Shift to sprint, mouse drag to rotate the camera, mouse wheel to zoom, P/Escape for pause and V to reset the game camera. Touch screens use on-screen movement, jump and sprint controls with touch camera gestures.
+
+## Creator Studio
+
+Open **CREATE** from the hub. The editor supports 3D boxes, spheres, cylinders, cones and rings; viewport selection; object naming; position, uniform scale and Y-rotation controls; direct drag movement; half-unit grid snapping; duplication and deletion; local project save/reopen; and JSON project import/export. Projects have a 120-object limit and can be stored in a local showcase.
+
+Sign in and configure the account server origin to use **PUBLISH ONLINE**. Public worlds can be discovered in **COMMUNITY**. The public catalog stores bounded scene descriptions and primitive transforms, not creator-provided executable scripts. Opening another creator's world loads a copy in the editor. Each account can publish up to five worlds.
+
+## Current boundaries
+
+This is an expanding, testable game-platform prototype, not a complete Roblox replacement or finished commercial product. Creator Studio does not yet have a user scripting language, arbitrary asset uploads, a full game publishing runtime or a monetization marketplace. The public catalog stores 3D scenes rather than complete games. Multiplayer movement is relayed by the server; game physics and collectible awards are not server-authoritative. Room contents are in-memory and disappear on server restart. There is no deployed production server, production database, user moderation/reporting system, email verification, password recovery or payment checkout.
+
+Before public launch, deploy the client over HTTPS and the server over HTTPS/WSS, use persistent private storage and a real database, complete security and abuse-prevention reviews, and test the experience on actual desktop and mobile devices. QUANTA Plus remains a pre-launch UI preference, not an active paid membership.
