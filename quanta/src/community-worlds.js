@@ -15,14 +15,15 @@ export function createCommunityWorlds({requestApi,getApiBase,onOpen=()=>{},onPre
  ].join('');
  document.head.appendChild(style);
  const panel=document.createElement('section');panel.className='qc-panel';panel.setAttribute('aria-label','QUANTA community worlds');
- panel.innerHTML='<div class="qc-head"><div><div class="qc-title">COMMUNITY WORLDS</div><div class="qc-sub">DISCOVER CREATOR-MADE 3D SCENES</div></div><button type="button" data-close>CLOSE ✕</button></div><div class="qc-content"><div class="qc-tools"><div class="qc-field"><label for="qcSearch">SEARCH WORLDS</label><input id="qcSearch" type="search" maxlength="60" placeholder="Search a world or creator"></div><div class="qc-field"><label for="qcServer">ACCOUNT SERVER ORIGIN</label><input id="qcServer" type="url" placeholder="https://your-quanta-server.example"></div><button type="button" data-refresh>REFRESH CATALOG</button></div><div class="qc-status" id="qcStatus">Browse the public catalog. Sign-in is not required.</div><div class="qc-catalog" id="qcCatalog"></div><div class="qc-empty" id="qcEmpty" hidden>Nothing to show yet. Refresh the catalog or try a different search.</div><div class="qc-status">World previews open in Creator Studio. The catalog stores safe 3D scene objects; it does not run creator-uploaded scripts or publish standalone game logic.</div></div>';
+ panel.innerHTML='<div class="qc-head"><div><div class="qc-title">COMMUNITY WORLDS</div><div class="qc-sub">DISCOVER CREATOR-MADE 3D SCENES</div></div><button type="button" data-close>CLOSE ✕</button></div><div class="qc-content"><div class="qc-tools"><div class="qc-field"><label for="qcSearch">SEARCH WORLDS</label><input id="qcSearch" type="search" maxlength="60" placeholder="Search a world or creator"></div><div class="qc-field"><label for="qcServer">ACCOUNT SERVER ORIGIN</label><input id="qcServer" type="url" placeholder="https://your-quanta-server.example"></div><button type="button" data-refresh>REFRESH CATALOG</button><button type="button" data-saved aria-pressed="false">SAVED ONLY: OFF</button></div><div class="qc-status" id="qcStatus">Browse the public catalog. Sign-in is not required.</div><div class="qc-catalog" id="qcCatalog"></div><div class="qc-empty" id="qcEmpty" hidden>Nothing to show yet. Refresh the catalog or try a different search.</div><div class="qc-status">World previews open in Creator Studio. The catalog stores safe 3D scene objects; it does not run creator-uploaded scripts or publish standalone game logic.</div></div>';
  document.body.append(panel);
- const $=s=>panel.querySelector(s),search=$('#qcSearch'),server=$('#qcServer'),catalog=$('#qcCatalog'),empty=$('#qcEmpty'),status=$('#qcStatus');
+ const $=s=>panel.querySelector(s),search=$('#qcSearch'),server=$('#qcServer'),catalog=$('#qcCatalog'),empty=$('#qcEmpty'),status=$('#qcStatus'),savedButton=$('[data-saved]');
+ const SAVED_KEY='quanta_saved_community_worlds_v1';let savedOnly=false;function readSaved(){try{const value=JSON.parse(localStorage.getItem(SAVED_KEY)||'[]');return new Set(Array.isArray(value)?value.filter(id=>typeof id==='string').slice(0,500):[])}catch{return new Set()}}let savedIds=readSaved();
  server.value=localStorage.getItem('quanta_account_api_v1')||'http://localhost:8787';
  let worlds=[];
  function render(){
   const q=search.value.trim().toLowerCase();
-  const filtered=worlds.filter(w=>(w.name+' '+w.ownerName+' '+w.description).toLowerCase().includes(q));
+  const filtered=worlds.filter(w=>(w.name+' '+w.ownerName+' '+w.description).toLowerCase().includes(q)&&(!savedOnly||savedIds.has(w.id)));
   catalog.replaceChildren();empty.hidden=filtered.length>0;
   filtered.forEach(world=>{
    const card=document.createElement('article');card.className='qc-card';
@@ -35,7 +36,9 @@ export function createCommunityWorlds({requestApi,getApiBase,onOpen=()=>{},onPre
    });
    const thumbnail=world.thumbnail;
    if(typeof thumbnail==='string'&&thumbnail.length<=9000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(thumbnail)){const image=document.createElement('img');image.className='qc-cover';image.loading='lazy';image.alt=world.name+' scene preview';image.src=thumbnail;card.append(image)}
-   card.append(title,meta,desc,open);catalog.append(card);
+   const save=document.createElement('button');save.type='button';save.textContent=savedIds.has(world.id)?'★ SAVED':'☆ SAVE WORLD';save.setAttribute('aria-pressed',String(savedIds.has(world.id)));
+   save.addEventListener('click',()=>{if(savedIds.has(world.id))savedIds.delete(world.id);else savedIds.add(world.id);try{localStorage.setItem(SAVED_KEY,JSON.stringify([...savedIds].slice(0,500)))}catch{status.textContent='Could not save this bookmark. Browser storage may be full.'}save.textContent=savedIds.has(world.id)?'★ SAVED':'☆ SAVE WORLD';save.setAttribute('aria-pressed',String(savedIds.has(world.id)));if(savedOnly)render()});
+   card.append(title,meta,desc,save,open);catalog.append(card);
   });
  }
  async function refresh(){
@@ -48,6 +51,7 @@ export function createCommunityWorlds({requestApi,getApiBase,onOpen=()=>{},onPre
  button.addEventListener('click',open);
  panel.querySelector('[data-close]').addEventListener('click',close);
  panel.querySelector('[data-refresh]').addEventListener('click',refresh);
+ savedButton.addEventListener('click',()=>{savedOnly=!savedOnly;savedButton.textContent='SAVED ONLY: '+(savedOnly?'ON':'OFF');savedButton.setAttribute('aria-pressed',String(savedOnly));render()});
  search.addEventListener('input',render);
  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel.classList.contains('qc-open'))close()});
  return{open,close,refresh,dispose(){close();style.remove();panel.remove();button.remove()}};
