@@ -38,11 +38,13 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  document.body.appendChild(panel);
  const $=s=>panel.querySelector(s),stage=$('#qsStage'),status=$('#qsStatus'),projectInfo=$('#qsProjectInfo'),nameInput=$('#qsProjectName'),descriptionInput=$('#qsDescription'),genreInput=$('#qsGenre'),projectSelect=$('#qsSavedProjects'),objectList=$('#qsObjectList'),objectCount=$('#qsObjectCount');
  const inspectorInputs=[$('#qsObjectName'),$('#qsX'),$('#qsY'),$('#qsZ'),$('#qsScale'),$('#qsRotationY')];
- let publishedWorldId=null;
+ let publishedWorldId=null,cloudProjectId=null;
  const showcaseCard=$('#qsShowcaseList').parentElement;
  const apiField=document.createElement('div');apiField.className='qs-field';const apiLabel=document.createElement('label');apiLabel.textContent='ACCOUNT SERVER ORIGIN';const apiInput=document.createElement('input');apiInput.type='url';apiInput.value=localStorage.getItem('quanta_account_api_v1')||'http://localhost:8787';apiInput.placeholder='https://your-quanta-server.example';apiField.append(apiLabel,apiInput);
  const onlineActions=document.createElement('div');onlineActions.className='qs-toolbar';const publishOnlineButton=document.createElement('button');publishOnlineButton.type='button';publishOnlineButton.textContent='PUBLISH ONLINE';publishOnlineButton.className='qs-primary';const refreshOnlineButton=document.createElement('button');refreshOnlineButton.type='button';refreshOnlineButton.textContent='REFRESH ONLINE';const unpublishOnlineButton=document.createElement('button');unpublishOnlineButton.type='button';unpublishOnlineButton.textContent='UNPUBLISH';unpublishOnlineButton.className='qs-danger';unpublishOnlineButton.disabled=true;onlineActions.append(publishOnlineButton,refreshOnlineButton,unpublishOnlineButton);
  const onlineCatalog=document.createElement('div');onlineCatalog.className='qs-object-list';onlineCatalog.style.maxHeight='150px';onlineCatalog.textContent='Connect a hosted server to browse public worlds.';showcaseCard.append(apiField,onlineActions,onlineCatalog);
+ const cloudCard=document.createElement('div');cloudCard.className='qs-card';cloudCard.innerHTML='<h3>PRIVATE CLOUD DRAFTS</h3><div class="qs-field"><label for="qsCloudProjects">YOUR SAVED DRAFTS</label><select id="qsCloudProjects"><option value="">Sign in to see cloud drafts</option></select></div><div class="qs-toolbar"><button type="button" id="qsCloudSave" class="qs-primary">SAVE CLOUD DRAFT</button><button type="button" id="qsCloudLoad">OPEN DRAFT</button><button type="button" id="qsCloudDelete" class="qs-danger">DELETE DRAFT</button></div><div class="qs-status" id="qsCloudStatus">Private to your QUANTA account · up to 30 drafts.</div>';panel.querySelector('.qs-side').append(cloudCard);
+ const cloudProjectSelect=cloudCard.querySelector('#qsCloudProjects'),cloudStatus=cloudCard.querySelector('#qsCloudStatus'),cloudSaveButton=cloudCard.querySelector('#qsCloudSave'),cloudLoadButton=cloudCard.querySelector('#qsCloudLoad'),cloudDeleteButton=cloudCard.querySelector('#qsCloudDelete');
  let renderer;
  try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'})}catch{status.textContent='3D renderer unavailable. Enable WebGL to use Creator Studio.'}
  if(renderer){renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setSize(800,540,false);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;stage.prepend(renderer.domElement)}
@@ -76,7 +78,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  }
  function readProjects(){const v=read(PROJECTS_KEY,[]);return Array.isArray(v)?v.filter(p=>p&&typeof p.id==='string'&&Array.isArray(p.objects)&&p.objects.length<=MAX_OBJECTS).slice(0,30):[]}
  function readShowcase(){const v=read(SHOWCASE_KEY,[]);return Array.isArray(v)?v.filter(p=>p&&typeof p.id==='string').slice(0,20):[]}
- function snapshot(){return{id:activeProjectId||makeId(),publishedWorldId:publishedWorldId,name:clean(nameInput.value,36)||'Untitled World',description:clean(descriptionInput.value,180),genre:GENRES.has(genreInput.value)?genreInput.value:'Other',objects:objects.map(descriptorFor),updatedAt:new Date().toISOString()}}
+ function snapshot(){return{id:activeProjectId||makeId(),publishedWorldId:publishedWorldId,cloudProjectId:cloudProjectId,name:clean(nameInput.value,36)||'Untitled World',description:clean(descriptionInput.value,180),genre:GENRES.has(genreInput.value)?genreInput.value:'Other',objects:objects.map(descriptorFor),updatedAt:new Date().toISOString()}}
  function renderShowcase(){const list=readShowcase();$('#qsShowcaseList').textContent=list.length?list.map(p=>p.name+' · '+p.objectCount+' objects').join(' | '):'No worlds published on this browser yet.'}
  function refreshProjectList(){const projects=readProjects();projectSelect.replaceChildren();if(!projects.length){const o=document.createElement('option');o.value='';o.textContent='No saved projects';projectSelect.append(o)}else projects.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name+' · '+p.objects.length+' objects';projectSelect.append(o)});if(activeProjectId&&projects.some(p=>p.id===activeProjectId))projectSelect.value=activeProjectId;renderShowcase()}
  function renderObjectList(){objectList.replaceChildren();objects.forEach(mesh=>{const b=document.createElement('button');b.type='button';b.className='qs-object';b.setAttribute('aria-pressed',String(mesh===selected));const n=document.createElement('span');n.textContent=mesh.userData.name;const t=document.createElement('small');t.textContent=mesh.userData.type.toUpperCase();b.append(n,t);b.addEventListener('click',()=>selectObject(mesh));objectList.append(b)});objectCount.textContent=objects.length+'/'+MAX_OBJECTS}
@@ -152,7 +154,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  }
  function loadProject(project,fromLocal=true){
   const cleanProject=normalizeProject(project);clearObjects();cleanProject.objects.forEach(item=>{const mesh=makeMesh(item);objectsRoot.add(mesh);objects.push(mesh)});
-  activeProjectId=fromLocal?(project.id||cleanProject.id):null;publishedWorldId=fromLocal&&typeof project.publishedWorldId==='string'?project.publishedWorldId:null;unpublishOnlineButton.disabled=!publishedWorldId;nameInput.value=cleanProject.name;descriptionInput.value=cleanProject.description;genreInput.value=cleanProject.genre;projectInfo.textContent=(fromLocal?'Opened local project':'Loaded online world copy')+' · '+objects.length+' scene objects.';renderInspector();setStatus('Opened "'+cleanProject.name+'".');
+  activeProjectId=fromLocal?(project.id||cleanProject.id):null;publishedWorldId=fromLocal&&typeof project.publishedWorldId==='string'?project.publishedWorldId:null;cloudProjectId=fromLocal&&typeof project.cloudProjectId==='string'?project.cloudProjectId:null;unpublishOnlineButton.disabled=!publishedWorldId;nameInput.value=cleanProject.name;descriptionInput.value=cleanProject.description;genreInput.value=cleanProject.genre;projectInfo.textContent=(fromLocal?'Opened local project':'Loaded online world copy')+' · '+objects.length+' scene objects.';renderInspector();setStatus('Opened "'+cleanProject.name+'".');
  }
  function deleteSelected(){if(!selected){setStatus('Select an object first.');return}const i=objects.indexOf(selected);if(i>=0)objects.splice(i,1);objectsRoot.remove(selected);selected.geometry.dispose();selected.material.dispose();selected=null;renderInspector();setStatus('Object deleted.')}
  function duplicateSelected(){if(!selected||objects.length>=MAX_OBJECTS){setStatus(selected?'Object limit reached.':'Select an object first.');return}const item=descriptorFor(selected);item.id=makeId();item.name=clean(item.name+' Copy',28);item.x=THREE.MathUtils.clamp(item.x+1.5,-40,40);const mesh=makeMesh(item);objectsRoot.add(mesh);objects.push(mesh);selectObject(mesh);setStatus('Object duplicated.')}
@@ -160,7 +162,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  function publishLocal(){saveProject();const p=snapshot(),list=readShowcase().filter(x=>x.id!==p.id);list.unshift({id:p.id,name:p.name,description:p.description,objectCount:p.objects.length,thumbnail:captureThumbnail(),publishedAt:new Date().toISOString(),project:p});try{localStorage.setItem(SHOWCASE_KEY,JSON.stringify(list.slice(0,20)));renderShowcase();setStatus('Saved to this browser’s local showcase. Not public online.')}catch{setStatus('Local publish failed. Browser storage may be full.' )}}
  function exportProject(){const p=snapshot(),blob=new Blob([JSON.stringify({format:'quanta-creator-project',version:1,project:p},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=p.name.replace(/[^a-z0-9-_]+/gi,'-').slice(0,36)+'.quanta.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);setStatus('Project exported as a portable QUANTA file.')}
  const importInput=document.createElement('input');importInput.type='file';importInput.accept='.json,application/json';importInput.hidden=true;
- importInput.addEventListener('change',()=>{const file=importInput.files&&importInput.files[0];importInput.value='';if(!file)return;if(file.size>200000){setStatus('Import rejected: file exceeds 200 KB.');return}const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(String(reader.result||''));if(data.format!=='quanta-creator-project'||data.version!==1)throw new Error('Unknown format');loadProject(data.project,false);activeProjectId=null;publishedWorldId=null;unpublishOnlineButton.disabled=true;setStatus('Imported. Save this project to add it to your local library.')}catch{setStatus('Import rejected: file is invalid or unsupported.')}};reader.onerror=()=>setStatus('Could not read the selected file.');reader.readAsText(file)});
+ importInput.addEventListener('change',()=>{const file=importInput.files&&importInput.files[0];importInput.value='';if(!file)return;if(file.size>200000){setStatus('Import rejected: file exceeds 200 KB.');return}const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(String(reader.result||''));if(data.format!=='quanta-creator-project'||data.version!==1)throw new Error('Unknown format');loadProject(data.project,false);activeProjectId=null;publishedWorldId=null;cloudProjectId=null;unpublishOnlineButton.disabled=true;setStatus('Imported. Save this project to add it to your local library.')}catch{setStatus('Import rejected: file is invalid or unsupported.')}};reader.onerror=()=>setStatus('Could not read the selected file.');reader.readAsText(file)});
  panel.append(importInput);
  async function refreshOnlineCatalog(){
   onlineCatalog.textContent='Loading public worlds…';
@@ -179,6 +181,53 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
     onlineCatalog.append(b);
    });
   }catch(error){onlineCatalog.textContent='Online catalog unavailable: '+(error.message||'check the server origin and CORS settings')}
+ }
+ async function refreshCloudDrafts(){
+  const session=getSession();
+  cloudProjectSelect.replaceChildren();
+  if(!session||typeof session.token!=='string'){const option=document.createElement('option');option.value='';option.textContent='Sign in to see cloud drafts';cloudProjectSelect.append(option);cloudStatus.textContent='Sign in from Avatar Studio to use private cloud drafts.';return}
+  cloudStatus.textContent='Loading your private drafts…';
+  try{
+   const result=await requestApi('/api/creator-projects',{method:'GET',base:apiInput.value.trim()});
+   const projects=Array.isArray(result.projects)?result.projects:[];
+   if(!projects.length){const option=document.createElement('option');option.value='';option.textContent='No cloud drafts yet';cloudProjectSelect.append(option)}
+   else projects.forEach(project=>{const option=document.createElement('option');option.value=project.id;option.textContent=project.name+' · '+project.objectCount+' objects';cloudProjectSelect.append(option)});
+   if(cloudProjectId&&projects.some(project=>project.id===cloudProjectId))cloudProjectSelect.value=cloudProjectId;
+   cloudStatus.textContent=projects.length+' private draft'+(projects.length===1?'':'s')+' saved to your account.';
+  }catch(error){const option=document.createElement('option');option.value='';option.textContent='Cloud drafts unavailable';cloudProjectSelect.append(option);cloudStatus.textContent=error.message||'Could not load cloud drafts.'}
+ }
+ async function saveCloudDraft(){
+  const session=getSession();
+  if(!session||typeof session.token!=='string'){cloudStatus.textContent='Sign in from Avatar Studio before saving cloud drafts.';return}
+  try{
+   const current=snapshot(),project={id:cloudProjectId||undefined,name:current.name,description:current.description,genre:current.genre,thumbnail:captureThumbnail(),objects:current.objects};
+   const result=await requestApi('/api/creator-projects',{method:'PUT',base:apiInput.value.trim(),body:{project}});
+   cloudProjectId=result.project.id;
+   saveProject();
+   cloudStatus.textContent='Private cloud draft saved · '+result.project.objectCount+' objects · '+result.project.name;
+   await refreshCloudDrafts();
+  }catch(error){cloudStatus.textContent=error.message||'Could not save your cloud draft.'}
+ }
+ async function openCloudDraft(){
+  const id=cloudProjectSelect.value;
+  if(!id){cloudStatus.textContent='Choose a cloud draft first.';return}
+  try{
+   const result=await requestApi('/api/creator-projects/'+encodeURIComponent(id),{method:'GET',base:apiInput.value.trim()});
+   loadProject(result.project,false);
+   activeProjectId=null;cloudProjectId=result.project.id;publishedWorldId=null;unpublishOnlineButton.disabled=true;
+   projectInfo.textContent='Opened private cloud draft · '+result.project.objects.length+' scene objects.';
+   cloudStatus.textContent='Draft opened. Save cloud draft again to update your account copy.';
+  }catch(error){cloudStatus.textContent=error.message||'Could not open the selected cloud draft.'}
+ }
+ async function deleteCloudDraft(){
+  const id=cloudProjectSelect.value;
+  if(!id){cloudStatus.textContent='Choose a cloud draft first.';return}
+  if(!window.confirm('Delete this private cloud draft from your account?'))return;
+  try{
+   await requestApi('/api/creator-projects',{method:'DELETE',base:apiInput.value.trim(),body:{id}});
+   if(cloudProjectId===id)cloudProjectId=null;
+   saveProject();cloudStatus.textContent='Private cloud draft deleted.';await refreshCloudDrafts();
+  }catch(error){cloudStatus.textContent=error.message||'Could not delete the selected cloud draft.'}
  }
  async function publishOnline(){
   const session=getSession();
@@ -221,12 +270,12 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  camera.position.set(p.x-Math.sin(playYaw)*7,p.y+3.4+playPitch*4,p.z+Math.cos(playYaw)*7);camera.lookAt(p.x,p.y+1.1,p.z);avatarBody.rotation.z=!playComplete&&Math.hypot(playKeys.w?1:0,playKeys.a?1:0,playKeys.s?1:0,playKeys.d?1:0)?Math.sin(performance.now()*.012)*.08:0}
  function resize(){if(!renderer)return;const r=stage.getBoundingClientRect();renderer.setSize(Math.max(1,r.width),Math.max(1,r.height),false);camera.aspect=Math.max(1,r.width)/Math.max(1,r.height);camera.updateProjectionMatrix()}
  function renderLoop(){if(!open||!renderer)return;const dt=Math.min(clock.getDelta(),.04);if(playMode)updatePlaytest(dt);else updateCamera();renderer.render(scene,camera);frameRequest=requestAnimationFrame(renderLoop)}
- function openStudio(){onOpen();panel.classList.add('qs-open');open=true;refreshProjectList();resize();cancelAnimationFrame(frameRequest);renderLoop()}
+ function openStudio(){onOpen();panel.classList.add('qs-open');open=true;refreshProjectList();resize();refreshCloudDrafts();cancelAnimationFrame(frameRequest);renderLoop()}
  function closeStudio(){if(playMode)stopPlaytest();panel.classList.remove('qs-open');open=false;cancelAnimationFrame(frameRequest)}
- function newProject(){if(objects.length&&!window.confirm('Start a new world? Save your current project first to keep it.'))return;clearObjects();activeProjectId=null;publishedWorldId=null;unpublishOnlineButton.disabled=true;nameInput.value='My First World';descriptionInput.value='';genreInput.value='Adventure';projectInfo.textContent='New unsaved project.';setStatus('New project created.')}
+ function newProject(){if(objects.length&&!window.confirm('Start a new world? Save your current project first to keep it.'))return;clearObjects();activeProjectId=null;publishedWorldId=null;cloudProjectId=null;unpublishOnlineButton.disabled=true;nameInput.value='My First World';descriptionInput.value='';genreInput.value='Adventure';projectInfo.textContent='New unsaved project.';setStatus('New project created.')}
  function openSaved(){const p=readProjects().find(x=>x.id===projectSelect.value);if(!p){setStatus('Choose a saved project first.');return}loadProject(p)}
  function toggleTestView(){if(playMode){stopPlaytest();setStatus('Playtest stopped. Back in Creator Studio.')}else startPlaytest()}
- publishOnlineButton.addEventListener('click',publishOnline);refreshOnlineButton.addEventListener('click',refreshOnlineCatalog);unpublishOnlineButton.addEventListener('click',unpublishOnline);
+ publishOnlineButton.addEventListener('click',publishOnline);refreshOnlineButton.addEventListener('click',refreshOnlineCatalog);unpublishOnlineButton.addEventListener('click',unpublishOnline);cloudSaveButton.addEventListener('click',saveCloudDraft);cloudLoadButton.addEventListener('click',openCloudDraft);cloudDeleteButton.addEventListener('click',deleteCloudDraft);
  panel.addEventListener('click',event=>{
   const add=event.target.closest('[data-add]');if(add){addObject(add.dataset.add);return}
   const action=event.target.closest('[data-action]')?.dataset.action;if(!action)return;
