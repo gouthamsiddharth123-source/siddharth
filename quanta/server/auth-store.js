@@ -32,10 +32,11 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
           if (!Array.isArray(database.roomInvites)) database.roomInvites = [];
           if (!Array.isArray(database.publishedWorlds)) database.publishedWorlds = [];
           if (!Array.isArray(database.creatorProjects)) database.creatorProjects = [];
+          if (!Array.isArray(database.worldReports)) database.worldReports = [];
           for (const account of Object.values(database.accounts)) if (!Array.isArray(account.friends)) account.friends = [];
         } catch (error) {
           if (error.code !== "ENOENT") throw error;
-          database = { version: 1, accounts: {}, friendRequests: [], roomInvites: [], publishedWorlds: [], creatorProjects: [] };
+          database = { version: 1, accounts: {}, friendRequests: [], roomInvites: [], publishedWorlds: [], creatorProjects: [], worldReports: [] };
         }
         return database;
       })();
@@ -421,6 +422,42 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       await persist();
       return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, genre: world.genre || "Other", objectCount: world.objects.length, thumbnail: world.thumbnail || "", publishedAt: world.publishedAt, updatedAt: world.updatedAt };
     },
+    async reportPublishedWorld(token, worldId, reason, note = "") {
+      const session = sessions.get(token);
+      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (typeof worldId !== "string" || !/^[0-9a-f-]{36}$/i.test(worldId)) throw new AuthError("world_not_found", 404);
+      const allowedReasons = new Set(["inappropriate", "harassment", "misleading", "broken", "other"]);
+      if (!allowedReasons.has(reason)) throw new AuthError("invalid_world_report_reason");
+      if (typeof note !== "string") throw new AuthError("invalid_world_report_note");
+      const cleanNote = note.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+      if (cleanNote.length > 240) throw new AuthError("invalid_world_report_note");
+      const db = await load();
+      const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
+      if (!account) throw new AuthError("unauthorized", 401);
+      const world = (db.publishedWorlds || []).find((item) => item.id === worldId);
+      if (!world) throw new AuthError("world_not_found", 404);
+      if (world.ownerId === account.id) throw new AuthError("world_owner_cannot_report", 403);
+      if (!Array.isArray(db.worldReports)) db.worldReports = [];
+      const now = Date.now();
+      const retentionCutoff = now - 180 * 24 * 60 * 60 * 1000;
+      db.worldReports = db.worldReports.filter((item) => Date.parse(item.createdAt) >= retentionCutoff);
+      if (db.worldReports.some((item) => item.worldId === worldId && item.reporterId === account.id)) throw new AuthError("world_already_reported", 409);
+      const recentReports = db.worldReports.filter((item) => item.reporterId === account.id && Date.parse(item.createdAt) > now - 24 * 60 * 60 * 1000);
+      if (recentReports.length >= 10) throw new AuthError("world_report_limit", 429);
+      if (db.worldReports.length >= 10000) throw new AuthError("world_report_storage_full", 503);
+      const report = {
+        id: randomUUID(),
+        worldId,
+        worldName: world.name,
+        reporterId: account.id,
+        reason,
+        note: cleanNote,
+        createdAt: new Date(now).toISOString()
+      };
+      db.worldReports.push(report);
+      await persist();
+      return { id: report.id, worldId, worldName: world.name, status: "received", createdAt: report.createdAt };
+    },
     async unpublishWorld(token, worldId) {
       const session = sessions.get(token);
       if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
@@ -429,6 +466,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const index = (db.publishedWorlds || []).findIndex((item) => item.id === worldId && item.ownerId === session.accountId);
       if (index < 0) throw new AuthError("world_not_found", 404);
       db.publishedWorlds.splice(index, 1);
+      if (Array.isArray(db.worldReports)) db.worldReports = db.worldReports.filter((report) => report.worldId !== worldId);
       await persist();
       return { unpublished: true };
     },
