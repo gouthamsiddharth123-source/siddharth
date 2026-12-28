@@ -50,6 +50,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           const chunks = []; let size = 0;
           for await (const chunk of request) { size += chunk.length; if (size > 40000) { sendJson(413, { error: "request_too_large" }); return; } chunks.push(chunk); }
           body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+          if (!body || typeof body !== "object" || Array.isArray(body)) { sendJson(400, { error: "invalid_json" }); return; }
         }
         const token = /^Bearer ([A-Za-z0-9_-]{30,80})$/.exec(request.headers.authorization || "")?.[1];
         if (request.method === "POST" && request.url === "/api/register") { sendJson(201, await authStore.register(body.username, body.password)); return; }
