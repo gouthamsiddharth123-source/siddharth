@@ -365,6 +365,8 @@ function currentCloudCosmetics(){
  if(rawTimes&&typeof rawTimes==='object'&&!Array.isArray(rawTimes))for(const [key,value] of Object.entries(rawTimes)){const world=Number(key);if(Number.isInteger(world)&&world>=0&&world<8&&Number.isFinite(value)&&value>0&&value<=86400)bestTimes[world]=value}
  return {type:'quanta-player-profile',version:3,displayName:playerProfile.displayName,avatar:playerProfile.avatar,avatarFrame:playerProfile.avatarFrame,xp:playerProfile.xp,coins:playerProfile.coins,runsPlayed:playerProfile.runsPlayed,totalCollectibles:playerProfile.totalCollectibles||0,worldsCleared:playerProfile.worldsCleared,achievements:playerProfile.achievements||[],dailyWorlds:playerProfile.dailyWorlds||[],dailyClaimed:playerProfile.dailyClaimed===true,buildBlueprint,checkpoints,bestWorldTimes:bestTimes}
 }
+let cloudAccountStatus=null;
+function getCloudAccountBase(){return resolveAccountApiRoot(localStorage.getItem(ACCOUNT_API_KEY)||'http://localhost:8787')}
 let cloudSyncTimer=null,cloudSyncBusy=false,cloudSyncQueued=false;
 function scheduleCloudProfileSync(){
  if(!accountSession||!accountSession.token)return;
@@ -374,12 +376,12 @@ function scheduleCloudProfileSync(){
   if(cloudSyncBusy){cloudSyncQueued=true;return}
   cloudSyncBusy=true;
   try{
-   const base=accountBase();
+   const base=getCloudAccountBase();
    await accountApiRequest('/api/profile',{base,token:accountSession.token,method:'PUT',body:{profile:currentCloudCosmetics()}});
-   accountStatus.textContent='Cloud profile automatically saved · '+accountSession.username;
+   if(cloudAccountStatus)cloudAccountStatus.textContent='Cloud profile automatically saved · '+accountSession.username;
   }catch(error){
    if(error.message.includes('expired')||error.message.includes('Sign in again'))clearAccountSession();
-   accountStatus.textContent='Cloud auto-save paused: '+error.message;
+   if(cloudAccountStatus)cloudAccountStatus.textContent='Cloud auto-save paused: '+error.message;
   }finally{
    cloudSyncBusy=false;
    if(cloudSyncQueued){cloudSyncQueued=false;scheduleCloudProfileSync()}
@@ -397,7 +399,7 @@ const usernameLabel=document.createElement('label');usernameLabel.textContent='U
 const usernameInput=document.createElement('input');usernameInput.type='text';usernameInput.maxLength=20;usernameInput.autocomplete='username';usernameInput.value=accountSession?.username||'';usernameInput.setAttribute('aria-label','QUANTA account username');usernameInput.style.cssText=apiInput.style.cssText;usernameLabel.appendChild(usernameInput);
 const passwordLabel=document.createElement('label');passwordLabel.textContent='PASSWORD · 12–128 CHARACTERS';passwordLabel.style.cssText='display:block;color:#9fc4d8;font-size:9px;font-weight:800;margin:8px 0 3px';
 const passwordInput=document.createElement('input');passwordInput.type='password';passwordInput.maxLength=128;passwordInput.autocomplete='current-password';passwordInput.setAttribute('aria-label','QUANTA account password');passwordInput.style.cssText=apiInput.style.cssText;passwordLabel.appendChild(passwordInput);
-const accountStatus=document.createElement('div');accountStatus.setAttribute('role','status');accountStatus.style.cssText='margin:8px 0;color:#a9c9d9;font-size:10px;line-height:1.45';accountStatus.textContent=accountSession?(accountSessionVerified?'SIGNED IN · '+accountSession.username:'Session found · checking account…'):'SIGNED OUT · Local avatar saves still work.';
+const accountStatus=document.createElement('div');accountStatus.setAttribute('role','status');cloudAccountStatus=accountStatus;accountStatus.style.cssText='margin:8px 0;color:#a9c9d9;font-size:10px;line-height:1.45';accountStatus.textContent=accountSession?(accountSessionVerified?'SIGNED IN · '+accountSession.username:'Session found · checking account…'):'SIGNED OUT · Local avatar saves still work.';
 const accountActions=document.createElement('div');accountActions.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px';
 const accountButton=(label,color)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:9px 6px;border:1px solid #79dfff66;border-radius:9px;background:'+color+';color:#effaff;font:800 10px system-ui';accountActions.appendChild(b);return b};
 const registerAccountButton=accountButton('CREATE ACCOUNT','#16455b'),loginAccountButton=accountButton('SIGN IN','#26345d');
