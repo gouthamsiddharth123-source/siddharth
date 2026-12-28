@@ -164,5 +164,5 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  refreshProjectList();renderInspector();launch.addEventListener('click',openStudio);
  window.addEventListener('keydown',event=>{if(event.key==='Escape'&&open)closeStudio()});window.addEventListener('resize',()=>{if(open)resize()});
  addObject('box',{x:0,y:.8,z:0,name:'Starter Cube',color:'#67dfff'});setStatus(renderer?'Studio ready. Add objects to start building.':'WebGL is required for 3D editing.');refreshOnlineCatalog();
- return{open:openStudio,close:closeStudio,save:saveProject,dispose(){closeStudio();renderer?.dispose();style.remove();panel.remove();launch.remove()}};
+ return{open:openStudio,close:closeStudio,save:saveProject,openPublishedWorld(world){loadProject(world,false);openStudio()},dispose(){closeStudio();renderer?.dispose();style.remove();panel.remove();launch.remove()}};
 }
