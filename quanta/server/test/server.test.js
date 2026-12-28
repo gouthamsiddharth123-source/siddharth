@@ -92,6 +92,21 @@ test("two guest players can join a room and exchange movement", async (t) => {
   assert.deepEqual(update.position, { x: 4, y: 1, z: -2, yaw: 0.5 });
 });
 
+test("server rejects race clients that join with completed laps", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "race-start", name: "NewRacer" }));
+  await joined;
+  const rejected = waitForMessage(socket, (message) => message.type === "error");
+  socket.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0, lane: 0, speed: 0, laps: 3 }));
+  assert.equal((await rejected).code, "race_state_rejected");
+  assert.equal(service.rooms.get("race-start").racers.has([...service.clients][0].id), false);
+});
+
 test("server rejects implausible race speed and lane changes", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
