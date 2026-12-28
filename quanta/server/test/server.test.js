@@ -92,6 +92,31 @@ test("two guest players can join a room and exchange movement", async (t) => {
   assert.deepEqual(update.position, { x: 4, y: 1, z: -2, yaw: 0.5 });
 });
 
+test("server rejects implausible race speed and lane changes", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const player = await connect(url);
+  const observer = await connect(url);
+  t.after(() => { player.close(); observer.close(); });
+  const playerJoined = waitForMessage(player, (message) => message.type === "joined");
+  player.send(JSON.stringify({ type: "join", room: "race-validation", name: "Racer" }));
+  await playerJoined;
+  const observerJoined = waitForMessage(observer, (message) => message.type === "joined");
+  observer.send(JSON.stringify({ type: "join", room: "race-validation", name: "Observer" }));
+  await observerJoined;
+
+  const initialState = waitForMessage(observer, (message) => message.type === "race-state");
+  player.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0, lane: 0, speed: 0, laps: 0 }));
+  await initialState;
+
+  const rejectedLane = waitForMessage(player, (message) => message.type === "error");
+  player.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.001, lane: 3.3, speed: 0, laps: 0 }));
+  assert.equal((await rejectedLane).code, "race_state_rejected");
+  assert.equal(service.rooms.get("race-validation").racers.get([...service.clients].find((client) => client.name === "Racer").id).lane, 0);
+});
+
 test("server rejects implausible player movement jumps", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
