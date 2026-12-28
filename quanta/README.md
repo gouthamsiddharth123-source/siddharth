@@ -30,11 +30,11 @@ For local development, the server allows `http://localhost:5173` and `http://127
 
 ## Worlds and controls
 
-The hub includes Crystal Islands, Neon City, Sky Racers, Wild Frontier, Dungeon Run, Ocean Quest, Star Arena and Build Lab. Each has its own objective loop or creation mechanics. Desktop controls include WASD/arrow keys, Space to jump, Shift to sprint, mouse drag to rotate the camera, mouse wheel to zoom, P/Escape for pause and V to reset the game camera. Touch screens use on-screen movement, jump and sprint controls with touch camera gestures.
+The hub includes Crystal Islands, Neon City, Sky Racers, Wild Frontier, Dungeon Run, Ocean Quest, Star Arena and Build Lab. Each has its own objective loop or creation mechanics. Desktop controls include WASD/arrow keys, Space to jump, Shift to sprint, mouse drag to rotate the camera, mouse wheel to zoom, P/Escape for pause and V to reset the game camera. Touch screens use on-screen movement, jump and sprint controls with touch camera gestures. Creator Studio playtest uses its own on-screen movement pad and jump button; drag the 3D view to look around.
 
 ## Creator Studio
 
-Open **CREATE** from the hub. The editor supports 3D boxes, spheres, cylinders, cones and rings; viewport selection; object naming; position, uniform scale and Y-rotation controls; direct drag movement across the ground plane or vertically; optional half-unit grid snapping; duplication and deletion; local project save/reopen; and JSON project import/export. Projects have a 120-object limit and can be stored in a local showcase.
+Open **CREATE** from the hub. The editor supports 3D boxes, spheres, cylinders, cones and rings; viewport selection; object naming; position, uniform scale and Y-rotation controls; direct drag movement across the ground plane or vertically; optional half-unit grid snapping; duplication and deletion; local project save/reopen; JSON project import/export; and a third-person playtest mode with collision against placed objects. Projects have a 120-object limit and can be stored in a local showcase.
 
 Sign in and configure the account server origin to use **PUBLISH ONLINE**. Public worlds can be discovered in **COMMUNITY**. The public catalog stores bounded scene descriptions and primitive transforms (including Y rotation), not creator-provided executable scripts. Opening another creator's world loads a copy in the editor. Each account can publish up to five worlds.
 
