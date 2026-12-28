@@ -304,11 +304,11 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const allowedTypes = new Set(["box", "sphere", "cylinder", "cone", "torus"]);
       const objects = project.objects.map((item) => {
         if (!item || !allowedTypes.has(item.type) || typeof item.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(item.color)) throw new AuthError("invalid_creator_object");
-        if (![item.x, item.y, item.z, item.scale].every(Number.isFinite) || Math.abs(item.x) > 40 || item.y < 0 || item.y > 40 || Math.abs(item.z) > 40 || item.scale < .25 || item.scale > 8) throw new AuthError("invalid_creator_object");
+        if (![item.x, item.y, item.z, item.scale].every(Number.isFinite) || Math.abs(item.x) > 40 || item.y < 0 || item.y > 40 || Math.abs(item.z) > 40 || item.scale < .25 || item.scale > 8 || item.rotationY !== undefined && (!Number.isFinite(item.rotationY) || Math.abs(item.rotationY) > 360)) throw new AuthError("invalid_creator_object");
         return {
           type: item.type,
           name: typeof item.name === "string" ? item.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 28) : item.type,
-          x: item.x, y: item.y, z: item.z, scale: item.scale, color: item.color
+          x: item.x, y: item.y, z: item.z, scale: item.scale, rotationY: Number(item.rotationY) || 0, color: item.color
         };
       });
       const encoded = JSON.stringify({ name, description, objects });
