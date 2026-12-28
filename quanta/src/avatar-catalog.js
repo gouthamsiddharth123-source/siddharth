@@ -22,3 +22,11 @@ export function isKnownAvatar(value) {
 export function normalizeAvatar(value) {
   return isKnownAvatar(value) ? value : "🧑‍🚀";
 }
+
+export function pickRandomAvatar(currentAvatar, random = Math.random) {
+  const choices = AVATAR_IDS.filter((emoji) => emoji !== currentAvatar);
+  if (!choices.length) return normalizeAvatar(currentAvatar);
+  const draw = typeof random === "function" ? Number(random()) : 0;
+  const bounded = Number.isFinite(draw) ? Math.max(0, Math.min(1 - Number.EPSILON, draw)) : 0;
+  return choices[Math.floor(bounded * choices.length)];
+}
