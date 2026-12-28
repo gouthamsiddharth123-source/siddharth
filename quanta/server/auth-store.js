@@ -211,7 +211,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof inviteId !== "string") throw new AuthError("invalid_room_invite");
       const db = await load();
-      const invite = db.roomInvites.find((item) => item.id === inviteId && item.toId === session.accountId && !item.revokedAt && Number(item.expiresAt) > Date.now());
+      const invite = db.roomInvites.find((item) => item.id === inviteId && item.toId === session.accountId && !item.revokedAt && (!!item.acceptedAt || Number(item.expiresAt) > Date.now()));
       if (!invite) throw new AuthError("room_invite_not_found", 404);
       const sender = Object.values(db.accounts).find((item) => item.id === invite.fromId);
       const recipient = Object.values(db.accounts).find((item) => item.id === invite.toId);
