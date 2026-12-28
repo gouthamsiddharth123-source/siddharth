@@ -4,6 +4,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
   let lastSent = 0;
   let lastWorld = getWorld();
   let selfId = null;
+  let joinedRoomName = null;
   let privateRoomName = null;
   let privateRoomOwner = false;
   const remotes = new Map();
@@ -191,6 +192,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     const room = privateRoomName || (base + "-w" + getWorld());
     clearRemotes();
     joined = false;
+    joinedRoomName = null;
     let accountToken=null;
     try {
       const saved=JSON.parse(sessionStorage.getItem("quanta_account_session_v1")||"null");
@@ -204,6 +206,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     if (clearPrivateRoom) { privateRoomName = null; privateRoomOwner = false; }
     joined = false;
     selfId = null;
+    joinedRoomName = null;
     if (socket) {
       const old = socket;
       socket = null;
@@ -228,6 +231,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         try { message = JSON.parse(event.data); } catch { return; }
         if (message.type === "joined") {
           joined = true;
+          joinedRoomName = message.room;
           selfId = message.selfId;
           for (const player of message.players || []) addRemote(player);
           for (const racer of message.racePlayers || []) addRemoteRacer(racer);
@@ -261,6 +265,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
           status.textContent=code==="private_room_invite_required"?"PRIVATE ROOM · Accept the invitation in Avatar Studio first.":code==="quick_chat_cooldown"?"QUICK CHAT · Wait a moment before sending another phrase.":"ROOM ERROR · "+code;
         } else if (message.type === "left") {
           joined = false;
+          joinedRoomName = null;
           clearRemotes();
           updateRoster();
         }
@@ -269,6 +274,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         if (socket !== connection) return;
         joined = false;
         selfId = null;
+        joinedRoomName = null;
         clearRemotes();
         status.textContent = "DISCONNECTED";
         updateRoster();
@@ -291,6 +297,10 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     privateRoomName = room;
     privateRoomOwner = isOwner === true;
     roomInput.value = room.replace(/-w[0-7]$/, "");
+    if (socket && socket.readyState === WebSocket.OPEN && joined && joinedRoomName === room) {
+      status.textContent = "ONLINE · " + room;
+      return true;
+    }
     const apiBase = getAccountApiBase();
     const endpoint = new URL(apiBase);
     endpoint.protocol = endpoint.protocol === "https:" ? "wss:" : "ws:";
@@ -319,7 +329,14 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     return result.invite;
   }
   function update() {
-    if (socket && socket.readyState === WebSocket.OPEN && joined && getWorld() !== lastWorld) sendJoin();
+    if (socket && socket.readyState === WebSocket.OPEN && joined && getWorld() !== lastWorld) {
+      if (privateRoomName && Number(privateRoomName.slice(-1)) !== getWorld()) {
+        disconnect(true);
+        roomInput.value = "friends";
+        lastWorld = getWorld();
+        status.textContent = "PRIVATE ROOM LEFT · Join a separate room for this world.";
+      } else sendJoin();
+    }
     if (socket && socket.readyState === WebSocket.OPEN && joined && getActive() && getWorld() === 2) {
       const now = performance.now();
       if (now - lastSent >= 80) { const state = getRaceState(); if (state) socket.send(JSON.stringify({ type: "race", ...state })); lastSent = now; }
