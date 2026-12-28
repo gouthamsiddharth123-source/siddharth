@@ -25,7 +25,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     const originAllowed = !origin || allowed.has(origin);
     const corsHeaders = origin && allowed.has(origin) ? {
       "access-control-allow-origin": origin,
-      "access-control-allow-methods": "GET, POST, PUT, OPTIONS",
+      "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
       "access-control-allow-headers": "Authorization, Content-Type",
       "access-control-max-age": "600",
       "vary": "Origin"
@@ -62,6 +62,22 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         if (request.method === "PUT" && request.url === "/api/profile") {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
           sendJson(200, { profile: await authStore.saveProfile(token, body.profile) }); return;
+        }
+        if (request.method === "GET" && request.url === "/api/friends") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(200, await authStore.listFriends(token)); return;
+        }
+        if (request.method === "POST" && request.url === "/api/friends/request") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(201, { request: await authStore.requestFriend(token, body.username) }); return;
+        }
+        if (request.method === "POST" && request.url === "/api/friends/respond") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(200, await authStore.respondFriendRequest(token, body.requestId, body.accept)); return;
+        }
+        if (request.method === "DELETE" && request.url === "/api/friends") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(200, await authStore.removeFriend(token, body.friendId)); return;
         }
         sendJson(404, { error: "not_found" }); return;
       } catch (error) {
