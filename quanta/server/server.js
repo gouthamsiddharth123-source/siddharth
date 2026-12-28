@@ -63,6 +63,21 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
           sendJson(200, { profile: await authStore.saveProfile(token, body.profile) }); return;
         }
+        if (request.method === "GET" && request.url === "/api/worlds") {
+          sendJson(200, { worlds: await authStore.listPublishedWorlds() }); return;
+        }
+        const worldDetail = /^\\/api\\/worlds\\/([0-9a-f-]{36})$/i.exec(request.url || "");
+        if (request.method === "GET" && worldDetail) {
+          sendJson(200, { world: await authStore.getPublishedWorld(worldDetail[1]) }); return;
+        }
+        if (request.method === "POST" && request.url === "/api/worlds") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(201, { world: await authStore.publishWorld(token, body.project) }); return;
+        }
+        if (request.method === "DELETE" && request.url === "/api/worlds") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(200, await authStore.unpublishWorld(token, body.id)); return;
+        }
         if (request.method === "GET" && request.url === "/api/friends") {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
           const list = await authStore.listFriends(token);
