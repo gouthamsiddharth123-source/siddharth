@@ -887,7 +887,7 @@ test("published creator worlds are public, editable by owners, and removable", a
   assert.equal(persistedWorld.name, "Crystal Garden Updated");
   assert.equal(persistedWorld.thumbnail, project.thumbnail);
   assert.equal(persistedWorld.genre, "Adventure");
-  assert.deepEqual(persistedWorld.objects.map((item) => item.type), ["box", "sphere", "spawn", "checkpoint", "star", "goal"]);
+  assert.deepEqual(persistedWorld.objects.map((item) => item.type), ["box", "sphere", "spawn", "checkpoint", "star", "goal", "hazard"]);
   const ownerLogin = await fetch(base + "/api/login", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ username: "WorldBuilder", password: "a-long-password-12345" })
