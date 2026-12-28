@@ -298,8 +298,8 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
       if (!account) throw new AuthError("unauthorized", 401);
       if (!project || typeof project !== "object" || Array.isArray(project) || !Array.isArray(project.objects) || project.objects.length > 120) throw new AuthError("invalid_creator_project");
-      const name = typeof project.name === "string" ? project.name.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 36) : "";
-      const description = typeof project.description === "string" ? project.description.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 180) : "";
+      const name = typeof project.name === "string" ? project.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 36) : "";
+      const description = typeof project.description === "string" ? project.description.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 180) : "";
       if (!name) throw new AuthError("invalid_world_name");
       const allowedTypes = new Set(["box", "sphere", "cylinder", "cone", "torus"]);
       const objects = project.objects.map((item) => {
@@ -307,7 +307,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         if (![item.x, item.y, item.z, item.scale].every(Number.isFinite) || Math.abs(item.x) > 40 || item.y < 0 || item.y > 40 || Math.abs(item.z) > 40 || item.scale < .25 || item.scale > 8) throw new AuthError("invalid_creator_object");
         return {
           type: item.type,
-          name: typeof item.name === "string" ? item.name.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 28) : item.type,
+          name: typeof item.name === "string" ? item.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 28) : item.type,
           x: item.x, y: item.y, z: item.z, scale: item.scale, color: item.color
         };
       });
