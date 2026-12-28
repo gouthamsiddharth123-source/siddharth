@@ -16,21 +16,28 @@ export class AuthError extends Error {
 export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json" } = {}) {
   const sessions = new Map();
   let database = null;
+  let databaseLoadPromise = null;
   let writeQueue = Promise.resolve();
 
   async function load() {
     if (database) return database;
-    try {
-      const parsed = JSON.parse(await readFile(filePath, "utf8"));
-      if (!parsed || parsed.version !== 1 || !parsed.accounts || typeof parsed.accounts !== "object") throw new Error("invalid_store");
-      database = parsed;
-      if (!Array.isArray(database.friendRequests)) database.friendRequests = [];
-      for (const account of Object.values(database.accounts)) if (!Array.isArray(account.friends)) account.friends = [];
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-      database = { version: 1, accounts: {}, friendRequests: [] };
+    if (!databaseLoadPromise) {
+      databaseLoadPromise = (async () => {
+        try {
+          const parsed = JSON.parse(await readFile(filePath, "utf8"));
+          if (!parsed || parsed.version !== 1 || !parsed.accounts || typeof parsed.accounts !== "object") throw new Error("invalid_store");
+          database = parsed;
+          if (!Array.isArray(database.friendRequests)) database.friendRequests = [];
+          for (const account of Object.values(database.accounts)) if (!Array.isArray(account.friends)) account.friends = [];
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+          database = { version: 1, accounts: {}, friendRequests: [] };
+        }
+        return database;
+      })();
     }
-    return database;
+    try { return await databaseLoadPromise; }
+    finally { databaseLoadPromise = null; }
   }
 
   async function persist() {
