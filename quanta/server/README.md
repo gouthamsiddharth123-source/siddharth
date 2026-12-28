@@ -31,6 +31,20 @@ Send `{"type":"join","room":"room-123","name":"Pilot"}`, then send movement mess
 
 This is a synchronization primitive only: it does not award XP or coins and does not verify that a player legitimately reached an objective.
 
+## Account and cloud-profile API foundation
+
+The server now exposes a basic account API on the same HTTP origin:
+
+- `POST /api/register` with JSON `{"username":"Pilot_One","password":"a-long-password-here"}`
+- `POST /api/login` with the same fields; successful responses return a bearer token.
+- `GET /api/profile` with `Authorization: Bearer <token>`
+- `PUT /api/profile` with the bearer token and JSON `{"profile":{...}}`
+- `POST /api/logout` with the bearer token.
+
+Usernames are 3–20 letters, numbers or underscores. Passwords must be 12–128 characters. Passwords are stored as scrypt hashes with per-account random salts; raw passwords are not stored. Profile JSON is capped at 32 KiB. API requests are capped at 40 KiB and rate-limited per client IP. Accounts are stored in a JSON file at `QUANTA_DATA_FILE`, defaulting to `./data/accounts.json` relative to the server process working directory. Keep this file on a private persistent disk, exclude it from source control and backups must be protected. Session tokens are temporary in-memory sessions (seven-day expiry); users must sign in again after a server restart.
+
+This is an initial self-hosted account/profile persistence foundation, not a production identity platform. It does not include email verification, password reset, multi-factor authentication, account recovery, session revocation across server instances, database replication, or a managed cloud deployment. Use HTTPS in production, configure persistent private storage, and complete a security review before public launch.
+
 ## Important limits
 
 This beta uses temporary guest identities and in-memory rooms. It does **not** provide account authentication, persistent accounts, cloud saves, authoritative game physics, moderation, abuse reporting, or durable storage. Do not use it for public production play until authentication, authorization, moderation, TLS deployment, monitoring and server-authoritative gameplay are added. No passwords or secrets are handled by this service.
