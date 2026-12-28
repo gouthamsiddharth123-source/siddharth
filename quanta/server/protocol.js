@@ -2,6 +2,8 @@ export const ROOM_ID_PATTERN = /^[a-z0-9][a-z0-9-]{2,23}$/;
 export const MAX_PLAYERS_PER_ROOM = 16;
 export const MAX_COORDINATE = 200;
 export const OBJECTIVE_KEY_PATTERN = /^[a-z0-9][a-z0-9:_-]{2,63}$/;
+export const BUILD_BLOCK_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+export const MAX_BUILD_BLOCKS_PER_ROOM = 48;
 
 export function normalizeRoomId(value) {
   if (typeof value !== "string") return null;
@@ -40,6 +42,22 @@ export function parseClientMessage(raw) {
     if (message.type === "objective") {
       if (message.action !== "collect" || typeof message.key !== "string" || !OBJECTIVE_KEY_PATTERN.test(message.key)) return null;
       return { type: "objective", action: "collect", key: message.key };
+    }
+    if (message.type === "build") {
+      if (message.action === "remove") {
+        return typeof message.id === "string" && BUILD_BLOCK_ID_PATTERN.test(message.id)
+          ? { type: "build", action: "remove", id: message.id } : null;
+      }
+      if (message.action === "place") {
+        const block = message.block;
+        if (!block || typeof block !== "object" || Array.isArray(block)) return null;
+        const { id, x, y, z, shape, colour } = block;
+        if (typeof id !== "string" || !BUILD_BLOCK_ID_PATTERN.test(id)) return null;
+        if (![x, y, z].every(Number.isFinite) || Math.abs(x) > 37 || Math.abs(z) > 37 || y < 0.45 || y > 35) return null;
+        if (!Number.isInteger(shape) || shape < 0 || shape > 2 || !Number.isInteger(colour) || colour < 0 || colour > 4) return null;
+        return { type: "build", action: "place", block: { id, x, y, z, shape, colour } };
+      }
+      return null;
     }
     if (message.type === "leave") return { type: "leave" };
     return null;
