@@ -82,7 +82,9 @@ let runesCollected=0;
 const oceanWorld=new THREE.Group();scene.add(oceanWorld);oceanWorld.visible=false;
 const seaFloor=new THREE.Mesh(new THREE.PlaneGeometry(180,180),mat(0x174b58));seaFloor.rotation.x=-Math.PI/2;seaFloor.position.y=-.45;seaFloor.receiveShadow=true;oceanWorld.add(seaFloor);
 const seaWater=new THREE.Mesh(new THREE.PlaneGeometry(180,180),new THREE.MeshBasicMaterial({color:0x1d9ab5,transparent:true,opacity:.13,side:THREE.DoubleSide,depthWrite:false}));seaWater.rotation.x=-Math.PI/2;seaWater.position.y=17;oceanWorld.add(seaWater);
-const reefRock=mat(0x536b70),coralA=mat(0xe66f74),coralB=mat(0xe9a44e),coralC=mat(0x9a83d8),ruinStone=mat(0x7d9290);\n/* QUANTA OCEAN COLLISION v1: reef rocks and ancient columns block movement. */\nconst oceanObstacles=[];function oceanBlocked(x,z){return oceanObstacles.some(o=>(x-o.x)*(x-o.x)+(z-o.z)*(z-o.z)<o.r*o.r)||oceanObstacles.some(o=>o.w&&Math.abs(x-o.x)<o.w/2+.85&&Math.abs(z-o.z)<o.d/2+.85)}
+const reefRock=mat(0x536b70),coralA=mat(0xe66f74),coralB=mat(0xe9a44e),coralC=mat(0x9a83d8),ruinStone=mat(0x7d9290);
+/* QUANTA OCEAN COLLISION v1: reef rocks and ancient columns block movement. */
+const oceanObstacles=[];function oceanBlocked(x,z){return oceanObstacles.some(o=>(x-o.x)*(x-o.x)+(z-o.z)*(z-o.z)<o.r*o.r)||oceanObstacles.some(o=>o.w&&Math.abs(x-o.x)<o.w/2+.85&&Math.abs(z-o.z)<o.d/2+.85)}
 for(let i=0;i<32;i++){const x=Math.sin(i*12.37)*67,z=Math.cos(i*8.13)*67,r=.8+(i%5)*.34;oceanObstacles.push({x,z,r:r*.72+.85});const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(r,1),reefRock);rock.position.set(x,r*.45,z);rock.scale.y=.65;rock.castShadow=true;oceanWorld.add(rock)}
 for(let i=0;i<24;i++){const x=Math.sin(i*4.73)*52,z=Math.cos(i*7.19)*52,y=0;const group=new THREE.Group();group.position.set(x,y,z);const coralMat=[coralA,coralB,coralC][i%3];for(let j=0;j<4;j++){const branch=new THREE.Mesh(new THREE.CylinderGeometry(.12,.23,1.5+(j%2)*.8,7),coralMat);branch.position.set((j-1.5)*.24,.8+(j%2)*.25,0);branch.rotation.z=(j-1.5)*.2;group.add(branch)}oceanWorld.add(group)}
 // Ancient submerged gateway and broken columns.
