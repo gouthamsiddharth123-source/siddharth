@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AVATAR_IDS, AVATAR_OPTIONS, isKnownAvatar, normalizeAvatar } from "../../src/avatar-catalog.js";
+import { AVATAR_IDS, AVATAR_OPTIONS, isKnownAvatar, normalizeAvatar, pickRandomAvatar } from "../../src/avatar-catalog.js";
 
 test("avatar catalog has twelve unique, labelled choices", () => {
   assert.equal(AVATAR_OPTIONS.length, 12);
@@ -23,4 +23,21 @@ test("avatar options are immutable", () => {
   assert.equal(Object.isFrozen(AVATAR_OPTIONS), true);
   assert.ok(AVATAR_OPTIONS.every(Object.isFrozen));
   assert.equal(Object.isFrozen(AVATAR_IDS), true);
+});
+
+test("random avatar selection always chooses a known option different from the current avatar", () => {
+  for (const current of AVATAR_IDS) {
+    const first = pickRandomAvatar(current, () => 0);
+    const last = pickRandomAvatar(current, () => 1);
+    assert.ok(AVATAR_IDS.includes(first));
+    assert.ok(AVATAR_IDS.includes(last));
+    assert.notEqual(first, current);
+    assert.notEqual(last, current);
+  }
+});
+
+test("random avatar selection safely handles invalid random values and unknown current avatars", () => {
+  assert.equal(pickRandomAvatar("unknown", () => 0), AVATAR_IDS[0]);
+  assert.equal(pickRandomAvatar("🧑‍🚀", () => Number.NaN), AVATAR_IDS[1]);
+  assert.ok(AVATAR_IDS.includes(pickRandomAvatar("🧑‍🚀", "not a function")));
 });
