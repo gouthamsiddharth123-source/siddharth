@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { clampPlayCameraDistance, findSpawnHeight } from './creator-physics.js';
-import { findSpawnHeight } from './creator-physics.js';
 
 const PROJECTS_KEY='quanta_creator_projects_v1';
 const SHOWCASE_KEY='quanta_creator_showcase_v1';
