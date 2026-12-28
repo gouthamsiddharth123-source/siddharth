@@ -1296,3 +1296,47 @@ test("room objectives and Build Lab blocks survive a server restart", async (t) 
   assert.deepEqual(welcome.objectives, [objectiveKey]);
   assert.deepEqual(welcome.buildBlocks, [block]);
 });
+
+
+test("removing a Build Lab block remains removed after a server restart", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-remove-"));
+  const roomDataFilePath = join(directory, "rooms.json");
+  const authFilePath = join(directory, "accounts.json");
+  let service = createMultiplayerServer({ roomDataFilePath, authFilePath });
+  let address = await service.listen();
+  let socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "remove-room", name: "Builder" }));
+  await joined;
+
+  const block = { id: "block_remove01", x: 2, y: 0.45, z: 4, shape: 0, colour: 2 };
+  const placed = waitForMessage(socket, (message) => message.type === "build-block-placed");
+  socket.send(JSON.stringify({ type: "build", action: "place", block }));
+  await placed;
+
+  const removed = waitForMessage(socket, (message) => message.type === "build-block-removed");
+  socket.send(JSON.stringify({ type: "build", action: "remove", id: block.id }));
+  await removed;
+  socket.close();
+  await service.close();
+
+  service = createMultiplayerServer({ roomDataFilePath, authFilePath });
+  address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const restored = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "remove-room", name: "Builder" }));
+  const welcome = await restored;
+  assert.deepEqual(welcome.buildBlocks, []);
+});
+
+test("corrupt room-state files fail startup instead of silently overwriting saved data", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-corrupt-"));
+  const roomDataFilePath = join(directory, "rooms.json");
+  await writeFile(roomDataFilePath, "{ definitely-not-json", "utf8");
+  const service = createMultiplayerServer({ roomDataFilePath, authFilePath: join(directory, "accounts.json") });
+  await assert.rejects(service.listen(), SyntaxError);
+  assert.equal(await readFile(roomDataFilePath, "utf8"), "{ definitely-not-json");
+  await rm(directory, { recursive: true, force: true });
+});
