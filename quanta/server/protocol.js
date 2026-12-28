@@ -5,6 +5,17 @@ export const OBJECTIVE_KEY_PATTERN = /^[a-z0-9][a-z0-9:_-]{2,63}$/;
 export const BUILD_BLOCK_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
 export const MAX_BUILD_BLOCKS_PER_ROOM = 48;
 export const MAX_RACE_SPEED = 40;
+export const QUICK_CHAT_MESSAGES = Object.freeze({
+  hello: "Hello!",
+  follow: "Follow me!",
+  build: "Let's build!",
+  gg: "Good game!",
+  thanks: "Thanks!",
+  help: "Can you help?",
+  ready: "Ready?",
+  wait: "Wait here!",
+  nice: "Nice work!"
+});
 
 export function normalizeRoomId(value) {
   if (typeof value !== "string") return null;
@@ -37,6 +48,10 @@ export function parseClientMessage(raw) {
       const token = message.token === undefined ? null : (typeof message.token === "string" && /^[A-Za-z0-9_-]{30,80}$/.test(message.token) ? message.token : false);
       if (token === false) return null;
       return token ? { type: "join", room, name: normalizeDisplayName(message.name), token } : { type: "join", room, name: normalizeDisplayName(message.name) };
+    }
+    if (message.type === "quick-chat") {
+      return typeof message.key === "string" && Object.hasOwn(QUICK_CHAT_MESSAGES, message.key)
+        ? { type: "quick-chat", key: message.key } : null;
     }
     if (message.type === "move") {
       const position = normalizeMovement(message.position);
