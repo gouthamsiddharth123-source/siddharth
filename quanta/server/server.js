@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { WebSocket, WebSocketServer } from "ws";
 import { BUILD_BLOCK_ID_PATTERN, MAX_PLAYERS_PER_ROOM, OBJECTIVE_KEY_PATTERN, QUICK_CHAT_MESSAGES, ROOM_ID_PATTERN, normalizeDisplayName, parseClientMessage } from "./protocol.js";
@@ -11,6 +11,8 @@ const MAX_ROOMS = 500;
 const MAX_MESSAGES_PER_SECOND = 40;
 const MAX_PAYLOAD_BYTES = 2048;
 const MAX_OBJECTIVES_PER_ROOM = 128;
+const MAX_PERSISTED_ROOMS = 500;
+const MAX_ROOM_STATE_FILE_BYTES = 8 * 1024 * 1024;
 
 function send(socket, message) {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
@@ -30,11 +32,17 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
   }
   async function loadRoomState() {
     let raw;
-    try { raw = await readFile(roomDataFilePath, "utf8"); }
+    try {
+      const details = await stat(roomDataFilePath);
+      if (details.size > MAX_ROOM_STATE_FILE_BYTES) throw new Error("QUANTA room-state file exceeds the size limit");
+      raw = await readFile(roomDataFilePath, "utf8");
+    }
     catch (error) { if (error.code === "ENOENT") return; throw error; }
     const saved = JSON.parse(raw);
     if (!saved || saved.version !== 1 || !saved.rooms || typeof saved.rooms !== "object" || Array.isArray(saved.rooms)) throw new Error("Invalid QUANTA room-state file");
-    for (const [roomName, state] of Object.entries(saved.rooms)) {
+    const savedRoomEntries = Object.entries(saved.rooms);
+    if (savedRoomEntries.length > MAX_PERSISTED_ROOMS) throw new Error("QUANTA room-state file exceeds the room limit");
+    for (const [roomName, state] of savedRoomEntries) {
       if (!ROOM_ID_PATTERN.test(roomName) || !state || typeof state !== "object" || Array.isArray(state)) continue;
       const objectives = Array.isArray(state.objectives) ? [...new Set(state.objectives.filter((key) => typeof key === "string" && OBJECTIVE_KEY_PATTERN.test(key)))].slice(0, MAX_OBJECTIVES_PER_ROOM) : [];
       const buildBlocks = Array.isArray(state.buildBlocks) ? [...new Map(state.buildBlocks.filter(validSavedBlock).map((block) => [block.id, block])).values()].slice(0, 48) : [];
@@ -54,6 +62,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
   }
   async function saveRoom(roomName, room) {
     const previous = persistedRoomData.get(roomName);
+    if (!previous && persistedRoomData.size >= MAX_PERSISTED_ROOMS) throw new Error("QUANTA persisted room limit reached");
     const next = { objectives: [...room.objectives], buildBlocks: [...room.buildBlocks.values()] };
     persistedRoomData.set(roomName, next);
     try { await persistRoomState(); }
