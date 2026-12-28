@@ -267,7 +267,7 @@ const profileHud=document.createElement('div');profileHud.style.cssText='positio
 const questHud=document.createElement('div');questHud.style.cssText='position:fixed;z-index:10;left:22px;top:145px;max-width:min(330px,70vw);padding:10px 14px;border:1px solid #75dfff66;border-radius:13px;background:#081725df;color:#effaff;font:700 12px/1.5 system-ui;backdrop-filter:blur(12px);display:none;pointer-events:none';root.appendChild(questHud);
 function updatePlayerProfileUI(){const level=Math.floor(playerProfile.xp/250)+1;profileHud.textContent='LEVEL '+level+'  ·  '+playerProfile.xp+' XP  ·  '+playerProfile.coins+' COINS  ·  '+playerProfile.worldsCleared.length+'/8 CLEARED';const badge=document.querySelector('.profile');if(badge){badge.textContent=playerProfile.avatar+' '+playerProfile.displayName+' · LV '+level;const frames={aurora:'#79dfff',solar:'#ffc96b',nebula:'#bb9cff',frost:'#b7efff'},frameColor=frames[playerProfile.avatarFrame]||frames.aurora;badge.style.border='1px solid '+frameColor;badge.style.boxShadow='0 0 16px '+frameColor+'33'}}
 function updateQuest(label,current,total){const amount=Math.max(0,Math.min(total,current));const pct=total?Math.round(amount/total*100):0;questHud.textContent='QUEST  ·  '+label+'  ·  '+amount+'/'+total+'  ('+pct+'%)'}
-function completeWorld(title,xpReward){if(runComplete)return;runComplete=true;saveBestRunTime();playerProfile.xp+=xpReward;playerProfile.coins+=Math.max(5,Math.round(xpReward/10));if(!playerProfile.worldsCleared.includes(selectedWorld))playerProfile.worldsCleared.push(selectedWorld);savePlayerProfile();updatePlayerProfileUI();updateAchievementChecks();refreshWorldCardStats();renderWorldCards();updateQuest('WORLD COMPLETE',1,1);playSfx('complete');refreshProfilePanel();toast(title.toUpperCase()+' CLEARED! +'+xpReward+' XP · +'+Math.max(5,Math.round(xpReward/10))+' coins')}
+function completeWorld(title,xpReward){if(runComplete)return;runComplete=true;saveBestRunTime();playerProfile.xp+=xpReward;playerProfile.coins+=Math.max(5,Math.round(xpReward/10));if(!playerProfile.worldsCleared.includes(selectedWorld))playerProfile.worldsCleared.push(selectedWorld);savePlayerProfile();scheduleCloudProfileSync();updatePlayerProfileUI();updateAchievementChecks();refreshWorldCardStats();renderWorldCards();updateQuest('WORLD COMPLETE',1,1);playSfx('complete');refreshProfilePanel();toast(title.toUpperCase()+' CLEARED! +'+xpReward+' XP · +'+Math.max(5,Math.round(xpReward/10))+' coins')}
 playerProfile.achievements=Array.isArray(playerProfile.achievements)?playerProfile.achievements:[];
 playerProfile.totalCollectibles=Number(playerProfile.totalCollectibles)||0;
 playerProfile.dailyWorlds=Array.isArray(playerProfile.dailyWorlds)?playerProfile.dailyWorlds:[];
@@ -275,11 +275,11 @@ playerProfile.dailyDate=playerProfile.dailyDate||'';
 playerProfile.dailyClaimed=Boolean(playerProfile.dailyClaimed);
 const achievementCatalog=[{id:'first_win',name:'First Victory',xp:50,coins:10},{id:'pathfinder',name:'Pathfinder',xp:100,coins:20},{id:'universe_master',name:'Universe Master',xp:300,coins:60},{id:'collector',name:'Master Collector',xp:100,coins:20},{id:'architect',name:'Master Builder',xp:80,coins:15},{id:'racer',name:'Circuit Champion',xp:100,coins:20}];
 function updateAchievementChecks(){const done=playerProfile.worldsCleared.length;if(done>=1)unlockBadge('first_win');if(done>=3)unlockBadge('pathfinder');if(done>=8)unlockBadge('universe_master');if(playerProfile.totalCollectibles>=50)unlockBadge('collector');if(selectedWorld===7&&buildBlocks.length>=12)unlockBadge('architect');if(selectedWorld===2&&raceLaps>=3)unlockBadge('racer')}
-function unlockBadge(id){const a=achievementCatalog.find(x=>x.id===id);if(!a||playerProfile.achievements.includes(id))return;playerProfile.achievements.push(id);playerProfile.xp+=a.xp;playerProfile.coins+=a.coins;savePlayerProfile();updatePlayerProfileUI();playSfx('complete');refreshProfilePanel();toast('BADGE UNLOCKED: '+a.name+' · +'+a.xp+' XP')}
-function recordCollectible(){playerProfile.totalCollectibles++;savePlayerProfile();playSfx('collect');updateAchievementChecks();refreshProfilePanel()}
+function unlockBadge(id){const a=achievementCatalog.find(x=>x.id===id);if(!a||playerProfile.achievements.includes(id))return;playerProfile.achievements.push(id);playerProfile.xp+=a.xp;playerProfile.coins+=a.coins;savePlayerProfile();scheduleCloudProfileSync();updatePlayerProfileUI();playSfx('complete');refreshProfilePanel();toast('BADGE UNLOCKED: '+a.name+' · +'+a.xp+' XP')}
+function recordCollectible(){playerProfile.totalCollectibles++;savePlayerProfile();scheduleCloudProfileSync();playSfx('collect');updateAchievementChecks();refreshProfilePanel()}
 function todayString(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 if(playerProfile.dailyDate!==todayString()){playerProfile.dailyDate=todayString();playerProfile.dailyWorlds=[];playerProfile.dailyClaimed=false;savePlayerProfile()}
-function trackDailyWorld(i){if(!playerProfile.dailyWorlds.includes(i)){playerProfile.dailyWorlds.push(i);if(playerProfile.dailyWorlds.length>=2&&!playerProfile.dailyClaimed){playerProfile.dailyClaimed=true;playerProfile.xp+=75;playerProfile.coins+=25;toast('DAILY MISSION COMPLETE · +75 XP · +25 coins')}}savePlayerProfile();updatePlayerProfileUI();updateDailyHud();refreshProfilePanel()}
+function trackDailyWorld(i){if(!playerProfile.dailyWorlds.includes(i)){playerProfile.dailyWorlds.push(i);if(playerProfile.dailyWorlds.length>=2&&!playerProfile.dailyClaimed){playerProfile.dailyClaimed=true;playerProfile.xp+=75;playerProfile.coins+=25;toast('DAILY MISSION COMPLETE · +75 XP · +25 coins')}}savePlayerProfile();scheduleCloudProfileSync();updatePlayerProfileUI();updateDailyHud();refreshProfilePanel()}
 updatePlayerProfileUI();
 const dailyHud=document.createElement('div');dailyHud.style.cssText='position:fixed;z-index:10;left:22px;top:195px;max-width:min(330px,70vw);padding:9px 13px;border:1px solid #d6b86c66;border-radius:12px;background:#111b2de8;color:#fff1c5;font:700 11px/1.5 system-ui;display:none;pointer-events:none';root.appendChild(dailyHud);
 const BEST_TIME_KEY='quanta_best_times_v1';let bestWorldTimes={};try{bestWorldTimes=JSON.parse(localStorage.getItem(BEST_TIME_KEY)||'{}')||{}}catch{}
@@ -325,6 +325,7 @@ function applyCloudCosmetics(cloud){
   playerProfile.xp=bounded(cloud.xp,100000000);
   playerProfile.coins=bounded(cloud.coins,100000000);
   playerProfile.runsPlayed=bounded(cloud.runsPlayed,10000000);
+  playerProfile.totalCollectibles=bounded(cloud.totalCollectibles,100000000);
   playerProfile.worldsCleared=Array.isArray(cloud.worldsCleared)?[...new Set(cloud.worldsCleared.filter(v=>Number.isInteger(v)&&v>=0&&v<8))]:[];
   playerProfile.achievements=Array.isArray(cloud.achievements)?[...new Set(cloud.achievements.filter(v=>typeof v==='string'&&v.length<=48))].slice(0,64):[];
   playerProfile.dailyWorlds=Array.isArray(cloud.dailyWorlds)?[...new Set(cloud.dailyWorlds.filter(v=>Number.isInteger(v)&&v>=0&&v<8))].slice(0,8):[];
@@ -334,7 +335,28 @@ function applyCloudCosmetics(cloud){
  savePlayerProfile();updatePlayerProfileUI();updateAchievementChecks();refreshWorldCardStats();renderWorldCards();updateDailyHud();
  return true;
 }
-function currentCloudCosmetics(){return {type:'quanta-player-profile',version:2,displayName:playerProfile.displayName,avatar:playerProfile.avatar,avatarFrame:playerProfile.avatarFrame,xp:playerProfile.xp,coins:playerProfile.coins,runsPlayed:playerProfile.runsPlayed,worldsCleared:playerProfile.worldsCleared,achievements:playerProfile.achievements||[],dailyWorlds:playerProfile.dailyWorlds||[],dailyClaimed:playerProfile.dailyClaimed===true}}
+function currentCloudCosmetics(){return {type:'quanta-player-profile',version:2,displayName:playerProfile.displayName,avatar:playerProfile.avatar,avatarFrame:playerProfile.avatarFrame,xp:playerProfile.xp,coins:playerProfile.coins,runsPlayed:playerProfile.runsPlayed,totalCollectibles:playerProfile.totalCollectibles||0,worldsCleared:playerProfile.worldsCleared,achievements:playerProfile.achievements||[],dailyWorlds:playerProfile.dailyWorlds||[],dailyClaimed:playerProfile.dailyClaimed===true}}
+let cloudSyncTimer=null,cloudSyncBusy=false,cloudSyncQueued=false;
+function scheduleCloudProfileSync(){
+ if(!accountSession||!accountSession.token)return;
+ if(cloudSyncTimer)clearTimeout(cloudSyncTimer);
+ cloudSyncTimer=setTimeout(async()=>{
+  cloudSyncTimer=null;
+  if(cloudSyncBusy){cloudSyncQueued=true;return}
+  cloudSyncBusy=true;
+  try{
+   const base=accountBase();
+   await accountApiRequest('/api/profile',{base,token:accountSession.token,method:'PUT',body:{profile:currentCloudCosmetics()}});
+   accountStatus.textContent='Cloud profile automatically saved · '+accountSession.username;
+  }catch(error){
+   if(error.message.includes('expired')||error.message.includes('Sign in again'))clearAccountSession();
+   accountStatus.textContent='Cloud auto-save paused: '+error.message;
+  }finally{
+   cloudSyncBusy=false;
+   if(cloudSyncQueued){cloudSyncQueued=false;scheduleCloudProfileSync()}
+  }
+ },1200);
+}
 const profilePanel=document.createElement('div');profilePanel.style.cssText='position:fixed;z-index:40;right:16px;top:76px;width:min(360px,calc(100vw - 32px));max-height:calc(100dvh - 96px);overflow-y:auto;padding:16px;border:1px solid #83dcff66;border-radius:16px;background:rgba(5,17,30,.97);color:#edf8ff;font:12px/1.7 system-ui;white-space:pre-line;display:none;pointer-events:auto';root.appendChild(profilePanel);
 function refreshProfilePanel(){profilePanel.replaceChildren();const title=document.createElement('strong');title.textContent='AVATAR STUDIO';title.style.cssText='display:block;font-size:14px;margin-bottom:8px';profilePanel.appendChild(title);
 const accountBox=document.createElement('section');accountBox.style.cssText='margin:8px 0 14px;padding:12px;border:1px solid #6fc8ed55;border-radius:13px;background:linear-gradient(145deg,#10263a,#091725)';
