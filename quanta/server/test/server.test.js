@@ -600,6 +600,9 @@ test("accepted private room members keep access after the invitation expires", a
   const acceptedInvite = (await acceptedInviteResponse.json()).invite;
   const accepted = await api("/api/room-invites/accept", acceptedFriend.token, "POST", { inviteId: acceptedInvite.id });
   assert.equal(accepted.status, 200);
+  const acceptedAgain = await api("/api/room-invites/accept", acceptedFriend.token, "POST", { inviteId: acceptedInvite.id });
+  assert.equal(acceptedAgain.status, 200);
+  assert.deepEqual(await acceptedAgain.json(), await accepted.json());
 
   const pendingInviteResponse = await api("/api/room-invites", owner.token, "POST", {
     friendId: friends.find((item) => item.username === "ExpiryPending").id, room: "pending-expiry-w0"
