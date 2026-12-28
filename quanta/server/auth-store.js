@@ -24,9 +24,11 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const parsed = JSON.parse(await readFile(filePath, "utf8"));
       if (!parsed || parsed.version !== 1 || !parsed.accounts || typeof parsed.accounts !== "object") throw new Error("invalid_store");
       database = parsed;
+      if (!Array.isArray(database.friendRequests)) database.friendRequests = [];
+      for (const account of Object.values(database.accounts)) if (!Array.isArray(account.friends)) account.friends = [];
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
-      database = { version: 1, accounts: {} };
+      database = { version: 1, accounts: {}, friendRequests: [] };
     }
     return database;
   }
@@ -57,7 +59,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (db.accounts[key]) throw new AuthError("username_unavailable", 409);
       const salt = randomBytes(16);
       const derived = await scrypt(password, salt, 64);
-      const account = { id: randomUUID(), username, salt: salt.toString("hex"), passwordHash: derived.toString("hex"), createdAt: new Date().toISOString(), profile: null };
+      const account = { id: randomUUID(), username, salt: salt.toString("hex"), passwordHash: derived.toString("hex"), createdAt: new Date().toISOString(), profile: null, friends: [] };
       db.accounts[key] = account;
       await persist();
       return issueSession(account);
@@ -100,6 +102,70 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       account.profileUpdatedAt = new Date().toISOString();
       await persist();
       return account.profile;
+    },
+    async listFriends(token) {
+      const session = sessions.get(token);
+      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      const db = await load();
+      const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
+      if (!account) throw new AuthError("unauthorized", 401);
+      const byId = new Map(Object.values(db.accounts).map((item) => [item.id, item]));
+      const safeUser = (id) => { const user = byId.get(id); return user ? { id: user.id, username: user.username } : null; };
+      return {
+        friends: account.friends.map(safeUser).filter(Boolean),
+        incoming: db.friendRequests.filter((item) => item.toId === account.id).map((item) => ({ id: item.id, from: safeUser(item.fromId), createdAt: item.createdAt })).filter((item) => item.from),
+        outgoing: db.friendRequests.filter((item) => item.fromId === account.id).map((item) => ({ id: item.id, to: safeUser(item.toId), createdAt: item.createdAt })).filter((item) => item.to)
+      };
+    },
+    async requestFriend(token, username) {
+      const session = sessions.get(token);
+      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (typeof username !== "string" || !USERNAME_PATTERN.test(username)) throw new AuthError("invalid_username");
+      const db = await load();
+      const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
+      const target = db.accounts[username.toLowerCase()];
+      if (!account || !target) throw new AuthError("friend_not_found", 404);
+      if (target.id === account.id) throw new AuthError("cannot_friend_self", 400);
+      if (!Array.isArray(account.friends)) account.friends = [];
+      if (account.friends.includes(target.id)) throw new AuthError("already_friends", 409);
+      const existing = db.friendRequests.find((item) => (item.fromId === account.id && item.toId === target.id) || (item.fromId === target.id && item.toId === account.id));
+      if (existing) throw new AuthError("friend_request_exists", 409);
+      const request = { id: randomUUID(), fromId: account.id, toId: target.id, createdAt: new Date().toISOString() };
+      db.friendRequests.push(request);
+      await persist();
+      return { id: request.id, to: { id: target.id, username: target.username }, createdAt: request.createdAt };
+    },
+    async respondFriendRequest(token, requestId, accept) {
+      const session = sessions.get(token);
+      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (typeof requestId !== "string" || typeof accept !== "boolean") throw new AuthError("invalid_friend_response");
+      const db = await load();
+      const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
+      const index = db.friendRequests.findIndex((item) => item.id === requestId && item.toId === session.accountId);
+      if (!account) throw new AuthError("unauthorized", 401);
+      if (index < 0) throw new AuthError("friend_request_not_found", 404);
+      const [request] = db.friendRequests.splice(index, 1);
+      const sender = Object.values(db.accounts).find((item) => item.id === request.fromId);
+      if (accept && sender) {
+        if (!Array.isArray(account.friends)) account.friends = [];
+        if (!Array.isArray(sender.friends)) sender.friends = [];
+        if (!account.friends.includes(sender.id)) account.friends.push(sender.id);
+        if (!sender.friends.includes(account.id)) sender.friends.push(account.id);
+      }
+      await persist();
+      return { accepted: accept, username: sender?.username || null };
+    },
+    async removeFriend(token, friendId) {
+      const session = sessions.get(token);
+      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      const db = await load();
+      const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
+      const friend = Object.values(db.accounts).find((item) => item.id === friendId);
+      if (!account || !friend || !account.friends?.includes(friend.id)) throw new AuthError("friend_not_found", 404);
+      account.friends = account.friends.filter((id) => id !== friend.id);
+      friend.friends = (friend.friends || []).filter((id) => id !== account.id);
+      await persist();
+      return { removed: true };
     },
     logout(token) { sessions.delete(token); }
   };
