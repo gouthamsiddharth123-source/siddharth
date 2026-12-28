@@ -4,7 +4,8 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
   let lastSent = 0;
   let lastWorld = getWorld();
   let selfId = null;
-  const remotes = new Map();\n  const remoteRacers = new Map();
+  const remotes = new Map();
+  const remoteRacers = new Map();
 
   const button = document.createElement("button");
   button.type = "button";
@@ -68,7 +69,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
       roster.textContent = "Players in room: 0";
       return;
     }
-    const names = [String(getName() || "You").slice(0, 20), ...[...remotes.values()].map((remote) => remote.name || "Guest")];
+    const names = [String(getName() || "You").slice(0, 20), ...[...remotes.values()].map((remote) => remote.name || "Guest"), ...[...remoteRacers.values()].map((remote) => remote.name || "Pilot")];
     roster.textContent = "Players (" + names.length + "): " + names.join(" · ");
   }
   function removeRemote(id) {
@@ -86,7 +87,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     updateRoster();
   }
   function clearRemotes() {
-    for (const id of [...remotes.keys()]) removeRemote(id);
+    for (const id of [...new Set([...remotes.keys(), ...remoteRacers.keys()])]) removeRemote(id);
   }
   function addRemote(player) {
     if (!player || typeof player.id !== "string" || player.id === selfId) return;
@@ -127,7 +128,17 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     remotes.set(player.id, { group, target: { ...player.position }, name: displayName });
     updateRoster();
   }
-  function addRemoteRacer(racer) {\n    if (!racer || typeof racer.id !== "string" || racer.id === selfId || !racer.position) return;\n    removeRemote(racer.id);\n    const group = new THREE.Group();\n    const body = new THREE.Mesh(new THREE.BoxGeometry(2.2,.65,3.7), new THREE.MeshStandardMaterial({ color: 0xff6bba, metalness: .65, roughness: .28 })); body.position.y=.45;\n    const cockpit = new THREE.Mesh(new THREE.SphereGeometry(.78,16,12), new THREE.MeshStandardMaterial({ color: 0x182e50, metalness:.5, roughness:.2 })); cockpit.scale.set(1,.65,1.2); cockpit.position.set(0,1.03,-.2);\n    group.add(body,cockpit); group.position.set(racer.position.x,racer.position.y,racer.position.z); group.rotation.y=racer.position.yaw||0;\n    const parent = getWorld() === 2 ? scene.getObjectByName("QUANTA_RACER_WORLD") : null; (parent || scene).add(group);\n    remoteRacers.set(racer.id,{group,target:{...racer.position},name:racer.name||"Pilot",progress:racer.progress,lane:racer.lane,speed:racer.speed,laps:racer.laps}); updateRoster();\n  }\n  function sendJoin() {
+  function addRemoteRacer(racer) {
+    if (!racer || typeof racer.id !== "string" || racer.id === selfId || !racer.position) return;
+    removeRemote(racer.id);
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.2,.65,3.7), new THREE.MeshStandardMaterial({ color: 0xff6bba, metalness: .65, roughness: .28 })); body.position.y=.45;
+    const cockpit = new THREE.Mesh(new THREE.SphereGeometry(.78,16,12), new THREE.MeshStandardMaterial({ color: 0x182e50, metalness:.5, roughness:.2 })); cockpit.scale.set(1,.65,1.2); cockpit.position.set(0,1.03,-.2);
+    group.add(body,cockpit); group.position.set(racer.position.x,racer.position.y,racer.position.z); group.rotation.y=racer.position.yaw||0;
+    const parent = getWorld() === 2 ? scene.getObjectByName("QUANTA_RACER_WORLD") : null; (parent || scene).add(group);
+    remoteRacers.set(racer.id,{group,target:{...racer.position},name:racer.name||"Pilot",progress:racer.progress,lane:racer.lane,speed:racer.speed,laps:racer.laps}); updateRoster();
+  }
+  function sendJoin() {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
     const base = roomInput.value.trim().toLowerCase();
     if (!/^[a-z0-9][a-z0-9-]{2,15}$/.test(base)) {
@@ -169,12 +180,14 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         if (message.type === "joined") {
           joined = true;
           selfId = message.selfId;
-          for (const player of message.players || []) addRemote(player);\n          for (const racer of message.racePlayers || []) addRemoteRacer(racer);
+          for (const player of message.players || []) addRemote(player);
+          for (const racer of message.racePlayers || []) addRemoteRacer(racer);
           onObjectiveSnapshot(Array.isArray(message.objectives) ? message.objectives.filter((key) => typeof key === "string") : []);
           onBuildSnapshot(Array.isArray(message.buildBlocks) ? message.buildBlocks : []);
           status.textContent = "ONLINE · " + message.room;
           updateRoster();
-        } else if (message.type === "race-state" && message.racer) { addRemoteRacer(message.racer);\n        } else if (message.type === "player-joined") {
+        } else if (message.type === "race-state" && message.racer) { addRemoteRacer(message.racer);
+        } else if (message.type === "player-joined") {
           addRemote(message.player);
         } else if (message.type === "player-moved") {
           const remote = remotes.get(message.id);
@@ -217,7 +230,11 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
   leaveButton.addEventListener("click", disconnect);
   function update() {
     if (socket && socket.readyState === WebSocket.OPEN && joined && getWorld() !== lastWorld) sendJoin();
-    if (socket && socket.readyState === WebSocket.OPEN && joined && getActive() && getWorld() === 2) {\n      const now = performance.now();\n      if (now - lastSent >= 80) { const state = getRaceState(); if (state) socket.send(JSON.stringify({ type: "race", ...state })); lastSent = now; }\n    }\n    if (socket && socket.readyState === WebSocket.OPEN && joined && getActive() && getWorld() !== 2) {
+    if (socket && socket.readyState === WebSocket.OPEN && joined && getActive() && getWorld() === 2) {
+      const now = performance.now();
+      if (now - lastSent >= 80) { const state = getRaceState(); if (state) socket.send(JSON.stringify({ type: "race", ...state })); lastSent = now; }
+    }
+    if (socket && socket.readyState === WebSocket.OPEN && joined && getActive() && getWorld() !== 2) {
       const now = performance.now();
       if (now - lastSent >= 80) {
         const player = getPlayer();
@@ -225,7 +242,11 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         lastSent = now;
       }
     }
-    for (const remote of remoteRacers.values()) {\n      remote.group.position.lerp(new THREE.Vector3(remote.target.x,remote.target.y,remote.target.z),.3);\n      const current=remote.group.rotation.y, target=remote.target.yaw||0; remote.group.rotation.y += Math.atan2(Math.sin(target-current),Math.cos(target-current))*.3;\n    }\n    for (const remote of remotes.values()) {
+    for (const remote of remoteRacers.values()) {
+      remote.group.position.lerp(new THREE.Vector3(remote.target.x,remote.target.y,remote.target.z),.3);
+      const current=remote.group.rotation.y, target=remote.target.yaw||0; remote.group.rotation.y += Math.atan2(Math.sin(target-current),Math.cos(target-current))*.3;
+    }
+    for (const remote of remotes.values()) {
       remote.group.position.lerp(new THREE.Vector3(remote.target.x, remote.target.y, remote.target.z), .24);
       const current = remote.group.rotation.y;
       const delta = Math.atan2(Math.sin(remote.target.yaw - current), Math.cos(remote.target.yaw - current));
