@@ -200,7 +200,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const db = await load(), now = Date.now();
       const users = new Map(Object.values(db.accounts).map((item) => [item.id, item]));
       const safeUser = (id) => { const item = users.get(id); return item ? { id: item.id, username: item.username } : null; };
-      const active = db.roomInvites.filter((item) => !item.revokedAt && Number(item.expiresAt) > now);
+      const active = db.roomInvites.filter((item) => !item.revokedAt && (Number(item.expiresAt) > now || !!item.acceptedAt));
       return {
         incoming: active.filter((item) => item.toId === session.accountId).map((item) => ({ id: item.id, from: safeUser(item.fromId), accepted: !!item.acceptedAt, createdAt: item.createdAt, expiresAt: item.expiresAt })).filter((item) => item.from),
         outgoing: active.filter((item) => item.fromId === session.accountId).map((item) => ({ id: item.id, room: item.room, to: safeUser(item.toId), accepted: !!item.acceptedAt, expiresAt: item.expiresAt })).filter((item) => item.to)
@@ -240,7 +240,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (invite.revokedAt) return { private: true, allowed: false };
       if (!session || session.expiresAt <= now) { if (session) sessions.delete(token); return { private: true, allowed: false }; }
       const account = session.accountId;
-      return { private: true, allowed: account === invite.fromId || (account === invite.toId && !!invite.acceptedAt && Number(invite.expiresAt) > now) };
+      return { private: true, allowed: account === invite.fromId || (account === invite.toId && !!invite.acceptedAt) };
     },
     async removeFriend(token, friendId) {
       const session = sessions.get(token);
