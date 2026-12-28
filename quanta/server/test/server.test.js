@@ -500,10 +500,10 @@ test("private friend rooms require an accepted invitation and reject outsiders",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ username, password: "a-long-password-12345" })
   });
-  const [ownerResponse, friendResponse, outsiderResponse] = await Promise.all([
-    register("RoomOwner"), register("RoomFriend"), register("RoomOutsider")
+  const [ownerResponse, friendResponse, friendTwoResponse, outsiderResponse] = await Promise.all([
+    register("RoomOwner"), register("RoomFriend"), register("RoomFriendTwo"), register("RoomOutsider")
   ]);
-  const [owner, friend, outsider] = await Promise.all([ownerResponse.json(), friendResponse.json(), outsiderResponse.json()]);
+  const [owner, friend, friendTwo, outsider] = await Promise.all([ownerResponse.json(), friendResponse.json(), friendTwoResponse.json(), outsiderResponse.json()]);
   const api = (path, token, method = "GET", body) => fetch(base + path, {
     method,
     headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}) },
@@ -514,17 +514,27 @@ test("private friend rooms require an accepted invitation and reject outsiders",
   const requestData = await request.json();
   const acceptedFriendship = await api("/api/friends/respond", friend.token, "POST", { requestId: requestData.request.id, accept: true });
   assert.equal(acceptedFriendship.status, 200);
+  const secondRequest = await api("/api/friends/request", owner.token, "POST", { username: "RoomFriendTwo" });
+  assert.equal(secondRequest.status, 201);
+  const secondRequestData = await secondRequest.json();
+  const secondFriendship = await api("/api/friends/respond", friendTwo.token, "POST", { requestId: secondRequestData.request.id, accept: true });
+  assert.equal(secondFriendship.status, 200);
   const ownerFriends = await api("/api/friends", owner.token);
-  const friendId = (await ownerFriends.json()).friends[0].id;
+  const friendList = (await ownerFriends.json()).friends;
+  const friendId = friendList.find((item) => item.username === "RoomFriend").id;
+  const friendTwoId = friendList.find((item) => item.username === "RoomFriendTwo").id;
   const inviteResponse = await api("/api/room-invites", owner.token, "POST", { friendId, room: "private-room-w0" });
   assert.equal(inviteResponse.status, 201);
   const invite = (await inviteResponse.json()).invite;
+  const secondInviteResponse = await api("/api/room-invites", owner.token, "POST", { friendId: friendTwoId, room: invite.room });
+  assert.equal(secondInviteResponse.status, 201);
+  const secondInvite = (await secondInviteResponse.json()).invite;
   const pending = await api("/api/room-invites", friend.token);
   assert.equal((await pending.json()).incoming[0].accepted, false);
 
   const url = `ws://127.0.0.1:${address.port}/multiplayer`;
-  const ownerSocket = await connect(url), friendSocket = await connect(url), outsiderSocket = await connect(url);
-  t.after(() => { ownerSocket.close(); friendSocket.close(); outsiderSocket.close(); });
+  const ownerSocket = await connect(url), friendSocket = await connect(url), friendTwoSocket = await connect(url), outsiderSocket = await connect(url);
+  t.after(() => { ownerSocket.close(); friendSocket.close(); friendTwoSocket.close(); outsiderSocket.close(); });
   const ownerWelcome = waitForMessage(ownerSocket, (message) => message.type === "joined");
   ownerSocket.send(JSON.stringify({ type: "join", room: invite.room, token: owner.token, name: "Owner" }));
   await ownerWelcome;
@@ -538,24 +548,48 @@ test("private friend rooms require an accepted invitation and reject outsiders",
 
   const accepted = await api("/api/room-invites/accept", friend.token, "POST", { inviteId: invite.id });
   assert.equal(accepted.status, 200);
+  const acceptedSecond = await api("/api/room-invites/accept", friendTwo.token, "POST", { inviteId: secondInvite.id });
+  assert.equal(acceptedSecond.status, 200);
   const ownerSeesFriend = waitForMessage(ownerSocket, (message) => message.type === "player-joined");
   const friendWelcome = waitForMessage(friendSocket, (message) => message.type === "joined");
   friendSocket.send(JSON.stringify({ type: "join", room: invite.room, token: friend.token, name: "Friend" }));
   assert.equal((await friendWelcome).room, invite.room);
   await ownerSeesFriend;
+  const ownerSeesSecondFriend = waitForMessage(ownerSocket, (message) => message.type === "player-joined");
+  const secondFriendWelcome = waitForMessage(friendTwoSocket, (message) => message.type === "joined");
+  friendTwoSocket.send(JSON.stringify({ type: "join", room: invite.room, token: friendTwo.token, name: "Friend Two" }));
+  assert.equal((await secondFriendWelcome).room, invite.room);
+  await ownerSeesSecondFriend;
   const onlineStatus = await api("/api/friends", owner.token);
-  assert.equal((await onlineStatus.json()).friends[0].online, true);
+  assert.equal((await onlineStatus.json()).friends.filter((item) => item.online).length, 2);
   const friendClosed = once(friendSocket, "close");
   friendSocket.close();
   await friendClosed;
+  const stillOnlineStatus = await api("/api/friends", owner.token);
+  assert.equal((await stillOnlineStatus.json()).friends.find((item) => item.username === "RoomFriendTwo").online, true);
+  const secondFriendClosed = once(friendTwoSocket, "close");
+  friendTwoSocket.close();
+  await secondFriendClosed;
   const offlineStatus = await api("/api/friends", owner.token);
-  assert.equal((await offlineStatus.json()).friends[0].online, false);
+  assert.equal((await offlineStatus.json()).friends.filter((item) => item.online).length, 0);
 
   const revoked = await api("/api/room-invites", owner.token, "DELETE", { inviteId: invite.id });
   assert.equal(revoked.status, 200);
-  const afterRevocation = waitForMessage(outsiderSocket, (message) => message.type === "error");
-  outsiderSocket.send(JSON.stringify({ type: "join", room: invite.room, token: owner.token, name: "Owner" }));
+  const friendAfterRevocation = await connect(url);
+  t.after(() => friendAfterRevocation.close());
+  const afterRevocation = waitForMessage(friendAfterRevocation, (message) => message.type === "error");
+  friendAfterRevocation.send(JSON.stringify({ type: "join", room: invite.room, token: friend.token, name: "Friend" }));
   assert.equal((await afterRevocation).code, "private_room_invite_required");
+  const retainedFriend = await connect(url);
+  t.after(() => retainedFriend.close());
+  const friendTwoRejoin = waitForMessage(retainedFriend, (message) => message.type === "joined");
+  retainedFriend.send(JSON.stringify({ type: "join", room: invite.room, token: friendTwo.token, name: "Friend Two" }));
+  assert.equal((await friendTwoRejoin).room, invite.room);
+  const ownerRejoin = await connect(url);
+  t.after(() => ownerRejoin.close());
+  const ownerRejoinWelcome = waitForMessage(ownerRejoin, (message) => message.type === "joined");
+  ownerRejoin.send(JSON.stringify({ type: "join", room: invite.room, token: owner.token, name: "Owner" }));
+  assert.equal((await ownerRejoinWelcome).room, invite.room);
 });
 
 
