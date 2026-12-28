@@ -9,6 +9,7 @@ import { AuthError, createAuthStore } from "./auth-store.js";
 
 const MAX_ROOMS = 500;
 const MAX_MESSAGES_PER_SECOND = 40;
+const MAX_AUTH_ATTEMPT_BUCKETS = 4096;
 const MAX_PAYLOAD_BYTES = 2048;
 const MAX_OBJECTIVES_PER_ROOM = 128;
 const MAX_PERSISTED_ROOMS = 500;
@@ -105,9 +106,22 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         return;
       }
       const now = Date.now(), ip = request.socket.remoteAddress || "unknown";
-      const window = authAttempts.get(ip) || { start: now, count: 0 };
+      let window = authAttempts.get(ip);
+      if (!window) {
+        if (authAttempts.size >= MAX_AUTH_ATTEMPT_BUCKETS) {
+          for (const [address, bucket] of authAttempts) {
+            if (now - bucket.start > 60000) authAttempts.delete(address);
+          }
+        }
+        if (authAttempts.size >= MAX_AUTH_ATTEMPT_BUCKETS) {
+          sendJson(429, { error: "rate_limited" });
+          return;
+        }
+        window = { start: now, count: 0 };
+        authAttempts.set(ip, window);
+      }
       if (now - window.start > 60000) { window.start = now; window.count = 0; }
-      window.count += 1; authAttempts.set(ip, window);
+      window.count += 1;
       if (window.count > 20) { sendJson(429, { error: "rate_limited" }); return; }
       try {
         let body = {};
