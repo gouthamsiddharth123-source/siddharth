@@ -796,8 +796,8 @@ test("published creator worlds are public, editable by owners, and removable", a
   const owner = await register("WorldBuilder");
   const outsider = await register("WorldVisitor");
   const project = { name: "Crystal Garden", description: "A tiny test scene", objects: [
-    { type: "box", name: "Starter Cube", x: 0, y: 1, z: 0, scale: 1, color: "#67dfff" },
-    { type: "sphere", name: "Moon", x: 2, y: 2, z: -1, scale: 1.5, color: "#ffb86b" }
+    { type: "box", name: "Starter Cube", x: 0, y: 1, z: 0, scale: 1, rotationY: 90, color: "#67dfff" },
+    { type: "sphere", name: "Moon", x: 2, y: 2, z: -1, scale: 1.5, rotationY: 45, color: "#ffb86b" }
   ] };
   const publish = await fetch(base + "/api/worlds", {
     method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
@@ -813,7 +813,10 @@ test("published creator worlds are public, editable by owners, and removable", a
   assert.equal((await catalog.json()).worlds.some((world) => world.id === published.id), true);
   const detail = await fetch(base + "/api/worlds/" + published.id);
   assert.equal(detail.status, 200);
-  assert.deepEqual((await detail.json()).world.objects.map((item) => item.type), ["box", "sphere"]);
+  const detailWorld = (await detail.json()).world;
+  assert.deepEqual(detailWorld.objects.map((item) => item.type), ["box", "sphere"]);
+  assert.equal(detailWorld.objects[0].rotationY, 90);
+  assert.equal(detailWorld.objects[1].rotationY, 45);
 
   const update = await fetch(base + "/api/worlds", {
     method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
@@ -828,6 +831,12 @@ test("published creator worlds are public, editable by owners, and removable", a
   });
   assert.equal(invalid.status, 400);
   assert.equal((await invalid.json()).error, "invalid_creator_object");
+  const invalidRotation = await fetch(base + "/api/worlds", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
+    body: JSON.stringify({ project: { ...project, objects: [{ type: "box", x: 0, y: 1, z: 0, scale: 1, rotationY: 361, color: "#ffffff" }] } })
+  });
+  assert.equal(invalidRotation.status, 400);
+  assert.equal((await invalidRotation.json()).error, "invalid_creator_object");
 
   const strangerDelete = await fetch(base + "/api/worlds", {
     method: "DELETE", headers: { "content-type": "application/json", authorization: "Bearer " + outsider.token },
