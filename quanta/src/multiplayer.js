@@ -24,7 +24,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
   title.textContent = "LIVE GUEST ROOM";
   title.style.cssText = "display:block;font-size:14px;margin-bottom:8px";
   const hint = document.createElement("p");
-  hint.textContent = "Connect two browsers to the same room and world to see each other's explorer.";
+  hint.textContent = "Invite an accepted friend from Avatar Studio to create a private room, or use a public room code.";
   hint.style.cssText = "color:#a9c9d9;font-size:10px;margin:0 0 9px";
   const makeInput = (labelText, value, maxLength) => {
     const label = document.createElement("label");
@@ -60,7 +60,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
   const connectButton = makeButton("CONNECT", "#125878");
   const leaveButton = makeButton("DISCONNECT", "#263849");
   const note = document.createElement("small");
-  note.textContent = "Signed-in QUANTA accounts use their account username in rooms. Guests can still join; movement and race results are not server-authoritative.";
+  note.textContent = "Private rooms require an accepted friend invitation. Public rooms still allow guests; movement and race results are not server-authoritative.";
   note.style.cssText = "display:block;margin-top:10px;color:#91adbd;font-size:9px;line-height:1.5";
   panel.append(title, hint, status, roster, actions, note);
   button.addEventListener("click", () => { panel.style.display = panel.style.display === "none" ? "block" : "none"; });
@@ -215,7 +215,8 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         } else if (message.type === "player-left") {
           removeRemote(message.id);
         } else if (message.type === "error") {
-          status.textContent = "ROOM ERROR · " + String(message.code || "unknown");
+          const code=String(message.code||"unknown");
+          status.textContent=code==="private_room_invite_required"?"PRIVATE ROOM · Accept the invitation in Avatar Studio first.":"ROOM ERROR · "+code;
         } else if (message.type === "left") {
           joined = false;
           clearRemotes();
