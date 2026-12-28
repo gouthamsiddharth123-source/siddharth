@@ -486,3 +486,65 @@ test("outgoing friend requests can only be cancelled by their sender", async (t)
   assert.deepEqual((await senderList.json()).outgoing, []);
   assert.deepEqual((await recipientList.json()).incoming, []);
 });
+
+
+test("private friend rooms require an accepted invitation and reject outsiders", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-private-room-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json") });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const base = `http://127.0.0.1:${address.port}`;
+  const register = (username) => fetch(base + "/api/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username, password: "a-long-password-12345" })
+  });
+  const [ownerResponse, friendResponse, outsiderResponse] = await Promise.all([
+    register("RoomOwner"), register("RoomFriend"), register("RoomOutsider")
+  ]);
+  const [owner, friend, outsider] = await Promise.all([ownerResponse.json(), friendResponse.json(), outsiderResponse.json()]);
+  const api = (path, token, method = "GET", body) => fetch(base + path, {
+    method,
+    headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
+  const request = await api("/api/friends/request", owner.token, "POST", { username: "RoomFriend" });
+  assert.equal(request.status, 201);
+  const requestData = await request.json();
+  const acceptedFriendship = await api("/api/friends/respond", friend.token, "POST", { requestId: requestData.request.id, accept: true });
+  assert.equal(acceptedFriendship.status, 200);
+  const inviteResponse = await api("/api/room-invites", owner.token, "POST", { friendId: friend.account.id, room: "private-room-w0" });
+  assert.equal(inviteResponse.status, 201);
+  const invite = (await inviteResponse.json()).invite;
+  const pending = await api("/api/room-invites", friend.token);
+  assert.equal((await pending.json()).incoming[0].accepted, false);
+
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const ownerSocket = await connect(url), friendSocket = await connect(url), outsiderSocket = await connect(url);
+  t.after(() => { ownerSocket.close(); friendSocket.close(); outsiderSocket.close(); });
+  const ownerWelcome = waitForMessage(ownerSocket, (message) => message.type === "joined");
+  ownerSocket.send(JSON.stringify({ type: "join", room: invite.room, token: owner.token, name: "Owner" }));
+  await ownerWelcome;
+
+  const friendDenied = waitForMessage(friendSocket, (message) => message.type === "error");
+  friendSocket.send(JSON.stringify({ type: "join", room: invite.room, token: friend.token, name: "Friend" }));
+  assert.equal((await friendDenied).code, "private_room_invite_required");
+  const outsiderDenied = waitForMessage(outsiderSocket, (message) => message.type === "error");
+  outsiderSocket.send(JSON.stringify({ type: "join", room: invite.room, token: outsider.token, name: "Outsider" }));
+  assert.equal((await outsiderDenied).code, "private_room_invite_required");
+
+  const accepted = await api("/api/room-invites/accept", friend.token, "POST", { inviteId: invite.id });
+  assert.equal(accepted.status, 200);
+  const ownerSeesFriend = waitForMessage(ownerSocket, (message) => message.type === "player-joined");
+  const friendWelcome = waitForMessage(friendSocket, (message) => message.type === "joined");
+  friendSocket.send(JSON.stringify({ type: "join", room: invite.room, token: friend.token, name: "Friend" }));
+  assert.equal((await friendWelcome).room, invite.room);
+  await ownerSeesFriend;
+
+  const revoked = await api("/api/room-invites", owner.token, "DELETE", { inviteId: invite.id });
+  assert.equal(revoked.status, 200);
+  const afterRevocation = waitForMessage(outsiderSocket, (message) => message.type === "error");
+  outsiderSocket.send(JSON.stringify({ type: "join", room: invite.room, token: owner.token, name: "Owner" }));
+  assert.equal((await afterRevocation).code, "private_room_invite_required");
+});
