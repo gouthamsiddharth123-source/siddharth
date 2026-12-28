@@ -31,10 +31,11 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
           if (!Array.isArray(database.friendRequests)) database.friendRequests = [];
           if (!Array.isArray(database.roomInvites)) database.roomInvites = [];
           if (!Array.isArray(database.publishedWorlds)) database.publishedWorlds = [];
+          if (!Array.isArray(database.creatorProjects)) database.creatorProjects = [];
           for (const account of Object.values(database.accounts)) if (!Array.isArray(account.friends)) account.friends = [];
         } catch (error) {
           if (error.code !== "ENOENT") throw error;
-          database = { version: 1, accounts: {}, friendRequests: [], roomInvites: [], publishedWorlds: [] };
+          database = { version: 1, accounts: {}, friendRequests: [], roomInvites: [], publishedWorlds: [], creatorProjects: [] };
         }
         return database;
       })();
@@ -63,6 +64,46 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     const token = randomBytes(32).toString("base64url");
     sessions.set(token, { accountId: account.id, expiresAt: Date.now() + SESSION_TTL_MS });
     return { token, username: account.username, expiresIn: SESSION_TTL_MS / 1000 };
+  }
+
+  async function authenticatedAccount(token) {
+    const session = sessions.get(token);
+    if (!session || session.expiresAt <= Date.now()) {
+      if (session) sessions.delete(token);
+      throw new AuthError("unauthorized", 401);
+    }
+    const db = await load();
+    const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
+    if (!account) throw new AuthError("unauthorized", 401);
+    return { db, account };
+  }
+
+  function normalizeCreatorProject(project) {
+    if (!project || typeof project !== "object" || Array.isArray(project) || !Array.isArray(project.objects) || project.objects.length > 120) throw new AuthError("invalid_creator_project");
+    const name = typeof project.name === "string" ? project.name.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 36) : "";
+    const description = typeof project.description === "string" ? project.description.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 180) : "";
+    if (!name) throw new AuthError("invalid_world_name");
+    let thumbnail = "";
+    if (project.thumbnail !== undefined && project.thumbnail !== "") {
+      if (typeof project.thumbnail !== "string" || project.thumbnail.length > 5000 || !/^data:image\\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(project.thumbnail)) throw new AuthError("invalid_world_thumbnail");
+      thumbnail = project.thumbnail;
+    }
+    const allowedGenres = new Set(["Adventure", "Obby", "Racing", "Sandbox", "Social", "Puzzle", "Other"]);
+    const genre = project.genre === undefined ? "Other" : project.genre;
+    if (!allowedGenres.has(genre)) throw new AuthError("invalid_world_genre");
+    const allowedTypes = new Set(["box", "sphere", "cylinder", "cone", "torus", "spawn", "checkpoint", "star", "goal", "hazard"]);
+    const objects = project.objects.map((item) => {
+      if (!item || !allowedTypes.has(item.type) || typeof item.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(item.color)) throw new AuthError("invalid_creator_object");
+      if (![item.x, item.y, item.z, item.scale].every(Number.isFinite) || Math.abs(item.x) > 40 || item.y < 0 || item.y > 40 || Math.abs(item.z) > 40 || item.scale < .25 || item.scale > 8 || item.rotationY !== undefined && (!Number.isFinite(item.rotationY) || Math.abs(item.rotationY) > 360)) throw new AuthError("invalid_creator_object");
+      return {
+        type: item.type,
+        name: typeof item.name === "string" ? item.name.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 28) : item.type,
+        x: item.x, y: item.y, z: item.z, scale: item.scale, rotationY: Number(item.rotationY) || 0, color: item.color
+      };
+    });
+    const encoded = JSON.stringify({ name, description, genre, thumbnail, objects });
+    if (Buffer.byteLength(encoded, "utf8") > 30000) throw new AuthError("creator_project_too_large", 413);
+    return { name, description, genre, thumbnail, objects };
   }
 
   return {
@@ -275,6 +316,54 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       db.roomInvites.forEach((item) => { if ((item.fromId === account.id && item.toId === friend.id) || (item.fromId === friend.id && item.toId === account.id)) item.revokedAt = item.revokedAt || new Date().toISOString(); });
       await persist();
       return { removed: true };
+    },
+    async listCreatorProjects(token) {
+      const { db, account } = await authenticatedAccount(token);
+      if (!Array.isArray(db.creatorProjects)) db.creatorProjects = [];
+      return db.creatorProjects.filter((project) => project.ownerId === account.id)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 30)
+        .map((project) => ({
+          id: project.id, name: project.name, description: project.description, genre: project.genre,
+          objectCount: project.objects.length, thumbnail: project.thumbnail || "", updatedAt: project.updatedAt
+        }));
+    },
+    async getCreatorProject(token, projectId) {
+      if (typeof projectId !== "string" || !/^[0-9a-f-]{36}$/i.test(projectId)) throw new AuthError("creator_project_not_found", 404);
+      const { db, account } = await authenticatedAccount(token);
+      const project = (db.creatorProjects || []).find((item) => item.id === projectId && item.ownerId === account.id);
+      if (!project) throw new AuthError("creator_project_not_found", 404);
+      return {
+        id: project.id, name: project.name, description: project.description, genre: project.genre,
+        thumbnail: project.thumbnail || "", objects: project.objects, updatedAt: project.updatedAt
+      };
+    },
+    async saveCreatorProject(token, projectData) {
+      const { db, account } = await authenticatedAccount(token);
+      const cleanProject = normalizeCreatorProject(projectData);
+      if (!Array.isArray(db.creatorProjects)) db.creatorProjects = [];
+      const existing = typeof projectData.id === "string"
+        ? db.creatorProjects.find((item) => item.id === projectData.id && item.ownerId === account.id)
+        : null;
+      if (!existing && db.creatorProjects.filter((item) => item.ownerId === account.id).length >= 30) throw new AuthError("creator_draft_limit", 409);
+      if (!existing && db.creatorProjects.length >= 5000) throw new AuthError("creator_draft_storage_full", 503);
+      const now = new Date().toISOString();
+      const draft = existing || { id: randomUUID(), ownerId: account.id, createdAt: now };
+      Object.assign(draft, cleanProject, { ownerName: account.username, updatedAt: now });
+      if (!existing) db.creatorProjects.push(draft);
+      await persist();
+      return {
+        id: draft.id, name: draft.name, description: draft.description, genre: draft.genre,
+        objectCount: draft.objects.length, thumbnail: draft.thumbnail || "", updatedAt: draft.updatedAt
+      };
+    },
+    async deleteCreatorProject(token, projectId) {
+      const { db, account } = await authenticatedAccount(token);
+      if (typeof projectId !== "string") throw new AuthError("creator_project_not_found", 404);
+      const index = (db.creatorProjects || []).findIndex((item) => item.id === projectId && item.ownerId === account.id);
+      if (index < 0) throw new AuthError("creator_project_not_found", 404);
+      db.creatorProjects.splice(index, 1);
+      await persist();
+      return { deleted: true };
     },
     async listPublishedWorlds() {
       const db = await load();
