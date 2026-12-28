@@ -102,12 +102,10 @@ test("server rejects implausible player movement jumps", async (t) => {
   const joined = waitForMessage(player, (message) => message.type === "joined");
   player.send(JSON.stringify({ type: "join", room: "movement-check", name: "Pilot" }));
   const welcome = await joined;
-  const accepted = waitForMessage(player, (message) => message.type === "player-moved");
   player.send(JSON.stringify({ type: "move", position: { x: 1, y: 0, z: 0, yaw: 0 } }));
   // The server does not echo movement to its sender; verify its authoritative
   // snapshot before attempting an implausible jump.
   const client = [...service.clients].find((entry) => entry.id === welcome.selfId);
-  await new Promise((resolve) => setTimeout(resolve, 10));
   assert.deepEqual(client.position, { x: 1, y: 0, z: 0, yaw: 0 });
   const rejected = waitForMessage(player, (message) => message.type === "error");
   player.send(JSON.stringify({ type: "move", position: { x: 100, y: 0, z: 0, yaw: 0 } }));
