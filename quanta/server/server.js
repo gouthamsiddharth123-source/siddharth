@@ -70,6 +70,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           if (rooms.size >= MAX_ROOMS) { send(socket, { type: "error", code: "server_full" }); return; }
           room = new Map();
           room.objectives = new Set();
+          room.buildBlocks = new Map();
           rooms.set(message.room, room);
         }
         if (room.size >= MAX_PLAYERS_PER_ROOM) { send(socket, { type: "error", code: "room_full" }); if (!room.size) rooms.delete(message.room); return; }
@@ -77,7 +78,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         client.name = normalizeDisplayName(message.name);
         client.position = { x: 0, y: 0, z: 0, yaw: 0 };
         room.set(client.id, client);
-        send(socket, { type: "joined", room: client.room, selfId: client.id, players: [...room.values()].filter((peer) => peer !== client).map(({ id, name, position }) => ({ id, name, position })), objectives: [...room.objectives] });
+        send(socket, { type: "joined", room: client.room, selfId: client.id, players: [...room.values()].filter((peer) => peer !== client).map(({ id, name, position }) => ({ id, name, position })), objectives: [...room.objectives], buildBlocks: [...room.buildBlocks.values()] });
         for (const peer of room.values()) if (peer !== client) send(peer.socket, { type: "player-joined", player: { id: client.id, name: client.name, position: client.position } });
         return;
       }
@@ -92,6 +93,24 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         room.objectives.add(message.key);
         for (const peer of room.values()) send(peer.socket, { type: "objective-collected", key: message.key, collectorId: client.id });
         return;
+      }
+      if (message.type === "build") {
+        if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
+        const room = rooms.get(client.room);
+        if (!room) return;
+        if (message.action === "place") {
+          const existing = room.buildBlocks.get(message.block.id);
+          if (!existing && room.buildBlocks.size >= 48) { send(socket, { type: "error", code: "build_limit" }); return; }
+          room.buildBlocks.set(message.block.id, message.block);
+          for (const peer of room.values()) send(peer.socket, { type: "build-block-placed", block: message.block, builderId: client.id });
+          return;
+        }
+        if (message.action === "remove") {
+          if (!room.buildBlocks.has(message.id)) return;
+          room.buildBlocks.delete(message.id);
+          for (const peer of room.values()) send(peer.socket, { type: "build-block-removed", id: message.id, builderId: client.id });
+          return;
+        }
       }
       if (message.type === "move") {
         if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
