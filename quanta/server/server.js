@@ -14,9 +14,9 @@ function send(socket, message) {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
 }
 
-export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"] } = {}) {
+export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"], authFilePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json" } = {}) {
   const rooms = new Map();
-  const authStore = createAuthStore();
+  const authStore = createAuthStore({ filePath: authFilePath });
   const authAttempts = new Map();
   const clients = new Set();
   const allowed = new Set(allowedOrigins);
