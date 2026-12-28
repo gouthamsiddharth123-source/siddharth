@@ -203,7 +203,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const active = db.roomInvites.filter((item) => !item.revokedAt && (Number(item.expiresAt) > now || !!item.acceptedAt));
       return {
         incoming: active.filter((item) => item.toId === session.accountId).map((item) => ({ id: item.id, from: safeUser(item.fromId), accepted: !!item.acceptedAt, createdAt: item.createdAt, expiresAt: item.expiresAt })).filter((item) => item.from),
-        outgoing: active.filter((item) => item.fromId === session.accountId).map((item) => ({ id: item.id, room: item.room, to: safeUser(item.toId), accepted: !!item.acceptedAt, expiresAt: item.expiresAt })).filter((item) => item.to)
+        outgoing: db.roomInvites.filter((item) => item.fromId === session.accountId && !item.revokedAt).map((item) => ({ id: item.id, room: item.room, to: safeUser(item.toId), accepted: !!item.acceptedAt, expired: !item.acceptedAt && Number(item.expiresAt) <= now, expiresAt: item.expiresAt })).filter((item) => item.to)
       };
     },
     async acceptRoomInvite(token, inviteId) {
