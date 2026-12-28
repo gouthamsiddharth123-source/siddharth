@@ -695,3 +695,32 @@ test("accepted private room members keep access after the invitation expires", a
   outsiderSocket.send(JSON.stringify({ type: "join", room: acceptedInvite.room, token: outsiderSession.token }));
   assert.equal((await outsiderDenied).code, "private_room_invite_required");
 });
+
+
+test("multiplayer quick chat relays only preset phrases and enforces cooldown", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const first = await connect(url), second = await connect(url);
+  t.after(() => { first.close(); second.close(); });
+  const firstJoined = waitForMessage(first, (message) => message.type === "joined");
+  first.send(JSON.stringify({ type: "join", room: "quick-chat-room", name: "First" }));
+  await firstJoined;
+  const secondJoined = waitForMessage(second, (message) => message.type === "joined");
+  second.send(JSON.stringify({ type: "join", room: "quick-chat-room", name: "Second" }));
+  await secondJoined;
+
+  const firstEcho = waitForMessage(first, (message) => message.type === "quick-chat" && message.key === "hello");
+  const peerEcho = waitForMessage(second, (message) => message.type === "quick-chat" && message.key === "hello");
+  first.send(JSON.stringify({ type: "quick-chat", key: "hello" }));
+  const [sent, received] = await Promise.all([firstEcho, peerEcho]);
+  assert.equal(sent.text, "Hello!");
+  assert.equal(received.name, "First");
+
+  const sender = [...service.clients].find((client) => client.name === "First");
+  sender.lastQuickChatAt = Date.now();
+  const limited = waitForMessage(first, (message) => message.type === "error" && message.code === "quick_chat_cooldown");
+  first.send(JSON.stringify({ type: "quick-chat", key: "gg" }));
+  assert.equal((await limited).code, "quick_chat_cooldown");
+});
