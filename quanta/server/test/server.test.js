@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
@@ -556,4 +556,97 @@ test("private friend rooms require an accepted invitation and reject outsiders",
   const afterRevocation = waitForMessage(outsiderSocket, (message) => message.type === "error");
   outsiderSocket.send(JSON.stringify({ type: "join", room: invite.room, token: owner.token, name: "Owner" }));
   assert.equal((await afterRevocation).code, "private_room_invite_required");
+});
+
+
+test("accepted private room members keep access after the invitation expires", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-private-expiry-"));
+  const authFilePath = join(directory, "accounts.json");
+  let service = createMultiplayerServer({ authFilePath });
+  let address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  let base = `http://127.0.0.1:${address.port}`;
+  const register = async (username) => {
+    const response = await fetch(base + "/api/register", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, password: "a-long-password-12345" })
+    });
+    assert.equal(response.status, 201);
+    return response.json();
+  };
+  const [owner, acceptedFriend, pendingFriend, outsider] = await Promise.all([
+    register("ExpiryOwner"), register("ExpiryFriend"), register("ExpiryPending"), register("ExpiryOutsider")
+  ]);
+  const api = (path, token, method = "GET", body) => fetch(base + path, {
+    method,
+    headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
+  const makeFriend = async (username, token) => {
+    const request = await api("/api/friends/request", owner.token, "POST", { username });
+    assert.equal(request.status, 201);
+    const payload = await request.json();
+    const accepted = await api("/api/friends/respond", token, "POST", { requestId: payload.request.id, accept: true });
+    assert.equal(accepted.status, 200);
+  };
+  await makeFriend("ExpiryFriend", acceptedFriend.token);
+  await makeFriend("ExpiryPending", pendingFriend.token);
+  const friendList = await api("/api/friends", owner.token);
+  const friends = (await friendList.json()).friends;
+  const acceptedInviteResponse = await api("/api/room-invites", owner.token, "POST", {
+    friendId: friends.find((item) => item.username === "ExpiryFriend").id, room: "accepted-expiry-w0"
+  });
+  assert.equal(acceptedInviteResponse.status, 201);
+  const acceptedInvite = (await acceptedInviteResponse.json()).invite;
+  const accepted = await api("/api/room-invites/accept", acceptedFriend.token, "POST", { inviteId: acceptedInvite.id });
+  assert.equal(accepted.status, 200);
+
+  const pendingInviteResponse = await api("/api/room-invites", owner.token, "POST", {
+    friendId: friends.find((item) => item.username === "ExpiryPending").id, room: "pending-expiry-w0"
+  });
+  assert.equal(pendingInviteResponse.status, 201);
+  const pendingInvite = (await pendingInviteResponse.json()).invite;
+
+  await service.close();
+  const persisted = JSON.parse(await readFile(authFilePath, "utf8"));
+  for (const invite of persisted.roomInvites) {
+    if (invite.id === acceptedInvite.id || invite.id === pendingInvite.id) invite.expiresAt = Date.now() - 1000;
+  }
+  await writeFile(authFilePath, JSON.stringify(persisted));
+  service = createMultiplayerServer({ authFilePath });
+  address = await service.listen();
+  base = `http://127.0.0.1:${address.port}`;
+
+  const login = async (username) => {
+    const response = await fetch(base + "/api/login", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, password: "a-long-password-12345" })
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const [ownerSession, acceptedSession, pendingSession, outsiderSession] = await Promise.all([
+    login("ExpiryOwner"), login("ExpiryFriend"), login("ExpiryPending"), login("ExpiryOutsider")
+  ]);
+  const acceptedList = await api("/api/room-invites", acceptedSession.token);
+  assert.equal((await acceptedList.json()).incoming.some((item) => item.id === acceptedInvite.id && item.accepted), true);
+  const expiredAccept = await api("/api/room-invites/accept", pendingSession.token, "POST", { inviteId: pendingInvite.id });
+  assert.equal(expiredAccept.status, 404);
+
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const ownerSocket = await connect(url), acceptedSocket = await connect(url), pendingSocket = await connect(url), outsiderSocket = await connect(url);
+  t.after(() => { ownerSocket.close(); acceptedSocket.close(); pendingSocket.close(); outsiderSocket.close(); });
+  const ownerJoined = waitForMessage(ownerSocket, (message) => message.type === "joined");
+  ownerSocket.send(JSON.stringify({ type: "join", room: acceptedInvite.room, token: ownerSession.token }));
+  await ownerJoined;
+  const friendJoined = waitForMessage(acceptedSocket, (message) => message.type === "joined");
+  acceptedSocket.send(JSON.stringify({ type: "join", room: acceptedInvite.room, token: acceptedSession.token }));
+  assert.equal((await friendJoined).room, acceptedInvite.room);
+
+  const pendingDenied = waitForMessage(pendingSocket, (message) => message.type === "error");
+  pendingSocket.send(JSON.stringify({ type: "join", room: pendingInvite.room, token: pendingSession.token }));
+  assert.equal((await pendingDenied).code, "private_room_invite_required");
+  const outsiderDenied = waitForMessage(outsiderSocket, (message) => message.type === "error");
+  outsiderSocket.send(JSON.stringify({ type: "join", room: acceptedInvite.room, token: outsiderSession.token }));
+  assert.equal((await outsiderDenied).code, "private_room_invite_required");
 });
