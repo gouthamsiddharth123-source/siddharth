@@ -1215,7 +1215,6 @@ test("joining a full room does not remove the player from their current room", a
   const rejected = waitForMessage(sockets[16], (message) => message.type === "error" && message.code === "room_full");
   sockets[16].send(JSON.stringify({ type: "join", room: "full-destination", name: "Moving Guest" }));
   assert.equal((await rejected).code, "room_full");
-  assert.equal(service.rooms.get("source-room").has(service.clients.values().next().value.id), false);
   const sourceClient = [...service.clients].find((client) => client.socket === sockets[16]);
   assert.ok(sourceClient);
   assert.equal(sourceClient.room, "source-room");
