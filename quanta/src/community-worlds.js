@@ -1,0 +1,52 @@
+export function createCommunityWorlds({requestApi,getApiBase,onOpen=()=>{},onPreview=()=>{}}={}){
+ const nav=document.querySelector('.nav');
+ const button=document.createElement('button');button.type='button';button.id='communityTab';button.textContent='COMMUNITY';button.setAttribute('aria-label','Browse community worlds');
+ if(nav)nav.insertBefore(button,document.querySelector('#creatorStudioTab')||document.querySelector('#plusTab')||null);
+ const style=document.createElement('style');
+ style.textContent=[
+ '.qc-panel{position:fixed;z-index:78;inset:0;display:none;overflow:auto;color:#edf7ff;background:radial-gradient(ellipse at 50% 0%,#253e66,#06111f 68%);font-family:Inter,ui-sans-serif,system-ui,sans-serif}',
+ '.qc-panel.qc-open{display:block}.qc-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;background:#071522e8;border-bottom:1px solid #ffffff20;backdrop-filter:blur(14px)}',
+ '.qc-title{font-size:23px;font-weight:950;letter-spacing:-.04em}.qc-sub{color:#91b6cb;font-size:10px;letter-spacing:.16em;margin-top:3px}.qc-content{width:min(1100px,calc(100% - 28px));margin:25px auto 45px}',
+ '.qc-tools{display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,1fr) auto;gap:9px;align-items:end;padding:14px;border:1px solid #ffffff20;border-radius:16px;background:#0b1b2bdc}',
+ '.qc-field{display:flex;flex-direction:column;gap:5px}.qc-field label{color:#9db8ca;font-size:10px;font-weight:800;letter-spacing:.09em}.qc-field input{width:100%;min-width:0;padding:11px;border:1px solid #ffffff2b;border-radius:10px;background:#061321;color:white}',
+ '.qc-panel button{border:1px solid #ffffff28;background:#10263c;color:#edf7ff;border-radius:10px;padding:10px 14px;cursor:pointer;font:inherit}.qc-panel button:hover{border-color:#7bdfff}.qc-catalog{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:12px;margin-top:17px}',
+ '.qc-card{padding:17px;border:1px solid #ffffff24;border-radius:16px;background:linear-gradient(145deg,#132a41,#081727);min-height:180px;display:flex;flex-direction:column;gap:9px}.qc-card h3{font-size:18px;margin:0}.qc-card p{margin:0;color:#aec4d4;font-size:12px;line-height:1.5;flex:1}.qc-meta{font-size:10px;color:#80d7f1;letter-spacing:.07em}.qc-empty{margin-top:16px;padding:25px;border:1px dashed #ffffff3b;border-radius:15px;color:#a9c2d2;text-align:center;line-height:1.6}.qc-status{font-size:11px;color:#a5bdce;line-height:1.6;margin-top:11px}',
+ '@media(max-width:700px){.qc-head{padding:12px}.qc-title{font-size:18px}.qc-content{width:calc(100% - 18px);margin-top:14px}.qc-tools{grid-template-columns:1fr}.qc-tools button{width:100%}.qc-catalog{grid-template-columns:1fr}}'
+ ].join('');
+ document.head.appendChild(style);
+ const panel=document.createElement('section');panel.className='qc-panel';panel.setAttribute('aria-label','QUANTA community worlds');
+ panel.innerHTML='<div class="qc-head"><div><div class="qc-title">COMMUNITY WORLDS</div><div class="qc-sub">DISCOVER CREATOR-MADE 3D SCENES</div></div><button type="button" data-close>CLOSE ✕</button></div><div class="qc-content"><div class="qc-tools"><div class="qc-field"><label for="qcSearch">SEARCH WORLDS</label><input id="qcSearch" type="search" maxlength="60" placeholder="Search a world or creator"></div><div class="qc-field"><label for="qcServer">ACCOUNT SERVER ORIGIN</label><input id="qcServer" type="url" placeholder="https://your-quanta-server.example"></div><button type="button" data-refresh>REFRESH CATALOG</button></div><div class="qc-status" id="qcStatus">Browse the public catalog. Sign-in is not required.</div><div class="qc-catalog" id="qcCatalog"></div><div class="qc-empty" id="qcEmpty" hidden>Nothing to show yet. Refresh the catalog or try a different search.</div><div class="qc-status">World previews open in Creator Studio. The catalog stores safe 3D scene objects; it does not run creator-uploaded scripts or publish standalone game logic.</div></div>';
+ document.body.append(panel);
+ const $=s=>panel.querySelector(s),search=$('#qcSearch'),server=$('#qcServer'),catalog=$('#qcCatalog'),empty=$('#qcEmpty'),status=$('#qcStatus');
+ server.value=localStorage.getItem('quanta_account_api_v1')||'http://localhost:8787';
+ let worlds=[];
+ function render(){
+  const q=search.value.trim().toLowerCase();
+  const filtered=worlds.filter(w=>(w.name+' '+w.ownerName+' '+w.description).toLowerCase().includes(q));
+  catalog.replaceChildren();empty.hidden=filtered.length>0;
+  filtered.forEach(world=>{
+   const card=document.createElement('article');card.className='qc-card';
+   const title=document.createElement('h3');title.textContent=world.name;
+   const meta=document.createElement('div');meta.className='qc-meta';meta.textContent='BY '+world.ownerName.toUpperCase()+' · '+world.objectCount+' OBJECTS';
+   const desc=document.createElement('p');desc.textContent=world.description||'No description provided.';
+   const open=document.createElement('button');open.type='button';open.textContent='PREVIEW IN CREATOR STUDIO';open.addEventListener('click',async()=>{
+    try{status.textContent='Loading '+world.name+'…';const base=server.value.trim();localStorage.setItem('quanta_account_api_v1',base);const detail=await requestApi('/api/worlds/'+encodeURIComponent(world.id),{method:'GET',base});panel.classList.remove('qc-open');await onPreview(detail.world)}
+    catch(error){status.textContent=error.message||'Could not load this world.'}
+   });
+   card.append(title,meta,desc,open);catalog.append(card);
+  });
+ }
+ async function refresh(){
+  status.textContent='Loading public worlds…';
+  try{const base=server.value.trim();localStorage.setItem('quanta_account_api_v1',base);const result=await requestApi('/api/worlds',{method:'GET',base});worlds=Array.isArray(result.worlds)?result.worlds:[];render();status.textContent=worlds.length+' public world'+(worlds.length===1?'':'s')+' found.'}
+  catch(error){worlds=[];render();status.textContent='Could not reach the public catalog: '+(error.message||'check the server origin and CORS settings.')}
+ }
+ function open(){onOpen();panel.classList.add('qc-open');refresh()}
+ function close(){panel.classList.remove('qc-open')}
+ button.addEventListener('click',open);
+ panel.querySelector('[data-close]').addEventListener('click',close);
+ panel.querySelector('[data-refresh]').addEventListener('click',refresh);
+ search.addEventListener('input',render);
+ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel.classList.contains('qc-open'))close()});
+ return{open,close,refresh,dispose(){close();style.remove();panel.remove();button.remove()}};
+}
