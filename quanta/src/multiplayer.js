@@ -184,7 +184,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
       const now = performance.now();
       if (now - lastSent >= 80) {
         const player = getPlayer();
-        socket.send(JSON.stringify({ type: "move", position: { x: player.position.x, y: player.position.y, z: player.position.z, yaw: getYaw() } }));
+        socket.send(JSON.stringify({ type: "move", position: { x: player.position.x, y: player.position.y, z: player.position.z, yaw: Math.atan2(Math.sin(getYaw()), Math.cos(getYaw())) } }));
         lastSent = now;
       }
     }
