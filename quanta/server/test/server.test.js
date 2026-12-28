@@ -785,7 +785,7 @@ test("account store recovers from a failed disk write and retries registration",
   await writeFile(blocker, "blocking parent path");
   const filePath = join(blocker, "accounts.json");
   const store = createAuthStore({ filePath });
-  await assert.rejects(store.register("RetryPilot", "a-long-password-for-retry"));
+  await assert.rejects(store.register("RetryPilot", "a-long-password-for-retry"), (error) => error.code === "ENOTDIR" || error.code === "ENOENT");
   await assert.rejects(store.login("RetryPilot", "a-long-password-for-retry"), (error) => error.code === "invalid_credentials");
   await rm(blocker);
   const created = await store.register("RetryPilot", "a-long-password-for-retry");
