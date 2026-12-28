@@ -53,6 +53,21 @@ test("API rate limiting caps repeated requests from one client address", async (
   assert.deepEqual(await lastResponse.json(), { error: "rate_limited" });
 });
 
+test("server rejects WebSocket connections above its global client limit", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const first = await connect(url);
+  t.after(() => first.close());
+  const second = new WebSocket(url, { origin: "http://localhost:5173" });
+  const closed = once(second, "close");
+  await once(second, "open");
+  const [code] = await closed;
+  assert.equal(code, 1013);
+  assert.equal(service.clients.size, 1);
+});
+
 test("two guest players can join a room and exchange movement", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
