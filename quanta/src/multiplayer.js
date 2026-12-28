@@ -122,7 +122,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     roster.textContent = "Players (" + names.length + "): " + names.join(" · ");
   }
   function disposeRemoteGroup(group) {
-    scene.remove(group);
+    group.parent?.remove(group);
     group.traverse((object) => {
       if (object.geometry) object.geometry.dispose();
       if (object.material) {
