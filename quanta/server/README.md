@@ -13,6 +13,16 @@ npm start
 
 The server listens on `0.0.0.0:8787` by default. Health: `http://localhost:8787/health`. WebSocket endpoint: `ws://localhost:8787/multiplayer`.
 
+## Connect from the QUANTA game
+
+1. In one terminal, run the server commands above.
+2. In another terminal, run `cd quanta && npm install && npm run dev`.
+3. Open the Vite page, choose a world, and open **MULTIPLAYER BETA**.
+4. Keep the server URL as `ws://localhost:8787/multiplayer`, use the same room code on both browsers, and press **CONNECT**.
+5. Both players must be in the same selected world. The client automatically adds a world suffix to the room so players in different worlds do not mix.
+
+For a hosted game, enter the deployed `wss://` address and configure that website's exact origin in `ALLOWED_ORIGINS` on the server.
+
 For browser connections, set `ALLOWED_ORIGINS` to a comma-separated list of exact trusted origins, for example `http://localhost:5173`. In production, configure HTTPS/WSS at the hosting proxy and set an explicit origin allowlist.
 
 ## Protocol
