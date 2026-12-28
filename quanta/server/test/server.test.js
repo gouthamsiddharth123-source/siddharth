@@ -1163,3 +1163,32 @@ test("HTTP API rejects JSON primitives and arrays as malformed request bodies", 
     assert.deepEqual(await response.json(), { error: "invalid_json" });
   }
 });
+
+ 
+test("Sky Racers rejects impossible progress jumps and lap rollback", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const first = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  const second = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => { first.close(); second.close(); });
+  const joinedA = waitForMessage(first, (m) => m.type === "joined");
+  first.send(JSON.stringify({ type: "join", room: "race-sanity", name: "Pilot A" }));
+  await joinedA;
+  const joinedB = waitForMessage(second, (m) => m.type === "joined");
+  second.send(JSON.stringify({ type: "join", room: "race-sanity", name: "Pilot B" }));
+  await joinedB;
+
+  const initial = waitForMessage(second, (m) => m.type === "race-state");
+  first.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.2, lane: 0, speed: 20, laps: 0 }));
+  assert.equal((await initial).racer.progress, 0.2);
+
+  const jumpRejected = waitForMessage(first, (m) => m.type === "error" && m.code === "race_state_rejected");
+  first.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.8, lane: 0, speed: 20, laps: 0 }));
+  assert.equal((await jumpRejected).code, "race_state_rejected");
+  assert.equal(service.rooms.get("race-sanity").racers.get([...service.rooms.get("race-sanity").keys()][0]).progress, 0.2);
+
+  const rollbackRejected = waitForMessage(first, (m) => m.type === "error" && m.code === "race_state_rejected");
+  first.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.2, lane: 0, speed: 20, laps: 0 }));
+  assert.equal((await rollbackRejected).code, "race_state_rejected");
+});
