@@ -41,7 +41,7 @@ const dataShards=[];
 for(let i=0;i<10;i++){const shard=new THREE.Mesh(new THREE.OctahedronGeometry(.8,1),shardMat);shard.position.set((i%2?1:-1)*(2+Math.random()*2),1.8+(i%3)*.6,-52+i*10);shard.userData.baseY=shard.position.y;neonWorld.add(shard);dataShards.push(shard)}
 let shardsCollected=0;
 // Sky Racers: suspended circuit, player hovercraft, gates and lap objective.
-const racerWorld=new THREE.Group();scene.add(racerWorld);racerWorld.visible=false;
+const racerWorld=new THREE.Group();racerWorld.name="QUANTA_RACER_WORLD";scene.add(racerWorld);racerWorld.visible=false;
 const trackPoints=[new THREE.Vector3(0,7,38),new THREE.Vector3(25,10,29),new THREE.Vector3(39,12,7),new THREE.Vector3(34,9,-20),new THREE.Vector3(12,8,-39),new THREE.Vector3(-18,10,-35),new THREE.Vector3(-39,13,-12),new THREE.Vector3(-35,9,18),new THREE.Vector3(-17,7,36)];
 const raceCurve=new THREE.CatmullRomCurve3(trackPoints,true,'catmullrom',.35);
 const trackMat=new THREE.MeshStandardMaterial({color:0x172a40,roughness:.48,metalness:.55});
@@ -185,7 +185,7 @@ function applySharedObjective(key){
  if(kind==='pearl'){pearlsCollected++;updateQuest('Find pearls',Math.min(pearlsCollected,8),8);if(pearlsCollected===8&&active&&selectedWorld===5)completeWorld('Ocean Quest',120)}
  if(kind==='core'){arenaCollected++;updateQuest('Collect energy cores',Math.min(arenaCollected,6),6);if(arenaCollected===6&&active&&selectedWorld===6)completeWorld('Star Arena',160)}
 }
-const multiplayer=createMultiplayerPanel({THREE,scene,root,getPlayer:()=>player,getYaw:()=>yaw,getWorld:()=>selectedWorld,getActive:()=>active,getName:()=>playerProfile.displayName,onObjectiveSnapshot:(keys)=>keys.forEach(applySharedObjective),onObjectiveCollected:(key)=>applySharedObjective(key),onBuildSnapshot:applySharedBuildSnapshot,onBuildEvent:applySharedBuildEvent});
+const multiplayer=createMultiplayerPanel({THREE,scene,root,getPlayer:()=>player,getYaw:()=>yaw,getWorld:()=>selectedWorld,getActive:()=>active,getName:()=>playerProfile.displayName,getRaceState:()=>({position:{x:vehicle.position.x,y:vehicle.position.y,z:vehicle.position.z,yaw:vehicle.rotation.y},progress:raceT,lane:raceLane,speed:raceSpeed,laps:raceLaps}),onObjectiveSnapshot:(keys)=>keys.forEach(applySharedObjective),onObjectiveCollected:(key)=>applySharedObjective(key),onBuildSnapshot:applySharedBuildSnapshot,onBuildEvent:applySharedBuildEvent});
 function savePlayerProfile(){try{localStorage.setItem(PROFILE_STORAGE_KEY,JSON.stringify(playerProfile))}catch{}}
 const profileHud=document.createElement('div');profileHud.style.cssText='position:fixed;z-index:10;right:22px;top:92px;padding:9px 13px;border:1px solid #ffffff2c;border-radius:13px;background:#081725cc;color:#eaf8ff;font:700 11px/1.5 system-ui;letter-spacing:.04em;backdrop-filter:blur(12px);display:none;pointer-events:none;text-align:right';root.appendChild(profileHud);
 const questHud=document.createElement('div');questHud.style.cssText='position:fixed;z-index:10;left:22px;top:145px;max-width:min(330px,70vw);padding:10px 14px;border:1px solid #75dfff66;border-radius:13px;background:#081725df;color:#effaff;font:700 12px/1.5 system-ui;backdrop-filter:blur(12px);display:none;pointer-events:none';root.appendChild(questHud);
