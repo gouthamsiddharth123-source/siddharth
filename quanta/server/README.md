@@ -56,6 +56,21 @@ Avatar Studio cloud profiles use version 3 and include avatar cosmetics, progres
 
 This is an initial self-hosted account/profile persistence foundation, not a production identity platform. It does not include email verification, password reset, multi-factor authentication, account recovery, session revocation across server instances, database replication, or a managed cloud deployment. Use HTTPS in production, configure persistent private storage, and complete a security review before public launch.
 
+## Creator Studio and public world publishing
+
+The browser app includes a separate 3D Creator Studio. Creators can add box, sphere, cylinder, cone and torus primitives; select and rename objects; edit position, uniform scale and colour; duplicate/delete objects; save/reopen up to 30 local projects; and import/export portable `.quanta.json` project files. A project is limited to 120 scene objects. The local showcase is browser-local and is not public.
+
+For online publishing, run this same account server and sign in from Avatar Studio. The Creator Studio has an account-server-origin field and uses these endpoints:
+
+- `GET /api/worlds` lists up to 100 public world descriptors; login is not required.
+- `GET /api/worlds/:id` returns the validated primitive scene for a public world.
+- `POST /api/worlds` with `Authorization: Bearer <token>` and JSON `{"project":{"name":"Crystal Garden","description":"A sample world","objects":[{"type":"box","name":"Starter Cube","x":0,"y":1,"z":0,"scale":1,"color":"#67dfff"}]}}` publishes a world or updates a world owned by that account.
+- `DELETE /api/worlds` with the bearer token and JSON `{"id":"<world-id>"}` unpublishes a world owned by the account.
+
+The API accepts only the five supported primitive types and bounded transforms, colours and text fields. Each account may publish up to five worlds; the catalog stores up to 500 worlds and project data is capped at 30 KiB. Published-world records are stored in the same private `QUANTA_DATA_FILE` JSON database and are included in its backups. Configure a private persistent disk before deploying; no world scripts or executable uploads are accepted.
+
+Online publishing stores and lists a 3D scene package. It does **not** turn the scene into a complete standalone Roblox-style game: there is no user scripting language, custom gameplay logic, asset marketplace, moderation/reporting queue, or automatic live-play deployment. Public worlds can be inspected and copied into Creator Studio; users cannot execute code supplied by another creator.
+
 ## Important limits
 
-The service now provides account authentication, file-backed account/profile persistence and a basic friends system. Multiplayer room state is still in memory and disappears when the server restarts. Friends cannot yet be used to launch private invites directly into a room. This beta does **not** provide server-authoritative game physics, free-text chat, moderation, abuse reporting, durable multiplayer room state, or production hosting. Preset Quick Chat is available in private and public rooms, with fixed phrases and server-enforced cooldowns; it is not a moderated free-text chat system. Private-room invitations can be created and accepted through the Friends panel, but room contents remain in memory and disappear when the server restarts. Do not use it for public production play until authorization, moderation and reporting, TLS deployment, monitoring, data protection, persistent room storage and server-authoritative gameplay are added.
+The service now provides account authentication, file-backed account/profile persistence, a friends system and a public catalog for bounded Creator Studio scene projects. Multiplayer room state is still in memory and disappears when the server restarts. Friends can send and accept private-room invitations from the Friends panel. This beta does **not** provide server-authoritative game physics, free-text chat, moderation, abuse reporting, durable multiplayer room state, or production hosting. Preset Quick Chat is available in private and public rooms, with fixed phrases and server-enforced cooldowns; it is not a moderated free-text chat system. Private-room invitations can be created and accepted through the Friends panel, but room contents remain in memory and disappear when the server restarts. Do not use it for public production play until authorization, moderation and reporting, TLS deployment, monitoring, data protection, persistent room storage and server-authoritative gameplay are added.
