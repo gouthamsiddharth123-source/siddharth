@@ -27,5 +27,11 @@ jobs:
         run: npm install
       - name: Check JavaScript syntax
         run: npm run check
+      - name: Install multiplayer server dependencies
+        run: npm --prefix server install
+      - name: Check multiplayer server syntax
+        run: npm --prefix server run check
+      - name: Test multiplayer server and protocol
+        run: npm --prefix server test
       - name: Build production bundle
         run: npm run build
