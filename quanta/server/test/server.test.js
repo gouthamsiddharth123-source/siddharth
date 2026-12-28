@@ -280,7 +280,7 @@ test("HTTP account API registers, saves, logs in and restores a cloud profile", 
   assert.equal(created.username, "CloudPilot");
   assert.equal(typeof created.token, "string");
 
-  const profile = { xp: 375, coins: 42, worldsCleared: [0, 3], displayName: "Cloud Pilot" };
+  const profile = { type: "quanta-player-profile", version: 3, xp: 375, coins: 42, worldsCleared: [0, 3], displayName: "Cloud Pilot", buildBlueprint: [{ id: "blueprint_01", x: 2, y: 0.45, z: -4, shape: 2, colour: 3 }], checkpoints: { 3: { world: 3, position: { x: 4, y: 1, z: -2 }, yaw: 0.5, pitch: 0.1, savedAt: 1700000000000 } }, bestWorldTimes: { 0: 42.7, 3: 68.2 } };
   const save = await request("/api/profile", json("PUT", { profile }, created.token));
   assert.equal(save.status, 200);
   assert.deepEqual((await save.json()).profile, profile);
