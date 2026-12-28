@@ -153,6 +153,7 @@ test("room objective snapshots have a bounded size", async (t) => {
     const collected = waitForMessage(socket, (m) => m.type === "objective-collected" && m.key === "item:" + index);
     socket.send(JSON.stringify({ type: "objective", action: "collect", key: "item:" + index }));
     await collected;
+    await new Promise((resolve) => setTimeout(resolve, 26));
   }
   const rejected = waitForMessage(socket, (m) => m.type === "error");
   socket.send(JSON.stringify({ type: "objective", action: "collect", key: "item:overflow" }));
