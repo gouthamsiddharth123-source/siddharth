@@ -1147,3 +1147,19 @@ test("community world reports are authenticated, validated, private, and persist
   database = JSON.parse(await readFile(authFilePath, "utf8"));
   assert.equal(database.worldReports.length, 0);
 });
+
+ 
+test("HTTP API rejects JSON primitives and arrays as malformed request bodies", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  for (const body of ["null", "[]", "42", '"hello"']) {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body
+    });
+    assert.equal(response.status, 400, `body ${body}`);
+    assert.deepEqual(await response.json(), { error: "invalid_json" });
+  }
+});
