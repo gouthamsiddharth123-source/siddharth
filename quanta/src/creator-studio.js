@@ -1,0 +1,124 @@
+import * as THREE from 'three';
+
+const PROJECTS_KEY='quanta_creator_projects_v1';
+const SHOWCASE_KEY='quanta_creator_showcase_v1';
+const MAX_OBJECTS=120;
+const TYPES=new Set(['box','sphere','cylinder','cone','torus']);
+const PALETTE=['#67dfff','#9d82ff','#ffb86b','#6ee7a8','#ff7ca8','#e9edf5','#5e7188','#252f45'];
+const makeId=()=>globalThis.crypto?.randomUUID?.()||('q-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10));
+const clean=(v,n)=>String(v==null?'':v).replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,n);
+const validHex=v=>typeof v==='string'&&/^#[0-9a-fA-F]{6}$/.test(v);
+const read=(key,fallback)=>{try{const v=JSON.parse(localStorage.getItem(key)||'null');return v==null?fallback:v}catch{return fallback}};
+
+export function createCreatorStudio({toast=()=>{},onOpen=()=>{}}={}){
+ const nav=document.querySelector('.nav');
+ const launch=document.createElement('button');launch.type='button';launch.id='creatorStudioTab';launch.textContent='CREATE';launch.setAttribute('aria-label','Open QUANTA Creator Studio');
+ if(nav)nav.insertBefore(launch,document.querySelector('#plusTab')||null);
+ const style=document.createElement('style');
+ style.textContent=[
+ '.qs-panel{position:fixed;z-index:80;inset:0;background:radial-gradient(ellipse at 50% 0%,#213c5d,#06111f 68%);color:#edf7ff;display:none;overflow:auto;font-family:Inter,ui-sans-serif,system-ui,sans-serif}',
+ '.qs-panel.qs-open{display:flex;flex-direction:column}.qs-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 20px;border-bottom:1px solid #ffffff20;background:#071522cc;position:sticky;top:0;z-index:3}',
+ '.qs-brand{font-weight:950;letter-spacing:.13em}.qs-sub{font-size:10px;color:#91afc3;letter-spacing:.12em;margin-top:3px}.qs-actions,.qs-toolbar{display:flex;gap:7px;flex-wrap:wrap;align-items:center}',
+ '.qs-panel button,.qs-panel input,.qs-panel select,.qs-panel textarea{font:inherit}.qs-panel button{border:1px solid #ffffff2a;background:#10243a;color:#eaf7ff;border-radius:10px;padding:9px 12px;cursor:pointer}.qs-panel button:hover{border-color:#75dcff;background:#173653}',
+ '.qs-panel button.qs-primary{background:linear-gradient(110deg,#62ddff,#9381ff);color:#08111d;border:0;font-weight:900}.qs-panel button.qs-danger{border-color:#ff718044;color:#ffabb5}',
+ '.qs-body{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px;padding:14px;min-height:0;flex:1}.qs-stage-wrap{min-width:0;display:flex;flex-direction:column;gap:10px}',
+ '.qs-stage{position:relative;min-height:420px;flex:1;border:1px solid #ffffff24;border-radius:17px;overflow:hidden;background:linear-gradient(180deg,#152a43,#071522)}.qs-stage canvas{width:100%;height:100%;display:block;touch-action:none}',
+ '.qs-stage-hint{position:absolute;left:12px;bottom:12px;padding:8px 11px;border:1px solid #ffffff20;border-radius:9px;background:#061321c9;color:#a9c8dc;font-size:10px;pointer-events:none}',
+ '.qs-side{display:flex;flex-direction:column;gap:12px;min-width:0}.qs-card{padding:13px;border:1px solid #ffffff24;border-radius:15px;background:#0b1b2bdc}.qs-card h3{font-size:11px;letter-spacing:.14em;color:#8fdfff;margin:0 0 10px}',
+ '.qs-field{display:flex;flex-direction:column;gap:5px;margin:8px 0}.qs-field label{font-size:10px;color:#9eb8ca;font-weight:800;letter-spacing:.08em}.qs-field input,.qs-field select,.qs-field textarea{width:100%;min-width:0;border:1px solid #ffffff2a;border-radius:9px;background:#061321;color:#effaff;padding:9px;outline:none}',
+ '.qs-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.qs-palette{display:flex;gap:6px;flex-wrap:wrap}.qs-swatch{width:25px;height:25px;padding:0!important;border-radius:50%!important;border:2px solid #ffffff33!important}.qs-swatch[aria-pressed=true]{outline:2px solid #fff;outline-offset:2px}',
+ '.qs-object-list{display:flex;flex-direction:column;gap:5px;max-height:170px;overflow:auto}.qs-object{display:flex;justify-content:space-between;gap:8px;text-align:left;font-size:11px;padding:8px 10px!important}.qs-object[aria-pressed=true]{border-color:#76dcff;background:#15364c}.qs-object small{color:#83abc1}.qs-status{color:#9db8c9;font-size:10px;line-height:1.5;min-height:15px}.qs-project-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px}',
+ '@media(max-width:850px){.qs-body{grid-template-columns:minmax(0,1fr) 250px}.qs-stage{min-height:350px}}',
+ '@media(max-width:680px){.qs-head{align-items:flex-start;padding:12px}.qs-head .qs-actions{justify-content:flex-end}.qs-head .qs-actions button{font-size:10px;padding:8px}.qs-body{display:flex;flex-direction:column;padding:9px}.qs-stage{height:42vh;min-height:280px;flex:none}.qs-side{display:grid;grid-template-columns:1fr 1fr}.qs-card:first-child{grid-column:1/-1}.qs-object-list{max-height:140px}.qs-sub{display:none}}'
+ ].join('');
+ document.head.appendChild(style);
+ const panel=document.createElement('section');panel.className='qs-panel';panel.id='quantaCreatorStudio';panel.setAttribute('aria-label','QUANTA Creator Studio');
+ panel.innerHTML='<div class="qs-head"><div><div class="qs-brand">QUANTA / CREATOR STUDIO</div><div class="qs-sub">BUILD A 3D SCENE · SAVE PROJECTS · SHARE A LOCAL SHOWCASE</div></div><div class="qs-actions"><button type="button" data-action="new">＋ NEW</button><button type="button" data-action="save" class="qs-primary">SAVE PROJECT</button><button type="button" data-action="export">EXPORT</button><button type="button" data-action="import">IMPORT</button><button type="button" data-action="close">✕ CLOSE</button></div></div><div class="qs-body"><div class="qs-stage-wrap"><div class="qs-toolbar"><button type="button" data-add="box">＋ CUBE</button><button type="button" data-add="sphere">＋ SPHERE</button><button type="button" data-add="cylinder">＋ CYLINDER</button><button type="button" data-add="cone">＋ CONE</button><button type="button" data-add="torus">＋ RING</button><button type="button" data-action="duplicate">DUPLICATE</button><button type="button" data-action="delete" class="qs-danger">DELETE</button><button type="button" data-action="reset-camera">RESET VIEW</button></div><div class="qs-stage" id="qsStage"><div class="qs-stage-hint">DRAG TO ORBIT · SCROLL TO ZOOM · TAP AN OBJECT TO SELECT</div></div><div class="qs-toolbar"><button type="button" data-action="test" class="qs-secondary">▶ TEST VIEW</button><button type="button" data-action="publish" class="qs-primary">PUBLISH TO LOCAL SHOWCASE</button><span class="qs-status" id="qsStatus" role="status">Ready to build.</span></div></div><aside class="qs-side"><div class="qs-card"><h3>PROJECT</h3><div class="qs-field"><label for="qsProjectName">WORLD NAME</label><input id="qsProjectName" maxlength="36" value="My First World"></div><div class="qs-field"><label for="qsDescription">DESCRIPTION</label><textarea id="qsDescription" rows="2" maxlength="180" placeholder="Describe your world"></textarea></div><div class="qs-field"><label for="qsSavedProjects">OPEN SAVED PROJECT</label><div class="qs-project-row"><select id="qsSavedProjects"><option value="">No saved projects</option></select><button type="button" data-action="open">OPEN</button></div></div><div class="qs-status" id="qsProjectInfo">Unsaved project · changes stay in this browser until saved.</div></div><div class="qs-card"><h3>OBJECT INSPECTOR</h3><div class="qs-field"><label for="qsObjectName">OBJECT NAME</label><input id="qsObjectName" maxlength="28" placeholder="Select an object" disabled></div><div class="qs-row"><div class="qs-field"><label for="qsX">X</label><input id="qsX" type="number" step=".25" min="-40" max="40" disabled></div><div class="qs-field"><label for="qsY">Y</label><input id="qsY" type="number" step=".25" min="0" max="40" disabled></div><div class="qs-field"><label for="qsZ">Z</label><input id="qsZ" type="number" step=".25" min="-40" max="40" disabled></div></div><div class="qs-field"><label for="qsScale">UNIFORM SCALE</label><input id="qsScale" type="number" min=".25" max="8" step=".25" disabled></div><div class="qs-field"><label>COLOUR</label><div class="qs-palette" id="qsPalette"></div></div><div class="qs-status">Select an object in the 3D viewport or object list to edit it.</div></div><div class="qs-card"><h3>SCENE OBJECTS <small id="qsObjectCount"></small></h3><div class="qs-object-list" id="qsObjectList"></div></div><div class="qs-card"><h3>LOCAL SHOWCASE</h3><div class="qs-status" id="qsShowcaseList">No worlds published on this browser yet.</div><div class="qs-status">Local showcase is visible only on this device. Public publishing needs a hosted QUANTA server.</div></div></aside></div>';
+ document.body.appendChild(panel);
+ const $=s=>panel.querySelector(s),stage=$('#qsStage'),status=$('#qsStatus'),projectInfo=$('#qsProjectInfo'),nameInput=$('#qsProjectName'),descriptionInput=$('#qsDescription'),projectSelect=$('#qsSavedProjects'),objectList=$('#qsObjectList'),objectCount=$('#qsObjectCount');
+ const inspectorInputs=[$('#qsObjectName'),$('#qsX'),$('#qsY'),$('#qsZ'),$('#qsScale')];
+ let renderer;
+ try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'})}catch{status.textContent='3D renderer unavailable. Enable WebGL to use Creator Studio.'}
+ if(renderer){renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setSize(800,540,false);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;stage.prepend(renderer.domElement)}
+ const scene=new THREE.Scene();scene.background=new THREE.Color(0x91b9d1);scene.fog=new THREE.Fog(0x91b9d1,45,110);
+ const camera=new THREE.PerspectiveCamera(52,1,.1,200);scene.add(new THREE.HemisphereLight(0xe1f5ff,0x53617b,2.2));
+ const sun=new THREE.DirectionalLight(0xfff0d7,3);sun.position.set(-12,20,9);sun.castShadow=true;scene.add(sun);
+ const ground=new THREE.Mesh(new THREE.PlaneGeometry(100,100),new THREE.MeshStandardMaterial({color:0x243b4b,roughness:.92}));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;ground.receiveShadow=true;scene.add(ground);
+ const grid=new THREE.GridHelper(80,80,0x5dacc4,0x35556c);grid.position.y=-.045;scene.add(grid);
+ const objectsRoot=new THREE.Group();scene.add(objectsRoot);
+ const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),center=new THREE.Vector3(0,1,0);
+ let yaw=.72,pitch=.62,distance=18,open=false,frameRequest=0,activeProjectId=null,selected=null,pointerDown=null;
+ const objects=[];
+ const geometryFor=type=>type==='sphere'?new THREE.SphereGeometry(.75,24,16):type==='cylinder'?new THREE.CylinderGeometry(.65,.65,1.5,24):type==='cone'?new THREE.ConeGeometry(.8,1.6,24):type==='torus'?new THREE.TorusGeometry(.72,.22,12,28):new THREE.BoxGeometry(1.25,1.25,1.25);
+ const descriptorFor=mesh=>({id:mesh.userData.objectId,type:mesh.userData.type,name:clean(mesh.userData.name,28)||'Object',x:Number(mesh.position.x.toFixed(3)),y:Number(mesh.position.y.toFixed(3)),z:Number(mesh.position.z.toFixed(3)),scale:Number(mesh.scale.x.toFixed(3)),color:'#'+mesh.material.color.getHexString()});
+ const makeMesh=item=>{const mesh=new THREE.Mesh(geometryFor(item.type),new THREE.MeshStandardMaterial({color:item.color,roughness:.55,metalness:.12}));mesh.position.set(item.x,item.y,item.z);mesh.scale.setScalar(item.scale);mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.objectId=item.id||makeId();mesh.userData.type=item.type;mesh.userData.name=item.name||item.type;return mesh};
+ const setStatus=s=>{status.textContent=s};
+ function normalizeProject(data){
+  if(!data||typeof data!=='object'||!Array.isArray(data.objects)||data.objects.length>MAX_OBJECTS)throw new Error('Invalid project');
+  const cleanObjects=data.objects.map(item=>{if(!item||!TYPES.has(item.type)||!validHex(item.color))throw new Error('Invalid object');if(![item.x,item.y,item.z,item.scale].every(Number.isFinite)||Math.abs(item.x)>40||item.y<0||item.y>40||Math.abs(item.z)>40||item.scale<.25||item.scale>8)throw new Error('Invalid transform');return{id:makeId(),type:item.type,name:clean(item.name,28)||item.type,x:item.x,y:item.y,z:item.z,scale:item.scale,color:item.color}});
+  return{id:makeId(),name:clean(data.name,36)||'Imported World',description:clean(data.description,180),objects:cleanObjects,updatedAt:new Date().toISOString()};
+ }
+ function readProjects(){const v=read(PROJECTS_KEY,[]);return Array.isArray(v)?v.filter(p=>p&&typeof p.id==='string'&&Array.isArray(p.objects)&&p.objects.length<=MAX_OBJECTS).slice(0,30):[]}
+ function readShowcase(){const v=read(SHOWCASE_KEY,[]);return Array.isArray(v)?v.filter(p=>p&&typeof p.id==='string').slice(0,20):[]}
+ function snapshot(){return{id:activeProjectId||makeId(),name:clean(nameInput.value,36)||'Untitled World',description:clean(descriptionInput.value,180),objects:objects.map(descriptorFor),updatedAt:new Date().toISOString()}}
+ function renderShowcase(){const list=readShowcase();$('#qsShowcaseList').textContent=list.length?list.map(p=>p.name+' · '+p.objectCount+' objects').join(' | '):'No worlds published on this browser yet.'}
+ function refreshProjectList(){const projects=readProjects();projectSelect.replaceChildren();if(!projects.length){const o=document.createElement('option');o.value='';o.textContent='No saved projects';projectSelect.append(o)}else projects.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name+' · '+p.objects.length+' objects';projectSelect.append(o)});if(activeProjectId&&projects.some(p=>p.id===activeProjectId))projectSelect.value=activeProjectId;renderShowcase()}
+ function renderObjectList(){objectList.replaceChildren();objects.forEach(mesh=>{const b=document.createElement('button');b.type='button';b.className='qs-object';b.setAttribute('aria-pressed',String(mesh===selected));const n=document.createElement('span');n.textContent=mesh.userData.name;const t=document.createElement('small');t.textContent=mesh.userData.type.toUpperCase();b.append(n,t);b.addEventListener('click',()=>selectObject(mesh));objectList.append(b)});objectCount.textContent=objects.length+'/'+MAX_OBJECTS}
+ function renderInspector(){
+  const enabled=!!selected;inspectorInputs.forEach(input=>input.disabled=!enabled);$('#qsPalette').replaceChildren();
+  PALETTE.forEach(color=>{const b=document.createElement('button');b.type='button';b.className='qs-swatch';b.style.background=color;b.setAttribute('aria-label','Set object colour '+color);b.setAttribute('aria-pressed',String(enabled&&selected.material.color.getHexString()==color.slice(1).toLowerCase()));b.addEventListener('click',()=>{if(selected){selected.material.color.set(color);renderInspector()}});$('#qsPalette').append(b)});
+  if(selected){$('#qsObjectName').value=selected.userData.name;$('#qsX').value=selected.position.x.toFixed(2);$('#qsY').value=selected.position.y.toFixed(2);$('#qsZ').value=selected.position.z.toFixed(2);$('#qsScale').value=selected.scale.x.toFixed(2)}
+  else{$('#qsObjectName').value='';['#qsX','#qsY','#qsZ','#qsScale'].forEach(s=>$(s).value='')}
+  renderObjectList();
+ }
+ function selectObject(mesh){selected=mesh||null;renderInspector()}
+ function syncInspector(){if(!selected)return;selected.userData.name=clean($('#qsObjectName').value,28)||selected.userData.type;selected.position.x=THREE.MathUtils.clamp(Number($('#qsX').value)||0,-40,40);selected.position.y=THREE.MathUtils.clamp(Number($('#qsY').value)||0,0,40);selected.position.z=THREE.MathUtils.clamp(Number($('#qsZ').value)||0,-40,40);selected.scale.setScalar(THREE.MathUtils.clamp(Number($('#qsScale').value)||1,.25,8));renderObjectList()}
+ inspectorInputs.forEach(input=>input.addEventListener('change',syncInspector));
+ function addObject(type,data={}){
+  if(!TYPES.has(type)||objects.length>=MAX_OBJECTS){setStatus(objects.length>=MAX_OBJECTS?'Object limit reached (120).':'Unsupported object type.');return}
+  const item={id:makeId(),type,name:clean(data.name||(type[0].toUpperCase()+type.slice(1)+' '+(objects.length+1)),28),x:THREE.MathUtils.clamp(Number(data.x)||0,-40,40),y:THREE.MathUtils.clamp(Number(data.y)||.8,0,40),z:THREE.MathUtils.clamp(Number(data.z)||0,-40,40),scale:THREE.MathUtils.clamp(Number(data.scale)||1,.25,8),color:validHex(data.color)?data.color:PALETTE[objects.length%PALETTE.length]};
+  const mesh=makeMesh(item);objectsRoot.add(mesh);objects.push(mesh);selectObject(mesh);setStatus(item.name+' added.');
+ }
+ function clearObjects(){while(objects.length){const mesh=objects.pop();objectsRoot.remove(mesh);mesh.geometry.dispose();mesh.material.dispose()}selected=null;renderInspector()}
+ function saveProject(){
+  const project=snapshot(),projects=readProjects(),index=projects.findIndex(p=>p.id===activeProjectId);
+  if(index>=0)projects[index]=project;else{if(projects.length>=30)projects.pop();activeProjectId=project.id;projects.unshift(project)}
+  try{localStorage.setItem(PROJECTS_KEY,JSON.stringify(projects));projectInfo.textContent='Saved locally · '+project.objects.length+' scene objects.';setStatus('Saved "'+project.name+'" on this browser.');refreshProjectList()}catch{setStatus('Save failed. Browser storage may be full or disabled.')}
+ }
+ function loadProject(project){
+  const cleanProject=normalizeProject(project);clearObjects();cleanProject.objects.forEach(item=>{const mesh=makeMesh(item);objectsRoot.add(mesh);objects.push(mesh)});
+  activeProjectId=project.id||cleanProject.id;nameInput.value=cleanProject.name;descriptionInput.value=cleanProject.description;projectInfo.textContent='Opened local project · '+objects.length+' scene objects.';renderInspector();setStatus('Opened "'+cleanProject.name+'".');
+ }
+ function deleteSelected(){if(!selected){setStatus('Select an object first.');return}const i=objects.indexOf(selected);if(i>=0)objects.splice(i,1);objectsRoot.remove(selected);selected.geometry.dispose();selected.material.dispose();selected=null;renderInspector();setStatus('Object deleted.')}
+ function duplicateSelected(){if(!selected||objects.length>=MAX_OBJECTS){setStatus(selected?'Object limit reached.':'Select an object first.');return}const item=descriptorFor(selected);item.id=makeId();item.name=clean(item.name+' Copy',28);item.x=THREE.MathUtils.clamp(item.x+1.5,-40,40);const mesh=makeMesh(item);objectsRoot.add(mesh);objects.push(mesh);selectObject(mesh);setStatus('Object duplicated.')}
+ function publishLocal(){saveProject();const p=snapshot(),list=readShowcase().filter(x=>x.id!==p.id);list.unshift({id:p.id,name:p.name,description:p.description,objectCount:p.objects.length,publishedAt:new Date().toISOString(),project:p});try{localStorage.setItem(SHOWCASE_KEY,JSON.stringify(list.slice(0,20)));renderShowcase();setStatus('Saved to this browser’s local showcase. Not public online.')}catch{setStatus('Local publish failed. Browser storage may be full.' )}}
+ function exportProject(){const p=snapshot(),blob=new Blob([JSON.stringify({format:'quanta-creator-project',version:1,project:p},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=p.name.replace(/[^a-z0-9-_]+/gi,'-').slice(0,36)+'.quanta.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);setStatus('Project exported as a portable QUANTA file.')}
+ const importInput=document.createElement('input');importInput.type='file';importInput.accept='.json,application/json';importInput.hidden=true;
+ importInput.addEventListener('change',()=>{const file=importInput.files&&importInput.files[0];importInput.value='';if(!file)return;if(file.size>200000){setStatus('Import rejected: file exceeds 200 KB.');return}const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(String(reader.result||''));if(data.format!=='quanta-creator-project'||data.version!==1)throw new Error('Unknown format');loadProject(data.project);activeProjectId=null;setStatus('Imported. Save this project to add it to your local library.')}catch{setStatus('Import rejected: file is invalid or unsupported.')}};reader.onerror=()=>setStatus('Could not read the selected file.');reader.readAsText(file)});
+ panel.append(importInput);
+ function updateCamera(){const c=Math.cos(pitch);camera.position.set(distance*c*Math.sin(yaw),1+distance*Math.sin(pitch),distance*c*Math.cos(yaw));camera.lookAt(center)}
+ function resize(){if(!renderer)return;const r=stage.getBoundingClientRect();renderer.setSize(Math.max(1,r.width),Math.max(1,r.height),false);camera.aspect=Math.max(1,r.width)/Math.max(1,r.height);camera.updateProjectionMatrix()}
+ function renderLoop(){if(!open||!renderer)return;updateCamera();renderer.render(scene,camera);frameRequest=requestAnimationFrame(renderLoop)}
+ function openStudio(){onOpen();panel.classList.add('qs-open');open=true;refreshProjectList();resize();cancelAnimationFrame(frameRequest);renderLoop()}
+ function closeStudio(){panel.classList.remove('qs-open');open=false;cancelAnimationFrame(frameRequest)}
+ function newProject(){if(objects.length&&!window.confirm('Start a new world? Save your current project first to keep it.'))return;clearObjects();activeProjectId=null;nameInput.value='My First World';descriptionInput.value='';projectInfo.textContent='New unsaved project.';setStatus('New project created.')}
+ function openSaved(){const p=readProjects().find(x=>x.id===projectSelect.value);if(!p){setStatus('Choose a saved project first.');return}loadProject(p)}
+ function toggleTestView(){const b=panel.querySelector('[data-action="test"]'),testing=b.dataset.testing==='true';b.dataset.testing=String(!testing);b.textContent=testing?'▶ TEST VIEW':'✕ EXIT TEST VIEW';setStatus(testing?'Returned to editor.':'Test view active. Your scene is unchanged.')}
+ panel.addEventListener('click',event=>{
+  const add=event.target.closest('[data-add]');if(add){addObject(add.dataset.add);return}
+  const action=event.target.closest('[data-action]')?.dataset.action;if(!action)return;
+  if(action==='close')closeStudio();else if(action==='new')newProject();else if(action==='save')saveProject();else if(action==='export')exportProject();else if(action==='import')importInput.click();else if(action==='open')openSaved();else if(action==='duplicate')duplicateSelected();else if(action==='delete')deleteSelected();else if(action==='publish')publishLocal();else if(action==='reset-camera'){yaw=.72;pitch=.62;distance=18;setStatus('Camera reset.')}else if(action==='test')toggleTestView();
+ });
+ nameInput.addEventListener('blur',()=>{nameInput.value=clean(nameInput.value,36)||'Untitled World'});descriptionInput.addEventListener('blur',()=>{descriptionInput.value=clean(descriptionInput.value,180)});
+ if(renderer){
+  renderer.domElement.addEventListener('pointerdown',event=>{pointerDown={x:event.clientX,y:event.clientY,moved:false};renderer.domElement.setPointerCapture(event.pointerId)});
+  renderer.domElement.addEventListener('pointermove',event=>{if(!pointerDown)return;const dx=event.clientX-pointerDown.x,dy=event.clientY-pointerDown.y;if(Math.abs(dx)+Math.abs(dy)>3)pointerDown.moved=true;if(pointerDown.moved){yaw-=dx*.006;pitch=THREE.MathUtils.clamp(pitch+dy*.004,-.15,1.15);pointerDown.x=event.clientX;pointerDown.y=event.clientY}});
+  renderer.domElement.addEventListener('pointerup',event=>{if(pointerDown&&!pointerDown.moved){const r=renderer.domElement.getBoundingClientRect();pointer.x=(event.clientX-r.left)/r.width*2-1;pointer.y=-(event.clientY-r.top)/r.height*2+1;raycaster.setFromCamera(pointer,camera);const hit=raycaster.intersectObjects(objects,false)[0];selectObject(hit?hit.object:null)}pointerDown=null});
+  renderer.domElement.addEventListener('pointercancel',()=>{pointerDown=null});
+  renderer.domElement.addEventListener('wheel',event=>{event.preventDefault();distance=THREE.MathUtils.clamp(distance+Math.sign(event.deltaY)*1.5,7,45)},{passive:false});
+ }
+ refreshProjectList();renderInspector();launch.addEventListener('click',openStudio);
+ window.addEventListener('keydown',event=>{if(event.key==='Escape'&&open)closeStudio()});window.addEventListener('resize',()=>{if(open)resize()});
+ addObject('box',{x:0,y:.8,z:0,name:'Starter Cube',color:'#67dfff'});setStatus(renderer?'Studio ready. Add objects to start building.':'WebGL is required for 3D editing.');
+ return{open:openStudio,close:closeStudio,save:saveProject,dispose(){closeStudio();renderer?.dispose();style.remove();panel.remove();launch.remove()}};
+}
