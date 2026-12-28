@@ -10,7 +10,7 @@ export function createCommunityWorlds({requestApi,getApiBase,onOpen=()=>{},onPre
  '.qc-tools{display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,1fr) auto;gap:9px;align-items:end;padding:14px;border:1px solid #ffffff20;border-radius:16px;background:#0b1b2bdc}',
  '.qc-field{display:flex;flex-direction:column;gap:5px}.qc-field label{color:#9db8ca;font-size:10px;font-weight:800;letter-spacing:.09em}.qc-field input{width:100%;min-width:0;padding:11px;border:1px solid #ffffff2b;border-radius:10px;background:#061321;color:white}',
  '.qc-panel button{border:1px solid #ffffff28;background:#10263c;color:#edf7ff;border-radius:10px;padding:10px 14px;cursor:pointer;font:inherit}.qc-panel button:hover{border-color:#7bdfff}.qc-catalog{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:12px;margin-top:17px}',
- '.qc-card{padding:17px;border:1px solid #ffffff24;border-radius:16px;background:linear-gradient(145deg,#132a41,#081727);min-height:180px;display:flex;flex-direction:column;gap:9px}.qc-card h3{font-size:18px;margin:0}.qc-card p{margin:0;color:#aec4d4;font-size:12px;line-height:1.5;flex:1}.qc-meta{font-size:10px;color:#80d7f1;letter-spacing:.07em}.qc-empty{margin-top:16px;padding:25px;border:1px dashed #ffffff3b;border-radius:15px;color:#a9c2d2;text-align:center;line-height:1.6}.qc-status{font-size:11px;color:#a5bdce;line-height:1.6;margin-top:11px}',
+ '.qc-card{padding:17px;border:1px solid #ffffff24;border-radius:16px;background:linear-gradient(145deg,#132a41,#081727);min-height:180px;display:flex;flex-direction:column;gap:9px}.qc-cover{width:100%;aspect-ratio:16/9;object-fit:cover;border:1px solid #ffffff25;border-radius:11px;background:#071522}.qc-card h3{font-size:18px;margin:0}.qc-card p{margin:0;color:#aec4d4;font-size:12px;line-height:1.5;flex:1}.qc-meta{font-size:10px;color:#80d7f1;letter-spacing:.07em}.qc-empty{margin-top:16px;padding:25px;border:1px dashed #ffffff3b;border-radius:15px;color:#a9c2d2;text-align:center;line-height:1.6}.qc-status{font-size:11px;color:#a5bdce;line-height:1.6;margin-top:11px}',
  '@media(max-width:700px){.qc-head{padding:12px}.qc-title{font-size:18px}.qc-content{width:calc(100% - 18px);margin-top:14px}.qc-tools{grid-template-columns:1fr}.qc-tools button{width:100%}.qc-catalog{grid-template-columns:1fr}}'
  ].join('');
  document.head.appendChild(style);
@@ -33,6 +33,8 @@ export function createCommunityWorlds({requestApi,getApiBase,onOpen=()=>{},onPre
     try{status.textContent='Loading '+world.name+'…';const base=server.value.trim();localStorage.setItem('quanta_account_api_v1',base);const detail=await requestApi('/api/worlds/'+encodeURIComponent(world.id),{method:'GET',base});panel.classList.remove('qc-open');await onPreview(detail.world)}
     catch(error){status.textContent=error.message||'Could not load this world.'}
    });
+   const thumbnail=world.thumbnail;
+   if(typeof thumbnail==='string'&&thumbnail.length<=9000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(thumbnail)){const image=document.createElement('img');image.className='qc-cover';image.loading='lazy';image.alt=world.name+' scene preview';image.src=thumbnail;card.append(image)}
    card.append(title,meta,desc,open);catalog.append(card);
   });
  }
