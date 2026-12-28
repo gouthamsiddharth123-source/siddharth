@@ -30,7 +30,7 @@ For local development, the server allows `http://localhost:5173` and `http://127
 
 ## Avatar Studio
 
-Avatar Studio includes twelve character choices: Explorer, Fox, Dragon, Robot, Panda, Unicorn, Wolf, Frog, Cat, Shark, Octopus and Dinosaur. Four profile frames are available. Avatar selection is retained in the local player profile, included in profile backups and restored through the account cloud profile.
+Avatar Studio includes twelve character choices: Explorer, Fox, Dragon, Robot, Panda, Unicorn, Wolf, Frog, Cat, Shark, Octopus and Dinosaur, with a random "Surprise Me" picker and four profile frames. Saving an avatar retains it in the local player profile, includes it in profile backups and queues an account cloud-profile sync when signed in. The QUANTA Plus preview links directly to Avatar Studio. Plus is still pre-launch: the page only saves a local billing preference, with no checkout or active membership.
 
 ## Worlds and controls
 
