@@ -437,7 +437,7 @@ test("friends API persists requests, acceptance, and mutual removal", async (t) 
   const removed = await fetch(base + "/api/friends", {
     method: "DELETE",
     headers: { "content-type": "application/json", authorization: "Bearer " + alice.token },
-    body: JSON.stringify({ friendId: bobFriends.friends[0].id })
+    body: JSON.stringify({ friendId: request.to.id })
   });
   assert.equal(removed.status, 200);
   assert.deepEqual((await (await fetch(base + "/api/friends", { headers: { authorization: "Bearer " + alice.token } })).json()).friends, []);
