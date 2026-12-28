@@ -314,3 +314,49 @@ test("HTTP account API rejects unauthenticated profile writes and oversized bodi
   const oversized = await fetch(base + "/api/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "Pilot", password: "x".repeat(41000) }) });
   assert.equal(oversized.status, 413);
 });
+
+
+test("account API sends CORS headers only to configured origins", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-cors-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json") });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const base = `http://127.0.0.1:${address.port}`;
+  const allowedOrigin = "http://localhost:5173";
+  const allowedPreflight = await fetch(base + "/api/profile", {
+    method: "OPTIONS",
+    headers: {
+      origin: allowedOrigin,
+      "access-control-request-method": "PUT",
+      "access-control-request-headers": "authorization,content-type"
+    }
+  });
+  assert.equal(allowedPreflight.status, 204);
+  assert.equal(allowedPreflight.headers.get("access-control-allow-origin"), allowedOrigin);
+  assert.match(allowedPreflight.headers.get("access-control-allow-methods") || "", /PUT/);
+  assert.match(allowedPreflight.headers.get("access-control-allow-headers") || "", /Authorization/);
+
+  const registration = await fetch(base + "/api/register", {
+    method: "POST",
+    headers: { origin: allowedOrigin, "content-type": "application/json" },
+    body: JSON.stringify({ username: "CorsPilot", password: "a-long-cors-password-123" })
+  });
+  assert.equal(registration.status, 201);
+  assert.equal(registration.headers.get("access-control-allow-origin"), allowedOrigin);
+
+  const rejectedPreflight = await fetch(base + "/api/profile", {
+    method: "OPTIONS",
+    headers: { origin: "https://untrusted.example", "access-control-request-method": "GET" }
+  });
+  assert.equal(rejectedPreflight.status, 403);
+  assert.equal(rejectedPreflight.headers.get("access-control-allow-origin"), null);
+
+  const rejectedRequest = await fetch(base + "/api/login", {
+    method: "POST",
+    headers: { origin: "https://untrusted.example", "content-type": "application/json" },
+    body: JSON.stringify({ username: "CorsPilot", password: "a-long-cors-password-123" })
+  });
+  assert.equal(rejectedRequest.status, 403);
+  assert.deepEqual(await rejectedRequest.json(), { error: "origin_not_allowed" });
+});
