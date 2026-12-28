@@ -216,7 +216,8 @@ test("Build Lab rejects invalid block geometry and enforces the room block limit
   assert.equal(service.rooms.get("build-limit").buildBlocks.size, 48);
 });
 
-\ntest("Sky Racers state is relayed and included for late joiners", async (t) => {
+
+test("Sky Racers state is relayed and included for late joiners", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
   t.after(() => service.close());
