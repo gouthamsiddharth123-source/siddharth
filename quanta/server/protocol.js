@@ -1,6 +1,7 @@
 export const ROOM_ID_PATTERN = /^[a-z0-9][a-z0-9-]{2,23}$/;
 export const MAX_PLAYERS_PER_ROOM = 16;
 export const MAX_COORDINATE = 200;
+export const OBJECTIVE_KEY_PATTERN = /^[a-z0-9][a-z0-9:_-]{2,63}$/;
 
 export function normalizeRoomId(value) {
   if (typeof value !== "string") return null;
@@ -35,6 +36,10 @@ export function parseClientMessage(raw) {
     if (message.type === "move") {
       const position = normalizeMovement(message.position);
       return position ? { type: "move", position } : null;
+    }
+    if (message.type === "objective") {
+      if (message.action !== "collect" || typeof message.key !== "string" || !OBJECTIVE_KEY_PATTERN.test(message.key)) return null;
+      return { type: "objective", action: "collect", key: message.key };
     }
     if (message.type === "leave") return { type: "leave" };
     return null;
