@@ -797,7 +797,11 @@ test("published creator worlds are public, editable by owners, and removable", a
   const outsider = await register("WorldVisitor");
   const project = { name: "Crystal Garden", description: "A tiny test scene", genre: "Adventure", thumbnail: "data:image/jpeg;base64,ZmFrZQ==", objects: [
     { type: "box", name: "Starter Cube", x: 0, y: 1, z: 0, scale: 1, rotationY: 90, color: "#67dfff" },
-    { type: "sphere", name: "Moon", x: 2, y: 2, z: -1, scale: 1.5, rotationY: 45, color: "#ffb86b" }
+    { type: "sphere", name: "Moon", x: 2, y: 2, z: -1, scale: 1.5, rotationY: 45, color: "#ffb86b" },
+    { type: "spawn", name: "Spawn Point", x: 0, y: 1, z: 4, scale: 1, rotationY: 0, color: "#6ee7a8" },
+    { type: "checkpoint", name: "Middle Checkpoint", x: 0, y: 1, z: -6, scale: 1, rotationY: 0, color: "#9d82ff" },
+    { type: "star", name: "Collectible Star", x: 1, y: 1.2, z: -10, scale: 1, rotationY: 30, color: "#ffb86b" },
+    { type: "goal", name: "Finish Gate", x: 0, y: 2, z: -14, scale: 1, rotationY: 0, color: "#67dfff" }
   ] };
   const publish = await fetch(base + "/api/worlds", {
     method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
@@ -806,7 +810,7 @@ test("published creator worlds are public, editable by owners, and removable", a
   assert.equal(publish.status, 201);
   const published = (await publish.json()).world;
   assert.equal(published.name, "Crystal Garden");
-  assert.equal(published.objectCount, 2);
+  assert.equal(published.objectCount, 6);
 
   const catalog = await fetch(base + "/api/worlds");
   assert.equal(catalog.status, 200);
@@ -817,9 +821,13 @@ test("published creator worlds are public, editable by owners, and removable", a
   const detail = await fetch(base + "/api/worlds/" + published.id);
   assert.equal(detail.status, 200);
   const detailWorld = (await detail.json()).world;
-  assert.deepEqual(detailWorld.objects.map((item) => item.type), ["box", "sphere"]);
+  assert.deepEqual(detailWorld.objects.map((item) => item.type), ["box", "sphere", "spawn", "checkpoint", "star", "goal"]);
   assert.equal(detailWorld.objects[0].rotationY, 90);
   assert.equal(detailWorld.objects[1].rotationY, 45);
+  assert.equal(detailWorld.objects[2].name, "Spawn Point");
+  assert.equal(detailWorld.objects[3].name, "Middle Checkpoint");
+  assert.equal(detailWorld.objects[4].name, "Collectible Star");
+  assert.equal(detailWorld.objects[5].name, "Finish Gate");
   assert.equal(detailWorld.thumbnail, project.thumbnail);
   assert.equal(detailWorld.genre, "Adventure");
 
@@ -836,6 +844,12 @@ test("published creator worlds are public, editable by owners, and removable", a
   });
   assert.equal(invalid.status, 400);
   assert.equal((await invalid.json()).error, "invalid_creator_object");
+  const unsupportedType = await fetch(base + "/api/worlds", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
+    body: JSON.stringify({ project: { ...project, objects: [{ type: "script", x: 0, y: 1, z: 0, scale: 1, color: "#ffffff" }] } })
+  });
+  assert.equal(unsupportedType.status, 400);
+  assert.equal((await unsupportedType.json()).error, "invalid_creator_object");
   const invalidRotation = await fetch(base + "/api/worlds", {
     method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
     body: JSON.stringify({ project: { ...project, objects: [{ type: "box", x: 0, y: 1, z: 0, scale: 1, rotationY: 361, color: "#ffffff" }] } })
