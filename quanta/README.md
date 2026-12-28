@@ -36,7 +36,7 @@ The hub includes Crystal Islands, Neon City, Sky Racers, Wild Frontier, Dungeon 
 
 Open **CREATE** from the hub. The editor supports 3D boxes, spheres, cylinders, cones and rings; viewport selection; object naming; position, uniform scale and Y-rotation controls; direct drag movement across the ground plane or vertically; optional half-unit grid snapping; duplication and deletion; local project save/reopen; JSON project import/export; and a third-person playtest mode with collision against placed objects. Projects have a 120-object limit and can be stored in a local showcase.
 
-Sign in and configure the account server origin to use **PUBLISH ONLINE**. Public worlds can be discovered in **COMMUNITY** with generated compressed scene thumbnails. The public catalog stores bounded scene descriptions and primitive transforms (including Y rotation), not creator-provided executable scripts. Opening another creator's world loads a copy in the editor. Each account can publish up to five worlds.
+Sign in and configure the account server origin to use **PUBLISH ONLINE**. Public worlds can be discovered in **COMMUNITY** with generated compressed scene thumbnails, search and browser-saved bookmarks. The public catalog stores bounded scene descriptions and primitive transforms (including Y rotation), not creator-provided executable scripts. Opening another creator's world loads a copy in the editor. Each account can publish up to five worlds.
 
 ## Current boundaries
 
