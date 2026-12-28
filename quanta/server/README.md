@@ -27,7 +27,7 @@ For browser connections, set `ALLOWED_ORIGINS` to a comma-separated list of exac
 
 ## Protocol
 
-Send `{"type":"join","room":"room-123","name":"Pilot"}`, then send movement messages as `{"type":"move","position":{"x":0,"y":0,"z":0,"yaw":0}}`. Send `{"type":"leave"}` to leave. The server sends `joined`, `player-joined`, `player-moved`, `player-left` and structured `error` events.
+Send `{"type":"join","room":"room-123","name":"Pilot"}`, then send movement messages as `{"type":"move","position":{"x":0,"y":0,"z":0,"yaw":0}}`. Send `{"type":"leave"}` to leave. The server sends `joined`, `player-joined`, `player-moved`, `player-left` and structured `error` events. A room member can also send `{"type":"objective","action":"collect","key":"world0:crystal:1"}`. Valid objective keys are recorded once per room and broadcast as `objective-collected`; repeats receive `objective-already-collected`. The `joined` event includes an `objectives` array so later joiners can restore the room snapshot. This is a synchronization primitive only: it does not award XP or coins and does not verify that a player legitimately reached an objective.
 
 ## Important limits
 
