@@ -265,7 +265,7 @@ test("HTTP account API registers, saves, logs in and restores a cloud profile", 
   const authFilePath = join(directory, "accounts.json");
   const service = createMultiplayerServer({ authFilePath });
   const address = await service.listen();
-  t.after(() => service.close());
+  t.after(() => service.httpServer.listening ? service.close() : undefined);
   const base = `http://127.0.0.1:${address.port}`;
   const request = (path, options = {}) => fetch(base + path, options);
   const json = (method, body, token) => ({
