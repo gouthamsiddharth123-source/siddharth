@@ -33,7 +33,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     if (!client.room) return;
     const room = rooms.get(client.room);
     if (room) {
-      room.delete(client.id);
+      room.delete(client.id);\n      room.racers?.delete(client.id);
       for (const peer of room.values()) send(peer.socket, { type: "player-left", id: client.id });
       if (room.size === 0) rooms.delete(client.room);
     }
@@ -70,7 +70,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           if (rooms.size >= MAX_ROOMS) { send(socket, { type: "error", code: "server_full" }); return; }
           room = new Map();
           room.objectives = new Set();
-          room.buildBlocks = new Map();
+          room.buildBlocks = new Map();\n          room.racers = new Map();
           rooms.set(message.room, room);
         }
         if (room.size >= MAX_PLAYERS_PER_ROOM) { send(socket, { type: "error", code: "room_full" }); if (!room.size) rooms.delete(message.room); return; }
@@ -78,7 +78,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         client.name = normalizeDisplayName(message.name);
         client.position = { x: 0, y: 0, z: 0, yaw: 0 };
         room.set(client.id, client);
-        send(socket, { type: "joined", room: client.room, selfId: client.id, players: [...room.values()].filter((peer) => peer !== client).map(({ id, name, position }) => ({ id, name, position })), objectives: [...room.objectives], buildBlocks: [...room.buildBlocks.values()] });
+        send(socket, { type: "joined", room: client.room, selfId: client.id, players: [...room.values()].filter((peer) => peer !== client).map(({ id, name, position }) => ({ id, name, position })), objectives: [...room.objectives], buildBlocks: [...room.buildBlocks.values()], racePlayers: [...room.racers.values()].filter((racer) => racer.id !== client.id) });
         for (const peer of room.values()) if (peer !== client) send(peer.socket, { type: "player-joined", player: { id: client.id, name: client.name, position: client.position } });
         return;
       }
@@ -112,7 +112,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           return;
         }
       }
-      if (message.type === "move") {
+      if (message.type === "race") {\n        if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }\n        const room = rooms.get(client.room);\n        if (!room) return;\n        const state = { id: client.id, name: client.name, position: message.position, progress: message.progress, lane: message.lane, speed: message.speed, laps: message.laps };\n        room.racers.set(client.id, state);\n        for (const peer of room.values()) if (peer !== client) send(peer.socket, { type: "race-state", racer: state });\n        return;\n      }\n      if (message.type === "move") {
         if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
         client.position = message.position;
         const room = rooms.get(client.room);
