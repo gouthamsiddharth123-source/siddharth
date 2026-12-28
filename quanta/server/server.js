@@ -134,7 +134,8 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       if (message.type === "join") {
         let account = null;
         if (message.token) {
-          account = await authStore.getAccount(message.token);
+          try { account = await authStore.getAccount(message.token); }
+          catch { send(socket, { type: "error", code: "account_verification_unavailable" }); return; }
           if (!account) { send(socket, { type: "error", code: "account_session_invalid" }); return; }
         }
         leaveRoom(client);
