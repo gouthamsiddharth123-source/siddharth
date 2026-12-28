@@ -64,7 +64,12 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
   button.addEventListener("click", () => { panel.style.display = panel.style.display === "none" ? "block" : "none"; });
 
   function updateRoster() {
-    roster.textContent = "Players in room: " + (joined ? remotes.size + 1 : 0);
+    if (!joined) {
+      roster.textContent = "Players in room: 0";
+      return;
+    }
+    const names = [String(getName() || "You").slice(0, 20), ...[...remotes.values()].map((remote) => remote.name || "Guest")];
+    roster.textContent = "Players (" + names.length + "): " + names.join(" · ");
   }
   function removeRemote(id) {
     const entry = remotes.get(id);
