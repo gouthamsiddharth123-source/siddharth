@@ -514,7 +514,9 @@ test("private friend rooms require an accepted invitation and reject outsiders",
   const requestData = await request.json();
   const acceptedFriendship = await api("/api/friends/respond", friend.token, "POST", { requestId: requestData.request.id, accept: true });
   assert.equal(acceptedFriendship.status, 200);
-  const inviteResponse = await api("/api/room-invites", owner.token, "POST", { friendId: friend.account.id, room: "private-room-w0" });
+  const ownerFriends = await api("/api/friends", owner.token);
+  const friendId = (await ownerFriends.json()).friends[0].id;
+  const inviteResponse = await api("/api/room-invites", owner.token, "POST", { friendId, room: "private-room-w0" });
   assert.equal(inviteResponse.status, 201);
   const invite = (await inviteResponse.json()).invite;
   const pending = await api("/api/room-invites", friend.token);
