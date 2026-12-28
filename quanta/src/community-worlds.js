@@ -35,7 +35,7 @@ export function createCommunityWorlds({requestApi,getApiBase,onOpen=()=>{},onPre
     catch(error){status.textContent=error.message||'Could not load this world.'}
    });
    const thumbnail=world.thumbnail;
-   if(typeof thumbnail==='string'&&thumbnail.length<=9000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(thumbnail)){const image=document.createElement('img');image.className='qc-cover';image.loading='lazy';image.alt=world.name+' scene preview';image.src=thumbnail;card.append(image)}
+   if(typeof thumbnail==='string'&&thumbnail.length<=5000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(thumbnail)){const image=document.createElement('img');image.className='qc-cover';image.loading='lazy';image.alt=world.name+' scene preview';image.src=thumbnail;card.append(image)}
    const save=document.createElement('button');save.type='button';save.textContent=savedIds.has(world.id)?'★ SAVED':'☆ SAVE WORLD';save.setAttribute('aria-pressed',String(savedIds.has(world.id)));
    save.addEventListener('click',()=>{if(savedIds.has(world.id))savedIds.delete(world.id);else savedIds.add(world.id);try{localStorage.setItem(SAVED_KEY,JSON.stringify([...savedIds].slice(0,500)))}catch{status.textContent='Could not save this bookmark. Browser storage may be full.'}save.textContent=savedIds.has(world.id)?'★ SAVED':'☆ SAVE WORLD';save.setAttribute('aria-pressed',String(savedIds.has(world.id)));if(savedOnly)render()});
    card.append(title,meta,desc,save,open);catalog.append(card);
