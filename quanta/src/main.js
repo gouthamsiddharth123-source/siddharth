@@ -290,8 +290,97 @@ function updateRunTimer(){const elapsed=runStartedAt?(Date.now()-runStartedAt)/1
 function saveBestRunTime(){if(!runStartedAt)return;const elapsed=(Date.now()-runStartedAt)/1000;const previous=Number(bestWorldTimes[selectedWorld]);const isRecord=!previous||elapsed<previous;if(isRecord){bestWorldTimes[selectedWorld]=elapsed;try{localStorage.setItem(BEST_TIME_KEY,JSON.stringify(bestWorldTimes))}catch{}}runStartedAt=0;updateRunTimer();if(isRecord)toast('NEW PERSONAL BEST · '+formatGameTime(elapsed))}
 function updateDailyHud(){dailyHud.textContent=playerProfile.dailyClaimed?'DAILY MISSION COMPLETE · +75 XP · +25 COINS':'DAILY MISSION · Visit 2 different worlds · '+Math.min(2,playerProfile.dailyWorlds.length)+'/2'}
 updateDailyHud();
+const ACCOUNT_SESSION_KEY='quanta_account_session_v1',ACCOUNT_API_KEY='quanta_account_api_v1';
+let accountSession=null,accountSessionVerified=false;
+try{const saved=JSON.parse(sessionStorage.getItem(ACCOUNT_SESSION_KEY)||'null');if(saved&&typeof saved.token==='string'&&/^[A-Za-z0-9_-]{30,80}$/.test(saved.token)&&typeof saved.username==='string')accountSession=saved}catch{}
+function resolveAccountApiRoot(value){
+ const url=new URL(value);
+ if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.pathname!=='/'||url.search||url.hash)throw new Error('Use a server origin such as http://localhost:8787');
+ return url.origin;
+}
+async function accountApiRequest(path,{base,token,method='GET',body}={}){
+ const apiRoot=resolveAccountApiRoot(base||localStorage.getItem(ACCOUNT_API_KEY)||'http://localhost:8787');
+ const headers={};if(body!==undefined)headers['content-type']='application/json';if(token)headers.authorization='Bearer '+token;
+ let response;
+ try{response=await fetch(apiRoot+path,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)})})}
+ catch{throw new Error('Cannot reach the account server. Check its URL, hosting and allowed browser origins.')}
+ const payload=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(({invalid_username:'Username must be 3–20 letters, numbers or underscores.',invalid_password:'Password must be 12–128 characters.',username_unavailable:'That username is already taken.',invalid_credentials:'Username or password is incorrect.',unauthorized:'Your session expired. Sign in again.',rate_limited:'Too many requests. Try again later.',origin_not_allowed:'This website is not in the server ALLOWED_ORIGINS list.',profile_too_large:'Cloud profile is too large.'})[payload.error]||payload.error||('Account request failed ('+response.status+')'));
+ return payload;
+}
+function rememberAccountSession(value){accountSession=value;accountSessionVerified=true;try{sessionStorage.setItem(ACCOUNT_SESSION_KEY,JSON.stringify(value))}catch{}}
+function clearAccountSession(){accountSession=null;accountSessionVerified=false;try{sessionStorage.removeItem(ACCOUNT_SESSION_KEY)}catch{}}
+function applyCloudCosmetics(cloud){
+ const avatars=['🧑‍🚀','🦊','🐉','🤖','🐼','🦄','🐺','🐸'],frames=['aurora','solar','nebula','frost'];
+ if(!cloud||cloud.type!=='quanta-cosmetics'||cloud.version!==1||typeof cloud.displayName!=='string'||!avatars.includes(cloud.avatar)||!frames.includes(cloud.avatarFrame))return false;
+ playerProfile.displayName=cloud.displayName.trim().slice(0,20)||'Explorer';
+ playerProfile.avatar=cloud.avatar;playerProfile.avatarFrame=cloud.avatarFrame;
+ applyAvatarAppearance(playerProfile.avatar,playerProfile.avatarFrame);
+ savePlayerProfile();updatePlayerProfileUI();
+ return true;
+}
+function currentCloudCosmetics(){return {type:'quanta-cosmetics',version:1,displayName:playerProfile.displayName,avatar:playerProfile.avatar,avatarFrame:playerProfile.avatarFrame}}
 const profilePanel=document.createElement('div');profilePanel.style.cssText='position:fixed;z-index:40;right:16px;top:76px;width:min(360px,calc(100vw - 32px));max-height:calc(100dvh - 96px);overflow-y:auto;padding:16px;border:1px solid #83dcff66;border-radius:16px;background:rgba(5,17,30,.97);color:#edf8ff;font:12px/1.7 system-ui;white-space:pre-line;display:none;pointer-events:auto';root.appendChild(profilePanel);
-function refreshProfilePanel(){profilePanel.replaceChildren();const title=document.createElement('strong');title.textContent='AVATAR STUDIO';title.style.cssText='display:block;font-size:14px;margin-bottom:8px';profilePanel.appendChild(title);const identity=document.createElement('div');identity.textContent=playerProfile.avatar+'  '+playerProfile.displayName;identity.style.cssText='font-size:25px;font-weight:900;margin:8px 0 14px;padding:14px;border:1px solid #79dfff55;border-radius:13px;background:linear-gradient(120deg,#173c57,#24234c);text-align:center';profilePanel.appendChild(identity);const frameOptions={aurora:{label:'AURORA',background:'linear-gradient(120deg,#173c57,#24234c)',border:'#79dfff'},solar:{label:'SOLAR',background:'linear-gradient(120deg,#62421f,#43244d)',border:'#ffc96b'},nebula:{label:'NEBULA',background:'linear-gradient(120deg,#38245e,#172d59)',border:'#bb9cff'},frost:{label:'FROST',background:'linear-gradient(120deg,#24506a,#223e50)',border:'#b7efff'}};
+function refreshProfilePanel(){profilePanel.replaceChildren();const title=document.createElement('strong');title.textContent='AVATAR STUDIO';title.style.cssText='display:block;font-size:14px;margin-bottom:8px';profilePanel.appendChild(title);
+const accountBox=document.createElement('section');accountBox.style.cssText='margin:8px 0 14px;padding:12px;border:1px solid #6fc8ed55;border-radius:13px;background:linear-gradient(145deg,#10263a,#091725)';
+const accountHeading=document.createElement('strong');accountHeading.textContent='QUANTA ACCOUNT · CLOUD AVATAR';accountHeading.style.cssText='display:block;font-size:10px;letter-spacing:.1em;color:#9bdfff';
+const accountHelp=document.createElement('p');accountHelp.textContent='Sign in to back up your avatar, display name and profile frame to your QUANTA server. Your XP and coins stay separate.';accountHelp.style.cssText='color:#9db8c9;font-size:10px;line-height:1.45;margin:6px 0 8px';
+const apiLabel=document.createElement('label');apiLabel.textContent='ACCOUNT SERVER URL';apiLabel.style.cssText='display:block;color:#9fc4d8;font-size:9px;font-weight:800;margin:6px 0 3px';
+const apiInput=document.createElement('input');apiInput.type='url';apiInput.value=(()=>{try{return localStorage.getItem(ACCOUNT_API_KEY)||'http://localhost:8787'}catch{return 'http://localhost:8787'}})();apiInput.setAttribute('aria-label','QUANTA account server URL');apiInput.style.cssText='width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #79dfff55;background:#071725;color:#fff;font:11px system-ui';apiLabel.appendChild(apiInput);
+const usernameLabel=document.createElement('label');usernameLabel.textContent='USERNAME';usernameLabel.style.cssText='display:block;color:#9fc4d8;font-size:9px;font-weight:800;margin:8px 0 3px';
+const usernameInput=document.createElement('input');usernameInput.type='text';usernameInput.maxLength=20;usernameInput.autocomplete='username';usernameInput.value=accountSession?.username||'';usernameInput.setAttribute('aria-label','QUANTA account username');usernameInput.style.cssText=apiInput.style.cssText;usernameLabel.appendChild(usernameInput);
+const passwordLabel=document.createElement('label');passwordLabel.textContent='PASSWORD · 12–128 CHARACTERS';passwordLabel.style.cssText='display:block;color:#9fc4d8;font-size:9px;font-weight:800;margin:8px 0 3px';
+const passwordInput=document.createElement('input');passwordInput.type='password';passwordInput.maxLength=128;passwordInput.autocomplete='current-password';passwordInput.setAttribute('aria-label','QUANTA account password');passwordInput.style.cssText=apiInput.style.cssText;passwordLabel.appendChild(passwordInput);
+const accountStatus=document.createElement('div');accountStatus.setAttribute('role','status');accountStatus.style.cssText='margin:8px 0;color:#a9c9d9;font-size:10px;line-height:1.45';accountStatus.textContent=accountSession?'Session found · checking account…':'SIGNED OUT · Local avatar saves still work.';
+const accountActions=document.createElement('div');accountActions.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px';
+const accountButton=(label,color)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:9px 6px;border:1px solid #79dfff66;border-radius:9px;background:'+color+';color:#effaff;font:800 10px system-ui';accountActions.appendChild(b);return b};
+const registerAccountButton=accountButton('CREATE ACCOUNT','#16455b'),loginAccountButton=accountButton('SIGN IN','#26345d');
+const cloudActions=document.createElement('div');cloudActions.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:7px';
+const syncCloudButton=document.createElement('button');syncCloudButton.type='button';syncCloudButton.textContent='↑ SYNC AVATAR';syncCloudButton.style.cssText='padding:9px 6px;border:1px solid #8cdbb566;border-radius:9px;background:#123d38;color:#b9ffdf;font:800 10px system-ui';
+const logoutAccountButton=document.createElement('button');logoutAccountButton.type='button';logoutAccountButton.textContent='SIGN OUT';logoutAccountButton.style.cssText='padding:9px 6px;border:1px solid #ffffff33;border-radius:9px;background:#273342;color:#e7f1f7;font:800 10px system-ui';
+cloudActions.append(syncCloudButton,logoutAccountButton);
+const accountFoot=document.createElement('small');accountFoot.textContent='Passwords are sent only to your server over the connection and are never saved in browser storage. Use HTTPS on hosted servers. Cloud sync here covers cosmetics only.';accountFoot.style.cssText='display:block;margin-top:8px;color:#809eb0;font-size:9px;line-height:1.45';
+accountBox.append(accountHeading,accountHelp,apiLabel,usernameLabel,passwordLabel,accountActions,accountStatus,cloudActions,accountFoot);profilePanel.appendChild(accountBox);
+function accountBase(){const root=resolveAccountApiRoot(apiInput.value.trim());try{localStorage.setItem(ACCOUNT_API_KEY,root)}catch{}return root}
+async function restoreAccountCosmetics(token,base){const result=await accountApiRequest('/api/profile',{base,token});if(result.profile===null||result.profile===undefined)return 'Signed in · no cloud avatar saved yet.';if(!applyCloudCosmetics(result.profile))return 'Signed in · cloud profile format is not a QUANTA cosmetics backup.';refreshProfilePanel();return 'Cloud avatar restored successfully.'}
+async function runAccountAction(kind){
+ const username=usernameInput.value.trim(),password=passwordInput.value;
+ if(!/^[a-zA-Z0-9_]{3,20}$/.test(username)){accountStatus.textContent='Username must be 3–20 letters, numbers or underscores.';return}
+ if(password.length<12||password.length>128){accountStatus.textContent='Password must be 12–128 characters.';return}
+ let base;try{base=accountBase()}catch(error){accountStatus.textContent=error.message;return}
+ const button=kind==='register'?registerAccountButton:loginAccountButton;button.disabled=true;accountStatus.textContent=kind==='register'?'Creating account…':'Signing in…';
+ try{
+  const result=await accountApiRequest('/api/'+kind,{base,method:'POST',body:{username,password}});
+  if(typeof result.token!=='string'||result.token.length<30)throw new Error('Server returned an invalid session.');
+  rememberAccountSession({token:result.token,username:result.username||username});passwordInput.value='';
+  accountStatus.textContent='Signed in as '+(result.username||username)+' · loading cloud avatar…';
+  const note=await restoreAccountCosmetics(result.token,base);accountStatus.textContent=note;
+ }catch(error){accountStatus.textContent=error.message}
+ finally{button.disabled=false}
+}
+registerAccountButton.addEventListener('click',()=>runAccountAction('register'));
+loginAccountButton.addEventListener('click',()=>runAccountAction('login'));
+syncCloudButton.addEventListener('click',async()=>{
+ if(!accountSession){accountStatus.textContent='Sign in before syncing.';return}
+ let base;try{base=accountBase()}catch(error){accountStatus.textContent=error.message;return}
+ syncCloudButton.disabled=true;accountStatus.textContent='Syncing avatar to your account…';
+ try{await accountApiRequest('/api/profile',{base,token:accountSession.token,method:'PUT',body:{profile:currentCloudCosmetics()}});accountStatus.textContent='Cloud avatar saved for '+accountSession.username+'.'}
+ catch(error){accountStatus.textContent=error.message;if(error.message.includes('expired')||error.message.includes('Sign in again'))clearAccountSession()}
+ finally{syncCloudButton.disabled=false}
+});
+logoutAccountButton.addEventListener('click',async()=>{
+ if(!accountSession){accountStatus.textContent='You are already signed out.';return}
+ const previous=accountSession;logoutAccountButton.disabled=true;
+ try{const base=accountBase();await accountApiRequest('/api/logout',{base,token:previous.token,method:'POST',body:{}});accountStatus.textContent='Signed out.'}
+ catch(error){accountStatus.textContent='Local session cleared. Server logout could not be confirmed: '+error.message}
+ finally{clearAccountSession();passwordInput.value='';logoutAccountButton.disabled=false}
+});
+if(accountSession&&!accountSessionVerified){
+ accountSessionVerified=true;
+ try{const note=await accountApiRequest('/api/profile',{base:apiInput.value.trim(),token:accountSession.token});if(note.profile&&applyCloudCosmetics(note.profile)){accountStatus.textContent='Signed in as '+accountSession.username+' · cloud avatar restored.'}else accountStatus.textContent='Signed in as '+accountSession.username+' · no cloud avatar saved.'}
+ catch(error){accountStatus.textContent=error.message;if(error.message.includes('expired')||error.message.includes('Sign in again'))clearAccountSession()}
+}
+const identity=document.createElement('div');identity.textContent=playerProfile.avatar+'  '+playerProfile.displayName;identity.style.cssText='font-size:25px;font-weight:900;margin:8px 0 14px;padding:14px;border:1px solid #79dfff55;border-radius:13px;background:linear-gradient(120deg,#173c57,#24234c);text-align:center';profilePanel.appendChild(identity);const frameOptions={aurora:{label:'AURORA',background:'linear-gradient(120deg,#173c57,#24234c)',border:'#79dfff'},solar:{label:'SOLAR',background:'linear-gradient(120deg,#62421f,#43244d)',border:'#ffc96b'},nebula:{label:'NEBULA',background:'linear-gradient(120deg,#38245e,#172d59)',border:'#bb9cff'},frost:{label:'FROST',background:'linear-gradient(120deg,#24506a,#223e50)',border:'#b7efff'}};
 let selectedAvatar=playerProfile.avatar,selectedFrame=frameOptions[playerProfile.avatarFrame]?playerProfile.avatarFrame:'aurora';
 identity.style.background=frameOptions[selectedFrame].background;identity.style.borderColor=frameOptions[selectedFrame].border;
 const nameLabel=document.createElement('label');nameLabel.textContent='DISPLAY NAME';nameLabel.style.cssText='display:block;color:#9fc4d8;margin:6px 0 4px;font-size:10px;font-weight:900;letter-spacing:.1em';const nameInput=document.createElement('input');nameInput.type='text';nameInput.maxLength=20;nameInput.value=playerProfile.displayName;nameInput.autocomplete='off';nameInput.setAttribute('aria-label','Player display name');nameInput.style.cssText='width:100%;box-sizing:border-box;padding:10px;border-radius:9px;border:1px solid #79dfff66;background:#071725;color:#fff;font:inherit';nameInput.addEventListener('input',()=>{identity.textContent=selectedAvatar+'  '+(nameInput.value.trim().slice(0,20)||'Explorer')});nameLabel.appendChild(nameInput);profilePanel.appendChild(nameLabel);
