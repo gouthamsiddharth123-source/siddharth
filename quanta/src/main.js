@@ -189,7 +189,9 @@ function pauseGame(){if(!active||runComplete)return;active=false;pausedAt=Date.n
 function resumeGame(){if(!pausedAt)return;runStartedAt+=Date.now()-pausedAt;pausedAt=0;active=true;pauseMenu.style.display='none';updateRunTimer()}
 const pauseResume=pauseAction('▶  RESUME GAME',true,resumeGame);
 const pauseExit=pauseAction('↩  EXIT TO HUB',false,()=>{pausedAt=0;pauseMenu.style.display='none';leave()});
-pauseCard.append(pauseTitle,pauseHint,pauseResume,pauseExit);pauseMenu.appendChild(pauseCard);root.appendChild(pauseMenu);
+/* QUANTA RESPAWN CONTROL v1: restore the saved checkpoint from the pause screen. */
+const pauseRespawn=pauseAction('⌖  RESPAWN AT CHECKPOINT',false,()=>{restoreCheckpoint();resumeGame()});
+pauseCard.append(pauseTitle,pauseHint,pauseResume,pauseRespawn,pauseExit);pauseMenu.appendChild(pauseCard);root.appendChild(pauseMenu);
 const pauseButton=document.createElement('button');pauseButton.type='button';pauseButton.textContent='Ⅱ PAUSE';pauseButton.setAttribute('aria-label','Pause game');pauseButton.style.cssText='position:fixed;left:14px;top:76px;z-index:15;display:none;padding:8px 12px;border:1px solid #78ddff88;border-radius:11px;background:#071a2cdd;color:#eaffff;font:800 11px system-ui;cursor:pointer';pauseButton.addEventListener('click',pauseGame);root.appendChild(pauseButton);
 addEventListener('keydown',e=>{if(e.key==='Escape'||e.key.toLowerCase()==='p'){if(pauseMenu.style.display==='grid'){e.preventDefault();resumeGame()}else if(active){e.preventDefault();pauseGame()}}});
 
