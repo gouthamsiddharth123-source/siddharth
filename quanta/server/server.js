@@ -203,17 +203,28 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           const roomAccess = await authStore.authorizeRoomJoin(message.token || null, message.room);
           if (roomAccess.private && !roomAccess.allowed) { send(socket, { type: "error", code: "private_room_invite_required" }); return; }
         } catch { send(socket, { type: "error", code: "private_room_verification_unavailable" }); return; }
-        leaveRoom(client);
         let room = rooms.get(message.room);
+        // Check the destination before leaving the current room. A failed join
+        // must not silently disconnect a player from a room they already occupy.
+        if (room && room.size >= MAX_PLAYERS_PER_ROOM && !room.has(client.id)) {
+          send(socket, { type: "error", code: "room_full" });
+          return;
+        }
+        const currentRoom = client.room ? rooms.get(client.room) : null;
+        const leavingLastPlayer = currentRoom?.size === 1 && client.room !== message.room;
+        if (!room && rooms.size >= MAX_ROOMS && !leavingLastPlayer) {
+          send(socket, { type: "error", code: "server_full" });
+          return;
+        }
+        leaveRoom(client);
+        room = rooms.get(message.room);
         if (!room) {
-          if (rooms.size >= MAX_ROOMS) { send(socket, { type: "error", code: "server_full" }); return; }
           room = new Map();
           room.objectives = new Set();
           room.buildBlocks = new Map();
           room.racers = new Map();
           rooms.set(message.room, room);
         }
-        if (room.size >= MAX_PLAYERS_PER_ROOM) { send(socket, { type: "error", code: "room_full" }); if (!room.size) rooms.delete(message.room); return; }
         client.room = message.room;
         client.accountId = account?.id || null;
         client.name = account?.username || normalizeDisplayName(message.name);
