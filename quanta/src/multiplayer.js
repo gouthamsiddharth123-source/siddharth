@@ -1,0 +1,197 @@
+export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, getWorld, getActive, getName }) {
+  let socket = null;
+  let joined = false;
+  let lastSent = 0;
+  let lastWorld = getWorld();
+  let selfId = null;
+  const remotes = new Map();
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "MULTIPLAYER BETA";
+  button.setAttribute("aria-label", "Open multiplayer guest room");
+  button.style.cssText = "position:fixed;right:14px;top:76px;z-index:16;padding:8px 11px;border:1px solid #79dfff88;border-radius:11px;background:#0a263bdd;color:#eafaff;font:800 10px system-ui;cursor:pointer";
+  root.appendChild(button);
+
+  const panel = document.createElement("section");
+  panel.setAttribute("aria-label", "QUANTA multiplayer guest room");
+  panel.style.cssText = "position:fixed;z-index:45;right:14px;top:118px;width:min(310px,calc(100vw - 28px));padding:14px;border:1px solid #79dfff88;border-radius:15px;background:rgba(4,17,31,.97);color:#eafaff;font:12px/1.5 system-ui;display:none;box-shadow:0 12px 40px #0008";
+  root.appendChild(panel);
+
+  const title = document.createElement("strong");
+  title.textContent = "LIVE GUEST ROOM";
+  title.style.cssText = "display:block;font-size:14px;margin-bottom:8px";
+  const hint = document.createElement("p");
+  hint.textContent = "Connect two browsers to the same room and world to see each other's explorer.";
+  hint.style.cssText = "color:#a9c9d9;font-size:10px;margin:0 0 9px";
+  const makeInput = (labelText, value, maxLength) => {
+    const label = document.createElement("label");
+    label.textContent = labelText;
+    label.style.cssText = "display:block;color:#a9c9d9;margin:7px 0 3px";
+    const input = document.createElement("input");
+    input.value = value;
+    input.maxLength = maxLength;
+    input.style.cssText = "box-sizing:border-box;width:100%;padding:9px;border:1px solid #79dfff55;border-radius:8px;background:#071725;color:white;font:inherit";
+    label.appendChild(input);
+    panel.appendChild(label);
+    return input;
+  };
+  const urlInput = makeInput("WebSocket server URL", "ws://localhost:8787/multiplayer", 180);
+  const roomInput = makeInput("Room code (same code for friends)", "friends", 16);
+  const status = document.createElement("div");
+  status.textContent = "OFFLINE · Start the guest server first";
+  status.setAttribute("role", "status");
+  status.style.cssText = "margin:9px 0;color:#9fc6d8;font-size:10px;overflow-wrap:anywhere";
+  const roster = document.createElement("div");
+  roster.textContent = "Players: 0";
+  roster.style.cssText = "margin:6px 0;color:#d8eff8;font-size:10px";
+  const actions = document.createElement("div");
+  actions.style.cssText = "display:flex;gap:7px;margin-top:10px";
+  const makeButton = (text, color) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.textContent = text;
+    item.style.cssText = "flex:1;padding:9px;border:1px solid #79dfff66;border-radius:9px;background:" + color + ";color:#fff;font:800 10px system-ui";
+    actions.appendChild(item);
+    return item;
+  };
+  const connectButton = makeButton("CONNECT", "#125878");
+  const leaveButton = makeButton("DISCONNECT", "#263849");
+  const note = document.createElement("small");
+  note.textContent = "Guest beta: no accounts, saved multiplayer data, voice chat or authoritative physics yet.";
+  note.style.cssText = "display:block;margin-top:10px;color:#91adbd;font-size:9px;line-height:1.5";
+  panel.append(title, hint, status, roster, actions, note);
+  button.addEventListener("click", () => { panel.style.display = panel.style.display === "none" ? "block" : "none"; });
+
+  function updateRoster() {
+    roster.textContent = "Players in room: " + (joined ? remotes.size + 1 : 0);
+  }
+  function removeRemote(id) {
+    const entry = remotes.get(id);
+    if (!entry) return;
+    scene.remove(entry.group);
+    entry.group.traverse((object) => {
+      if (object.geometry) object.geometry.dispose();
+      if (object.material) {
+        if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
+        else object.material.dispose();
+      }
+    });
+    remotes.delete(id);
+    updateRoster();
+  }
+  function clearRemotes() {
+    for (const id of [...remotes.keys()]) removeRemote(id);
+  }
+  function addRemote(player) {
+    if (!player || typeof player.id !== "string" || player.id === selfId) return;
+    removeRemote(player.id);
+    const group = new THREE.Group();
+    const suit = new THREE.Mesh(new THREE.CapsuleGeometry(.42, .78, 4, 8), new THREE.MeshStandardMaterial({ color: 0x36a9ce, roughness: .55, metalness: .18 }));
+    suit.position.y = 1.25;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(.32, 12, 10), new THREE.MeshStandardMaterial({ color: 0xf0c39d, roughness: .8 }));
+    head.position.y = 2.05;
+    const beacon = new THREE.Mesh(new THREE.BoxGeometry(.42, .1, .18), new THREE.MeshStandardMaterial({ color: 0x9af2ff, emissive: 0x167b9d, emissiveIntensity: 1.5 }));
+    beacon.position.set(0, 2.17, -.24);
+    group.add(suit, head, beacon);
+    group.position.set(player.position.x, player.position.y, player.position.z);
+    group.rotation.y = player.position.yaw || 0;
+    scene.add(group);
+    remotes.set(player.id, { group, target: { ...player.position }, name: player.name || "Guest" });
+    updateRoster();
+  }
+  function sendJoin() {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    const base = roomInput.value.trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-]{2,15}$/.test(base)) {
+      status.textContent = "Room code must be 3–16 letters, numbers or hyphens.";
+      return;
+    }
+    const room = base + "-w" + getWorld();
+    clearRemotes();
+    joined = false;
+    socket.send(JSON.stringify({ type: "join", room, name: getName() }));
+    status.textContent = "Joining " + room + "…";
+    lastWorld = getWorld();
+  }
+  function disconnect() {
+    joined = false;
+    selfId = null;
+    if (socket) {
+      const old = socket;
+      socket = null;
+      try { if (old.readyState === WebSocket.OPEN) old.send(JSON.stringify({ type: "leave" })); old.close(); } catch {}
+    }
+    clearRemotes();
+    status.textContent = "OFFLINE";
+    updateRoster();
+  }
+  connectButton.addEventListener("click", () => {
+    disconnect();
+    let target;
+    try { target = new URL(urlInput.value.trim()); } catch { status.textContent = "Enter a valid ws:// or wss:// URL."; return; }
+    if (!["ws:", "wss:"].includes(target.protocol)) { status.textContent = "Server URL must use ws:// or wss://."; return; }
+    status.textContent = "CONNECTING…";
+    try {
+      socket = new WebSocket(target.href);
+      socket.addEventListener("open", () => { status.textContent = "CONNECTED · joining room"; sendJoin(); });
+      socket.addEventListener("message", (event) => {
+        let message;
+        try { message = JSON.parse(event.data); } catch { return; }
+        if (message.type === "joined") {
+          joined = true;
+          selfId = message.selfId;
+          for (const player of message.players || []) addRemote(player);
+          status.textContent = "ONLINE · " + message.room;
+          updateRoster();
+        } else if (message.type === "player-joined") {
+          addRemote(message.player);
+        } else if (message.type === "player-moved") {
+          const remote = remotes.get(message.id);
+          if (remote && message.position && [message.position.x, message.position.y, message.position.z, message.position.yaw].every(Number.isFinite)) {
+            remote.target = { ...message.position };
+            if (message.name) remote.name = message.name;
+          }
+        } else if (message.type === "player-left") {
+          removeRemote(message.id);
+        } else if (message.type === "error") {
+          status.textContent = "ROOM ERROR · " + String(message.code || "unknown");
+        } else if (message.type === "left") {
+          joined = false;
+          clearRemotes();
+          updateRoster();
+        }
+      });
+      socket.addEventListener("close", () => {
+        joined = false;
+        selfId = null;
+        clearRemotes();
+        status.textContent = "DISCONNECTED";
+        updateRoster();
+        socket = null;
+      });
+      socket.addEventListener("error", () => { status.textContent = "CONNECTION FAILED · Check server URL and allowed origins."; });
+    } catch {
+      status.textContent = "Could not open the connection.";
+    }
+  });
+  leaveButton.addEventListener("click", disconnect);
+  function update() {
+    if (socket && socket.readyState === WebSocket.OPEN && joined && getWorld() !== lastWorld) sendJoin();
+    if (socket && socket.readyState === WebSocket.OPEN && joined && getActive() && getWorld() !== 2) {
+      const now = performance.now();
+      if (now - lastSent >= 80) {
+        const player = getPlayer();
+        socket.send(JSON.stringify({ type: "move", position: { x: player.position.x, y: player.position.y, z: player.position.z, yaw: getYaw() } }));
+        lastSent = now;
+      }
+    }
+    for (const remote of remotes.values()) {
+      remote.group.position.lerp(new THREE.Vector3(remote.target.x, remote.target.y, remote.target.z), .24);
+      const current = remote.group.rotation.y;
+      const delta = Math.atan2(Math.sin(remote.target.yaw - current), Math.cos(remote.target.yaw - current));
+      remote.group.rotation.y += delta * .24;
+    }
+  }
+  return { update, disconnect };
+}
