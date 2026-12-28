@@ -80,10 +80,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     const origin = request.headers.origin;
     const originAllowed = origin ? allowed.has(origin) : process.env.NODE_ENV !== "production";
     if (request.url !== "/multiplayer" || !originAllowed) {
-      socket.write("HTTP/1.1 403 Forbidden\r
-Connection: close\r
-\r
-");
+      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
       socket.destroy();
       return;
     }
