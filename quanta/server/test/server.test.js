@@ -443,3 +443,46 @@ test("friends API persists requests, acceptance, and mutual removal", async (t) 
   assert.deepEqual((await (await fetch(base + "/api/friends", { headers: { authorization: "Bearer " + alice.token } })).json()).friends, []);
   assert.deepEqual((await (await fetch(base + "/api/friends", { headers: { authorization: "Bearer " + bob.token } })).json()).friends, []);
 });
+
+
+test("outgoing friend requests can only be cancelled by their sender", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-friend-cancel-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json") });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const base = `http://127.0.0.1:${address.port}`;
+  const register = (username) => fetch(base + "/api/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username, password: "a-long-password-12345" })
+  });
+  const [senderResponse, recipientResponse] = await Promise.all([register("CancelSender"), register("CancelTarget")]);
+  const sender = await senderResponse.json(), recipient = await recipientResponse.json();
+  const sent = await fetch(base + "/api/friends/request", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + sender.token },
+    body: JSON.stringify({ username: "CancelTarget" })
+  });
+  assert.equal(sent.status, 201);
+  const requestId = (await sent.json()).request.id;
+  const forbidden = await fetch(base + "/api/friends/request", {
+    method: "DELETE",
+    headers: { "content-type": "application/json", authorization: "Bearer " + recipient.token },
+    body: JSON.stringify({ requestId })
+  });
+  assert.equal(forbidden.status, 404);
+  const cancelled = await fetch(base + "/api/friends/request", {
+    method: "DELETE",
+    headers: { "content-type": "application/json", authorization: "Bearer " + sender.token },
+    body: JSON.stringify({ requestId })
+  });
+  assert.equal(cancelled.status, 200);
+  assert.deepEqual(await cancelled.json(), { cancelled: true });
+  const [senderList, recipientList] = await Promise.all([
+    fetch(base + "/api/friends", { headers: { authorization: "Bearer " + sender.token } }),
+    fetch(base + "/api/friends", { headers: { authorization: "Bearer " + recipient.token } })
+  ]);
+  assert.deepEqual((await senderList.json()).outgoing, []);
+  assert.deepEqual((await recipientList.json()).incoming, []);
+});
