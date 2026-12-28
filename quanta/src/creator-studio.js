@@ -10,14 +10,14 @@ const clean=(v,n)=>String(v==null?'':v).replace(/[\u0000-\u001f\u007f]/g,'').tri
 const validHex=v=>typeof v==='string'&&/^#[0-9a-fA-F]{6}$/.test(v);
 const read=(key,fallback)=>{try{const v=JSON.parse(localStorage.getItem(key)||'null');return v==null?fallback:v}catch{return fallback}};
 
-export function createCreatorStudio({toast=()=>{},onOpen=()=>{}}={}){
+export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>null,requestApi=()=>Promise.reject(new Error('Account server unavailable'))}={}){
  const nav=document.querySelector('.nav');
  const launch=document.createElement('button');launch.type='button';launch.id='creatorStudioTab';launch.textContent='CREATE';launch.setAttribute('aria-label','Open QUANTA Creator Studio');
  if(nav)nav.insertBefore(launch,document.querySelector('#plusTab')||null);
  const style=document.createElement('style');
  style.textContent=[
  '.qs-panel{position:fixed;z-index:80;inset:0;background:radial-gradient(ellipse at 50% 0%,#213c5d,#06111f 68%);color:#edf7ff;display:none;overflow:auto;font-family:Inter,ui-sans-serif,system-ui,sans-serif}',
- '.qs-panel.qs-open{display:flex;flex-direction:column}.qs-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 20px;border-bottom:1px solid #ffffff20;background:#071522cc;position:sticky;top:0;z-index:3}',
+ '.qs-panel.qs-open{display:flex;flex-direction:column}.qs-panel.qs-testing .qs-side,.qs-panel.qs-testing .qs-toolbar{display:none}.qs-panel.qs-testing .qs-body{grid-template-columns:1fr}.qs-panel.qs-testing .qs-stage{height:calc(100dvh - 90px);min-height:0}.qs-panel.qs-testing .qs-head .qs-actions button:not([data-action=close]){display:none}.qs-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 20px;border-bottom:1px solid #ffffff20;background:#071522cc;position:sticky;top:0;z-index:3}',
  '.qs-brand{font-weight:950;letter-spacing:.13em}.qs-sub{font-size:10px;color:#91afc3;letter-spacing:.12em;margin-top:3px}.qs-actions,.qs-toolbar{display:flex;gap:7px;flex-wrap:wrap;align-items:center}',
  '.qs-panel button,.qs-panel input,.qs-panel select,.qs-panel textarea{font:inherit}.qs-panel button{border:1px solid #ffffff2a;background:#10243a;color:#eaf7ff;border-radius:10px;padding:9px 12px;cursor:pointer}.qs-panel button:hover{border-color:#75dcff;background:#173653}',
  '.qs-panel button.qs-primary{background:linear-gradient(110deg,#62ddff,#9381ff);color:#08111d;border:0;font-weight:900}.qs-panel button.qs-danger{border-color:#ff718044;color:#ffabb5}',
@@ -37,6 +37,11 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{}}={}){
  document.body.appendChild(panel);
  const $=s=>panel.querySelector(s),stage=$('#qsStage'),status=$('#qsStatus'),projectInfo=$('#qsProjectInfo'),nameInput=$('#qsProjectName'),descriptionInput=$('#qsDescription'),projectSelect=$('#qsSavedProjects'),objectList=$('#qsObjectList'),objectCount=$('#qsObjectCount');
  const inspectorInputs=[$('#qsObjectName'),$('#qsX'),$('#qsY'),$('#qsZ'),$('#qsScale')];
+ let publishedWorldId=null;
+ const showcaseCard=$('#qsShowcaseList').parentElement;
+ const apiField=document.createElement('div');apiField.className='qs-field';const apiLabel=document.createElement('label');apiLabel.textContent='ACCOUNT SERVER ORIGIN';const apiInput=document.createElement('input');apiInput.type='url';apiInput.value=localStorage.getItem('quanta_account_api_v1')||'http://localhost:8787';apiInput.placeholder='https://your-quanta-server.example';apiField.append(apiLabel,apiInput);
+ const onlineActions=document.createElement('div');onlineActions.className='qs-toolbar';const publishOnlineButton=document.createElement('button');publishOnlineButton.type='button';publishOnlineButton.textContent='PUBLISH ONLINE';publishOnlineButton.className='qs-primary';const refreshOnlineButton=document.createElement('button');refreshOnlineButton.type='button';refreshOnlineButton.textContent='REFRESH ONLINE';const unpublishOnlineButton=document.createElement('button');unpublishOnlineButton.type='button';unpublishOnlineButton.textContent='UNPUBLISH';unpublishOnlineButton.className='qs-danger';unpublishOnlineButton.disabled=true;onlineActions.append(publishOnlineButton,refreshOnlineButton,unpublishOnlineButton);
+ const onlineCatalog=document.createElement('div');onlineCatalog.className='qs-object-list';onlineCatalog.style.maxHeight='150px';onlineCatalog.textContent='Connect a hosted server to browse public worlds.';showcaseCard.append(apiField,onlineActions,onlineCatalog);
  let renderer;
  try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'})}catch{status.textContent='3D renderer unavailable. Enable WebGL to use Creator Studio.'}
  if(renderer){renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setSize(800,540,false);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;stage.prepend(renderer.domElement)}
@@ -60,7 +65,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{}}={}){
  }
  function readProjects(){const v=read(PROJECTS_KEY,[]);return Array.isArray(v)?v.filter(p=>p&&typeof p.id==='string'&&Array.isArray(p.objects)&&p.objects.length<=MAX_OBJECTS).slice(0,30):[]}
  function readShowcase(){const v=read(SHOWCASE_KEY,[]);return Array.isArray(v)?v.filter(p=>p&&typeof p.id==='string').slice(0,20):[]}
- function snapshot(){return{id:activeProjectId||makeId(),name:clean(nameInput.value,36)||'Untitled World',description:clean(descriptionInput.value,180),objects:objects.map(descriptorFor),updatedAt:new Date().toISOString()}}
+ function snapshot(){return{id:activeProjectId||makeId(),publishedWorldId:publishedWorldId,name:clean(nameInput.value,36)||'Untitled World',description:clean(descriptionInput.value,180),objects:objects.map(descriptorFor),updatedAt:new Date().toISOString()}}
  function renderShowcase(){const list=readShowcase();$('#qsShowcaseList').textContent=list.length?list.map(p=>p.name+' · '+p.objectCount+' objects').join(' | '):'No worlds published on this browser yet.'}
  function refreshProjectList(){const projects=readProjects();projectSelect.replaceChildren();if(!projects.length){const o=document.createElement('option');o.value='';o.textContent='No saved projects';projectSelect.append(o)}else projects.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name+' · '+p.objects.length+' objects';projectSelect.append(o)});if(activeProjectId&&projects.some(p=>p.id===activeProjectId))projectSelect.value=activeProjectId;renderShowcase()}
  function renderObjectList(){objectList.replaceChildren();objects.forEach(mesh=>{const b=document.createElement('button');b.type='button';b.className='qs-object';b.setAttribute('aria-pressed',String(mesh===selected));const n=document.createElement('span');n.textContent=mesh.userData.name;const t=document.createElement('small');t.textContent=mesh.userData.type.toUpperCase();b.append(n,t);b.addEventListener('click',()=>selectObject(mesh));objectList.append(b)});objectCount.textContent=objects.length+'/'+MAX_OBJECTS}
@@ -85,25 +90,64 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{}}={}){
   if(index>=0)projects[index]=project;else{if(projects.length>=30)projects.pop();activeProjectId=project.id;projects.unshift(project)}
   try{localStorage.setItem(PROJECTS_KEY,JSON.stringify(projects));projectInfo.textContent='Saved locally · '+project.objects.length+' scene objects.';setStatus('Saved "'+project.name+'" on this browser.');refreshProjectList()}catch{setStatus('Save failed. Browser storage may be full or disabled.')}
  }
- function loadProject(project){
+ function loadProject(project,fromLocal=true){
   const cleanProject=normalizeProject(project);clearObjects();cleanProject.objects.forEach(item=>{const mesh=makeMesh(item);objectsRoot.add(mesh);objects.push(mesh)});
-  activeProjectId=project.id||cleanProject.id;nameInput.value=cleanProject.name;descriptionInput.value=cleanProject.description;projectInfo.textContent='Opened local project · '+objects.length+' scene objects.';renderInspector();setStatus('Opened "'+cleanProject.name+'".');
+  activeProjectId=fromLocal?(project.id||cleanProject.id):null;publishedWorldId=fromLocal&&typeof project.publishedWorldId==='string'?project.publishedWorldId:null;unpublishOnlineButton.disabled=!publishedWorldId;nameInput.value=cleanProject.name;descriptionInput.value=cleanProject.description;projectInfo.textContent=(fromLocal?'Opened local project':'Loaded online world copy')+' · '+objects.length+' scene objects.';renderInspector();setStatus('Opened "'+cleanProject.name+'".');
  }
  function deleteSelected(){if(!selected){setStatus('Select an object first.');return}const i=objects.indexOf(selected);if(i>=0)objects.splice(i,1);objectsRoot.remove(selected);selected.geometry.dispose();selected.material.dispose();selected=null;renderInspector();setStatus('Object deleted.')}
  function duplicateSelected(){if(!selected||objects.length>=MAX_OBJECTS){setStatus(selected?'Object limit reached.':'Select an object first.');return}const item=descriptorFor(selected);item.id=makeId();item.name=clean(item.name+' Copy',28);item.x=THREE.MathUtils.clamp(item.x+1.5,-40,40);const mesh=makeMesh(item);objectsRoot.add(mesh);objects.push(mesh);selectObject(mesh);setStatus('Object duplicated.')}
  function publishLocal(){saveProject();const p=snapshot(),list=readShowcase().filter(x=>x.id!==p.id);list.unshift({id:p.id,name:p.name,description:p.description,objectCount:p.objects.length,publishedAt:new Date().toISOString(),project:p});try{localStorage.setItem(SHOWCASE_KEY,JSON.stringify(list.slice(0,20)));renderShowcase();setStatus('Saved to this browser’s local showcase. Not public online.')}catch{setStatus('Local publish failed. Browser storage may be full.' )}}
  function exportProject(){const p=snapshot(),blob=new Blob([JSON.stringify({format:'quanta-creator-project',version:1,project:p},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=p.name.replace(/[^a-z0-9-_]+/gi,'-').slice(0,36)+'.quanta.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);setStatus('Project exported as a portable QUANTA file.')}
  const importInput=document.createElement('input');importInput.type='file';importInput.accept='.json,application/json';importInput.hidden=true;
- importInput.addEventListener('change',()=>{const file=importInput.files&&importInput.files[0];importInput.value='';if(!file)return;if(file.size>200000){setStatus('Import rejected: file exceeds 200 KB.');return}const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(String(reader.result||''));if(data.format!=='quanta-creator-project'||data.version!==1)throw new Error('Unknown format');loadProject(data.project);activeProjectId=null;setStatus('Imported. Save this project to add it to your local library.')}catch{setStatus('Import rejected: file is invalid or unsupported.')}};reader.onerror=()=>setStatus('Could not read the selected file.');reader.readAsText(file)});
+ importInput.addEventListener('change',()=>{const file=importInput.files&&importInput.files[0];importInput.value='';if(!file)return;if(file.size>200000){setStatus('Import rejected: file exceeds 200 KB.');return}const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(String(reader.result||''));if(data.format!=='quanta-creator-project'||data.version!==1)throw new Error('Unknown format');loadProject(data.project,false);activeProjectId=null;publishedWorldId=null;unpublishOnlineButton.disabled=true;setStatus('Imported. Save this project to add it to your local library.')}catch{setStatus('Import rejected: file is invalid or unsupported.')}};reader.onerror=()=>setStatus('Could not read the selected file.');reader.readAsText(file)});
  panel.append(importInput);
+ async function refreshOnlineCatalog(){
+  onlineCatalog.textContent='Loading public worlds…';
+  try{
+   const base=apiInput.value.trim();localStorage.setItem('quanta_account_api_v1',base);
+   const result=await requestApi('/api/worlds',{method:'GET',base});
+   onlineCatalog.replaceChildren();
+   const worlds=Array.isArray(result.worlds)?result.worlds:[];
+   if(!worlds.length){onlineCatalog.textContent='No public worlds yet. Be the first creator!';return}
+   worlds.forEach(world=>{
+    const b=document.createElement('button');b.type='button';b.className='qs-object';b.textContent=world.name+' · '+world.ownerName+' · '+world.objectCount+' objects';
+    b.addEventListener('click',async()=>{
+     try{const detail=await requestApi('/api/worlds/'+encodeURIComponent(world.id),{method:'GET',base});loadProject(detail.world,false);setStatus('Online world copied into the editor. Save it to your local projects before making changes.')}
+     catch(error){setStatus(error.message||'Could not load this world.')}
+    });
+    onlineCatalog.append(b);
+   });
+  }catch(error){onlineCatalog.textContent='Online catalog unavailable: '+(error.message||'check the server origin and CORS settings')}
+ }
+ async function publishOnline(){
+  const session=getSession();
+  if(!session||typeof session.token!=='string'){setStatus('Sign in from the Avatar tab before publishing online.');return}
+  try{
+   const base=apiInput.value.trim();localStorage.setItem('quanta_account_api_v1',base);
+   const current=snapshot();
+   const project={id:publishedWorldId||undefined,name:current.name,description:current.description,objects:current.objects};
+   const result=await requestApi('/api/worlds',{method:'POST',base,body:{project}});
+   publishedWorldId=result.world.id;unpublishOnlineButton.disabled=false;saveProject();
+   projectInfo.textContent='Public online world · '+result.world.objectCount+' objects · owner '+result.world.ownerName;
+   setStatus('Published online as "'+result.world.name+'".');
+   await refreshOnlineCatalog();
+  }catch(error){setStatus(error.message||'Online publishing failed.')}
+ }
+ async function unpublishOnline(){
+  if(!publishedWorldId){setStatus('This project has no online publication.');return}
+  if(!window.confirm('Remove this world from the public QUANTA catalog? Your local project will remain.'))return;
+  try{const base=apiInput.value.trim();await requestApi('/api/worlds',{method:'DELETE',base,body:{id:publishedWorldId}});publishedWorldId=null;unpublishOnlineButton.disabled=true;saveProject();setStatus('World unpublished. Your local project is still saved.');await refreshOnlineCatalog()}
+  catch(error){setStatus(error.message||'Could not unpublish this world.')}
+ }
  function updateCamera(){const c=Math.cos(pitch);camera.position.set(distance*c*Math.sin(yaw),1+distance*Math.sin(pitch),distance*c*Math.cos(yaw));camera.lookAt(center)}
  function resize(){if(!renderer)return;const r=stage.getBoundingClientRect();renderer.setSize(Math.max(1,r.width),Math.max(1,r.height),false);camera.aspect=Math.max(1,r.width)/Math.max(1,r.height);camera.updateProjectionMatrix()}
  function renderLoop(){if(!open||!renderer)return;updateCamera();renderer.render(scene,camera);frameRequest=requestAnimationFrame(renderLoop)}
  function openStudio(){onOpen();panel.classList.add('qs-open');open=true;refreshProjectList();resize();cancelAnimationFrame(frameRequest);renderLoop()}
  function closeStudio(){panel.classList.remove('qs-open');open=false;cancelAnimationFrame(frameRequest)}
- function newProject(){if(objects.length&&!window.confirm('Start a new world? Save your current project first to keep it.'))return;clearObjects();activeProjectId=null;nameInput.value='My First World';descriptionInput.value='';projectInfo.textContent='New unsaved project.';setStatus('New project created.')}
+ function newProject(){if(objects.length&&!window.confirm('Start a new world? Save your current project first to keep it.'))return;clearObjects();activeProjectId=null;publishedWorldId=null;unpublishOnlineButton.disabled=true;nameInput.value='My First World';descriptionInput.value='';projectInfo.textContent='New unsaved project.';setStatus('New project created.')}
  function openSaved(){const p=readProjects().find(x=>x.id===projectSelect.value);if(!p){setStatus('Choose a saved project first.');return}loadProject(p)}
- function toggleTestView(){const b=panel.querySelector('[data-action="test"]'),testing=b.dataset.testing==='true';b.dataset.testing=String(!testing);b.textContent=testing?'▶ TEST VIEW':'✕ EXIT TEST VIEW';setStatus(testing?'Returned to editor.':'Test view active. Your scene is unchanged.')}
+ function toggleTestView(){const b=panel.querySelector('[data-action="test"]'),testing=b.dataset.testing==='true';b.dataset.testing=String(!testing);panel.classList.toggle('qs-testing',!testing);b.textContent=testing?'▶ TEST VIEW':'✕ EXIT TEST VIEW';setStatus(testing?'Returned to editor.':'Test view active. Your scene is unchanged.')}
+ publishOnlineButton.addEventListener('click',publishOnline);refreshOnlineButton.addEventListener('click',refreshOnlineCatalog);unpublishOnlineButton.addEventListener('click',unpublishOnline);
  panel.addEventListener('click',event=>{
   const add=event.target.closest('[data-add]');if(add){addObject(add.dataset.add);return}
   const action=event.target.closest('[data-action]')?.dataset.action;if(!action)return;
@@ -119,6 +163,6 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{}}={}){
  }
  refreshProjectList();renderInspector();launch.addEventListener('click',openStudio);
  window.addEventListener('keydown',event=>{if(event.key==='Escape'&&open)closeStudio()});window.addEventListener('resize',()=>{if(open)resize()});
- addObject('box',{x:0,y:.8,z:0,name:'Starter Cube',color:'#67dfff'});setStatus(renderer?'Studio ready. Add objects to start building.':'WebGL is required for 3D editing.');
+ addObject('box',{x:0,y:.8,z:0,name:'Starter Cube',color:'#67dfff'});setStatus(renderer?'Studio ready. Add objects to start building.':'WebGL is required for 3D editing.');refreshOnlineCatalog();
  return{open:openStudio,close:closeStudio,save:saveProject,dispose(){closeStudio();renderer?.dispose();style.remove();panel.remove();launch.remove()}};
 }
