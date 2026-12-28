@@ -115,22 +115,34 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
       roster.textContent = "Players in room: 0";
       return;
     }
-    const names = [String(getName() || "You").slice(0, 20), ...[...remotes.values()].map((remote) => remote.name || "Guest"), ...[...remoteRacers.values()].map((remote) => remote.name || "Pilot")];
+    const namesById = new Map();
+    for (const [id, remote] of remotes) namesById.set(id, remote.name || "Guest");
+    for (const [id, remote] of remoteRacers) namesById.set(id, remote.name || namesById.get(id) || "Pilot");
+    const names = [String(getName() || "You").slice(0, 20), ...namesById.values()];
     roster.textContent = "Players (" + names.length + "): " + names.join(" · ");
   }
-  function removeRemote(id) {
-    const entry = remotes.get(id);
-    if (!entry) return;
-    scene.remove(entry.group);
-    entry.group.traverse((object) => {
+  function disposeRemoteGroup(group) {
+    scene.remove(group);
+    group.traverse((object) => {
       if (object.geometry) object.geometry.dispose();
       if (object.material) {
         if (Array.isArray(object.material)) object.material.forEach((material) => { material.map?.dispose(); material.dispose(); });
         else { object.material.map?.dispose(); object.material.dispose(); }
       }
     });
-    remotes.delete(id);
-    updateRoster();
+  }
+  function removeRemote(id) {
+    const entry = remotes.get(id);
+    if (entry) {
+      disposeRemoteGroup(entry.group);
+      remotes.delete(id);
+    }
+    const racer = remoteRacers.get(id);
+    if (racer) {
+      disposeRemoteGroup(racer.group);
+      remoteRacers.delete(id);
+    }
+    if (entry || racer) updateRoster();
   }
   function clearRemotes() {
     for (const id of [...new Set([...remotes.keys(), ...remoteRacers.keys()])]) removeRemote(id);
