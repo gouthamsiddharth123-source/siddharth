@@ -73,8 +73,8 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     entry.group.traverse((object) => {
       if (object.geometry) object.geometry.dispose();
       if (object.material) {
-        if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
-        else object.material.dispose();
+        if (Array.isArray(object.material)) object.material.forEach((material) => { material.map?.dispose(); material.dispose(); });
+        else { object.material.map?.dispose(); object.material.dispose(); }
       }
     });
     remotes.delete(id);
