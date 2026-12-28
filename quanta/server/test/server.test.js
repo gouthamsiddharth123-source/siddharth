@@ -92,6 +92,29 @@ test("two guest players can join a room and exchange movement", async (t) => {
   assert.deepEqual(update.position, { x: 4, y: 1, z: -2, yaw: 0.5 });
 });
 
+test("server rejects implausible player movement jumps", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const player = await connect(url);
+  t.after(() => player.close());
+  const joined = waitForMessage(player, (message) => message.type === "joined");
+  player.send(JSON.stringify({ type: "join", room: "movement-check", name: "Pilot" }));
+  const welcome = await joined;
+  const accepted = waitForMessage(player, (message) => message.type === "player-moved");
+  player.send(JSON.stringify({ type: "move", position: { x: 1, y: 0, z: 0, yaw: 0 } }));
+  // The server does not echo movement to its sender; verify its authoritative
+  // snapshot before attempting an implausible jump.
+  const client = [...service.clients].find((entry) => entry.id === welcome.selfId);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(client.position, { x: 1, y: 0, z: 0, yaw: 0 });
+  const rejected = waitForMessage(player, (message) => message.type === "error");
+  player.send(JSON.stringify({ type: "move", position: { x: 100, y: 0, z: 0, yaw: 0 } }));
+  assert.equal((await rejected).code, "movement_rejected");
+  assert.deepEqual(client.position, { x: 1, y: 0, z: 0, yaw: 0 });
+});
+
 test("guest rooms enforce the 16-player capacity", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
