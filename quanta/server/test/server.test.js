@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
 import { createMultiplayerServer } from "../server.js";
+import { createAuthStore } from "../auth-store.js";
 
 function waitForMessage(socket, predicate = () => true) {
   return new Promise((resolve, reject) => {
@@ -725,4 +726,35 @@ test("multiplayer quick chat relays only preset phrases and enforces cooldown", 
   const limited = waitForMessage(first, (message) => message.type === "error" && message.code === "quick_chat_cooldown");
   first.send(JSON.stringify({ type: "quick-chat", key: "gg" }));
   assert.equal((await limited).code, "quick_chat_cooldown");
+});
+
+
+test("private room invitations enforce fifteen seats per room, not per owner", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-capacity-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const password = "a-long-password-12345";
+  const owner = await store.register("CapacityOwner", password);
+  const accounts = [];
+  for (let index = 1; index <= 16; index += 1) {
+    const username = "CapacityFriend" + index;
+    const account = await store.register(username, password);
+    accounts.push({ username, account });
+    const request = await store.requestFriend(owner.token, username);
+    await store.respondFriendRequest(account.token, request.id, true);
+  }
+  const friends = (await store.listFriends(owner.token)).friends;
+  const room = "capacity-room-w0";
+  for (let index = 0; index < 15; index += 1) {
+    const friend = friends.find((item) => item.username === accounts[index].username);
+    const invite = await store.createRoomInvite(owner.token, friend.id, room);
+    assert.equal(invite.room, room);
+  }
+  const sixteenth = friends.find((item) => item.username === accounts[15].username);
+  await assert.rejects(
+    store.createRoomInvite(owner.token, sixteenth.id, room),
+    (error) => error.code === "room_player_limit"
+  );
+  const secondRoomInvite = await store.createRoomInvite(owner.token, sixteenth.id, "capacity-room-two-w0");
+  assert.equal(secondRoomInvite.to.username, accounts[15].username);
 });
