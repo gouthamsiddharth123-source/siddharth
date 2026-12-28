@@ -781,13 +781,16 @@ test("concurrent registrations cannot overwrite the same username", async (t) =>
 test("account store recovers from a failed disk write and retries registration", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-write-recovery-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const blocker = join(directory, "not-a-directory");
-  await writeFile(blocker, "blocking parent path");
-  const filePath = join(blocker, "accounts.json");
+  const parent = join(directory, "data");
+  const filePath = join(parent, "accounts.json");
+  await mkdir(parent, { recursive: true });
   const store = createAuthStore({ filePath });
+  await assert.rejects(store.login("RetryPilot", "a-long-password-for-retry"), (error) => error.code === "invalid_credentials");
+  await rm(parent, { recursive: true, force: true });
+  await writeFile(parent, "blocking parent path");
   await assert.rejects(store.register("RetryPilot", "a-long-password-for-retry"));
   await assert.rejects(store.login("RetryPilot", "a-long-password-for-retry"), (error) => error.code === "invalid_credentials");
-  await rm(blocker);
+  await rm(parent);
   const created = await store.register("RetryPilot", "a-long-password-for-retry");
   assert.equal(created.username, "RetryPilot");
   const database = JSON.parse(await readFile(filePath, "utf8"));
