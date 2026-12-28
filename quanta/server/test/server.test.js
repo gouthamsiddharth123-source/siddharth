@@ -111,10 +111,19 @@ test("server rejects implausible race speed and lane changes", async (t) => {
   player.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0, lane: 0, speed: 0, laps: 0 }));
   await initialState;
 
+  const racer = [...service.clients].find((client) => client.name === "Racer");
+  const savedState = service.rooms.get("race-validation").racers.get(racer.id);
+  savedState.updatedAt = Date.now();
   const rejectedLane = waitForMessage(player, (message) => message.type === "error");
   player.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.001, lane: 3.3, speed: 0, laps: 0 }));
   assert.equal((await rejectedLane).code, "race_state_rejected");
-  assert.equal(service.rooms.get("race-validation").racers.get([...service.clients].find((client) => client.name === "Racer").id).lane, 0);
+  assert.equal(savedState.lane, 0);
+
+  savedState.updatedAt = Date.now();
+  const rejectedSpeed = waitForMessage(player, (message) => message.type === "error");
+  player.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.001, lane: 0, speed: 40, laps: 0 }));
+  assert.equal((await rejectedSpeed).code, "race_state_rejected");
+  assert.equal(savedState.speed, 0);
 });
 
 test("server rejects implausible player movement jumps", async (t) => {
