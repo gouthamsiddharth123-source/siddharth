@@ -4,6 +4,7 @@ export const MAX_COORDINATE = 200;
 export const OBJECTIVE_KEY_PATTERN = /^[a-z0-9][a-z0-9:_-]{2,63}$/;
 export const BUILD_BLOCK_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
 export const MAX_BUILD_BLOCKS_PER_ROOM = 48;
+export const MAX_RACE_SPEED = 40;
 
 export function normalizeRoomId(value) {
   if (typeof value !== "string") return null;
@@ -39,7 +40,7 @@ export function parseClientMessage(raw) {
       const position = normalizeMovement(message.position);
       return position ? { type: "move", position } : null;
     }
-    if (message.type === "objective") {
+    if (message.type === "race") {\n      const position = normalizeMovement(message.position);\n      const { progress, lane, speed, laps } = message;\n      if (!position || !Number.isFinite(progress) || progress < 0 || progress >= 1 || !Number.isFinite(lane) || Math.abs(lane) > 3.3 || !Number.isFinite(speed) || speed < 0 || speed > MAX_RACE_SPEED || !Number.isInteger(laps) || laps < 0 || laps > 999) return null;\n      return { type: "race", position, progress, lane, speed, laps };\n    }\n    if (message.type === "objective") {
       if (message.action !== "collect" || typeof message.key !== "string" || !OBJECTIVE_KEY_PATTERN.test(message.key)) return null;
       return { type: "objective", action: "collect", key: message.key };
     }
