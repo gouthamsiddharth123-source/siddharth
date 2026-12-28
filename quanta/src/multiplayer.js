@@ -1,4 +1,4 @@
-export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, getWorld, getActive, getName }) {
+export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, getWorld, getActive, getName, onObjectiveSnapshot = () => {}, onObjectiveCollected = () => {} }) {
   let socket = null;
   let joined = false;
   let lastSent = 0;
@@ -143,6 +143,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
           joined = true;
           selfId = message.selfId;
           for (const player of message.players || []) addRemote(player);
+          onObjectiveSnapshot(Array.isArray(message.objectives) ? message.objectives.filter((key) => typeof key === "string") : []);
           status.textContent = "ONLINE · " + message.room;
           updateRoster();
         } else if (message.type === "player-joined") {
@@ -153,6 +154,10 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
             remote.target = { ...message.position };
             if (message.name) remote.name = message.name;
           }
+        } else if (message.type === "objective-collected" && typeof message.key === "string") {
+          onObjectiveCollected(message.key, message.collectorId || null);
+        } else if (message.type === "objective-already-collected" && typeof message.key === "string") {
+          onObjectiveCollected(message.key, null);
         } else if (message.type === "player-left") {
           removeRemote(message.id);
         } else if (message.type === "error") {
@@ -195,5 +200,10 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
       remote.group.rotation.y += delta * .24;
     }
   }
-  return { update, disconnect };
+  function collectObjective(key) {
+    if (!joined || !socket || socket.readyState !== WebSocket.OPEN || typeof key !== "string") return false;
+    socket.send(JSON.stringify({ type: "objective", action: "collect", key }));
+    return true;
+  }
+  return { update, disconnect, collectObjective };
 }
