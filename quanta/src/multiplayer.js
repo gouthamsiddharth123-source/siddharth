@@ -93,11 +93,33 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     head.position.y = 2.05;
     const beacon = new THREE.Mesh(new THREE.BoxGeometry(.42, .1, .18), new THREE.MeshStandardMaterial({ color: 0x9af2ff, emissive: 0x167b9d, emissiveIntensity: 1.5 }));
     beacon.position.set(0, 2.17, -.24);
-    group.add(suit, head, beacon);
+    const labelCanvas = document.createElement("canvas");
+    labelCanvas.width = 512;
+    labelCanvas.height = 128;
+    const labelContext = labelCanvas.getContext("2d");
+    const displayName = String(player.name || "Guest").slice(0, 20);
+    labelContext.fillStyle = "rgba(4,17,31,.82)";
+    labelContext.beginPath();
+    labelContext.roundRect(12, 12, 488, 104, 28);
+    labelContext.fill();
+    labelContext.strokeStyle = "#79dfff";
+    labelContext.lineWidth = 5;
+    labelContext.stroke();
+    labelContext.fillStyle = "#eafaff";
+    labelContext.font = "bold 48px system-ui";
+    labelContext.textAlign = "center";
+    labelContext.textBaseline = "middle";
+    labelContext.fillText(displayName, 256, 64, 450);
+    const labelTexture = new THREE.CanvasTexture(labelCanvas);
+    labelTexture.colorSpace = THREE.SRGBColorSpace;
+    const nameplate = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture, transparent: true, depthWrite: false }));
+    nameplate.position.y = 2.85;
+    nameplate.scale.set(2.8, .7, 1);
+    group.add(suit, head, beacon, nameplate);
     group.position.set(player.position.x, player.position.y, player.position.z);
     group.rotation.y = player.position.yaw || 0;
     scene.add(group);
-    remotes.set(player.id, { group, target: { ...player.position }, name: player.name || "Guest" });
+    remotes.set(player.id, { group, target: { ...player.position }, name: displayName });
     updateRoster();
   }
   function sendJoin() {
