@@ -130,6 +130,8 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
   }
   function addRemoteRacer(racer) {
     if (!racer || typeof racer.id !== "string" || racer.id === selfId || !racer.position) return;
+    const existing = remoteRacers.get(racer.id);
+    if (existing) { existing.target = { ...racer.position }; existing.progress = racer.progress; existing.lane = racer.lane; existing.speed = racer.speed; existing.laps = racer.laps; return; }
     removeRemote(racer.id);
     const group = new THREE.Group();
     const body = new THREE.Mesh(new THREE.BoxGeometry(2.2,.65,3.7), new THREE.MeshStandardMaterial({ color: 0xff6bba, metalness: .65, roughness: .28 })); body.position.y=.45;
