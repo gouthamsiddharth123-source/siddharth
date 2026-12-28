@@ -637,14 +637,17 @@ test("accepted private room members keep access after the invitation expires", a
   assert.equal(expiredAccept.status, 404);
 
   const url = `ws://127.0.0.1:${address.port}/multiplayer`;
-  const ownerSocket = await connect(url), acceptedSocket = await connect(url), pendingSocket = await connect(url), outsiderSocket = await connect(url);
-  t.after(() => { ownerSocket.close(); acceptedSocket.close(); pendingSocket.close(); outsiderSocket.close(); });
+  const ownerSocket = await connect(url), acceptedSocket = await connect(url), ownerPendingSocket = await connect(url), pendingSocket = await connect(url), outsiderSocket = await connect(url);
+  t.after(() => { ownerSocket.close(); acceptedSocket.close(); ownerPendingSocket.close(); pendingSocket.close(); outsiderSocket.close(); });
   const ownerJoined = waitForMessage(ownerSocket, (message) => message.type === "joined");
   ownerSocket.send(JSON.stringify({ type: "join", room: acceptedInvite.room, token: ownerSession.token }));
   await ownerJoined;
   const friendJoined = waitForMessage(acceptedSocket, (message) => message.type === "joined");
   acceptedSocket.send(JSON.stringify({ type: "join", room: acceptedInvite.room, token: acceptedSession.token }));
   assert.equal((await friendJoined).room, acceptedInvite.room);
+  const ownerKeepsRoom = waitForMessage(ownerPendingSocket, (message) => message.type === "joined");
+  ownerPendingSocket.send(JSON.stringify({ type: "join", room: pendingInvite.room, token: ownerSession.token }));
+  assert.equal((await ownerKeepsRoom).room, pendingInvite.room);
 
   const pendingDenied = waitForMessage(pendingSocket, (message) => message.type === "error");
   pendingSocket.send(JSON.stringify({ type: "join", room: pendingInvite.room, token: pendingSession.token }));
