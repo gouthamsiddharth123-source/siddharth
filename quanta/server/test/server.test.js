@@ -59,6 +59,24 @@ test("two guest players can join a room and exchange movement", async (t) => {
   assert.deepEqual(update.position, { x: 4, y: 1, z: -2, yaw: 0.5 });
 });
 
+test("guest rooms enforce the 16-player capacity", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const sockets = await Promise.all(Array.from({ length: 17 }, () => connect(url)));
+  t.after(() => sockets.forEach((socket) => socket.close()));
+  for (let index = 0; index < 16; index += 1) {
+    const joined = waitForMessage(sockets[index], (message) => message.type === "joined");
+    sockets[index].send(JSON.stringify({ type: "join", room: "full-room", name: "Guest " + index }));
+    await joined;
+  }
+  const rejected = waitForMessage(sockets[16], (message) => message.type === "error");
+  sockets[16].send(JSON.stringify({ type: "join", room: "full-room", name: "Extra Guest" }));
+  assert.equal((await rejected).code, "room_full");
+  assert.equal(service.rooms.get("full-room").size, 16);
+});
+
 test("invalid room requests are rejected without joining", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
