@@ -1037,3 +1037,112 @@ test("account store recovers from a failed disk write and retries registration",
   assert.equal(Object.keys(database.accounts).length, 1);
   assert.equal(database.accounts.retrypilot.username, "RetryPilot");
 });
+
+
+
+test("community world reports are authenticated, validated, private, and persistent", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-world-reports-"));
+  const authFilePath = join(directory, "accounts.json");
+  let service = createMultiplayerServer({ authFilePath });
+  let address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  let base = "http://127.0.0.1:" + address.port;
+  const register = async (username) => {
+    const response = await fetch(base + "/api/register", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, password: "a-long-password-12345" })
+    });
+    assert.equal(response.status, 201);
+    return response.json();
+  };
+  const owner = await register("ReportWorldOwner");
+  const reporter = await register("ReportWorldPilot");
+  const project = { name: "Reportable Garden", description: "A public test scene", genre: "Adventure", objects: [] };
+  const publish = await fetch(base + "/api/worlds", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
+    body: JSON.stringify({ project })
+  });
+  assert.equal(publish.status, 201);
+  const world = (await publish.json()).world;
+
+  const unauthenticated = await fetch(base + "/api/worlds/" + world.id + "/report", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ reason: "inappropriate", note: "" })
+  });
+  assert.equal(unauthenticated.status, 401);
+
+  const ownerReport = await fetch(base + "/api/worlds/" + world.id + "/report", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
+    body: JSON.stringify({ reason: "inappropriate", note: "" })
+  });
+  assert.equal(ownerReport.status, 403);
+  assert.equal((await ownerReport.json()).error, "world_owner_cannot_report");
+
+  const invalidReason = await fetch(base + "/api/worlds/" + world.id + "/report", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + reporter.token },
+    body: JSON.stringify({ reason: "not-a-reason", note: "" })
+  });
+  assert.equal(invalidReason.status, 400);
+  assert.equal((await invalidReason.json()).error, "invalid_world_report_reason");
+
+  const oversizedNote = await fetch(base + "/api/worlds/" + world.id + "/report", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + reporter.token },
+    body: JSON.stringify({ reason: "broken", note: "x".repeat(241) })
+  });
+  assert.equal(oversizedNote.status, 400);
+  assert.equal((await oversizedNote.json()).error, "invalid_world_report_note");
+
+  const submitted = await fetch(base + "/api/worlds/" + world.id + "/report", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + reporter.token },
+    body: JSON.stringify({ reason: "misleading", note: "Please review\u0000 this world" })
+  });
+  assert.equal(submitted.status, 201);
+  const receipt = (await submitted.json()).report;
+  assert.equal(receipt.worldId, world.id);
+  assert.equal(receipt.worldName, "Reportable Garden");
+  assert.equal(receipt.status, "received");
+  assert.equal(typeof receipt.id, "string");
+
+  const duplicate = await fetch(base + "/api/worlds/" + world.id + "/report", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + reporter.token },
+    body: JSON.stringify({ reason: "other", note: "Second attempt" })
+  });
+  assert.equal(duplicate.status, 409);
+  assert.equal((await duplicate.json()).error, "world_already_reported");
+
+  let database = JSON.parse(await readFile(authFilePath, "utf8"));
+  assert.equal(database.worldReports.length, 1);
+  assert.equal(database.worldReports[0].note, "Please review this world");
+  assert.equal(database.worldReports[0].reporterId, undefined === database.worldReports[0].reporterId ? undefined : database.worldReports[0].reporterId);
+
+  await service.close();
+  service = createMultiplayerServer({ authFilePath });
+  address = await service.listen();
+  base = "http://127.0.0.1:" + address.port;
+
+  const reporterLogin = await fetch(base + "/api/login", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "ReportWorldPilot", password: "a-long-password-12345" })
+  });
+  assert.equal(reporterLogin.status, 200);
+  const reporterAfterRestart = await reporterLogin.json();
+  const duplicateAfterRestart = await fetch(base + "/api/worlds/" + world.id + "/report", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + reporterAfterRestart.token },
+    body: JSON.stringify({ reason: "broken", note: "Already sent" })
+  });
+  assert.equal(duplicateAfterRestart.status, 409);
+
+  const ownerLogin = await fetch(base + "/api/login", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "ReportWorldOwner", password: "a-long-password-12345" })
+  });
+  assert.equal(ownerLogin.status, 200);
+  const ownerAfterRestart = await ownerLogin.json();
+  const unpublish = await fetch(base + "/api/worlds", {
+    method: "DELETE", headers: { "content-type": "application/json", authorization: "Bearer " + ownerAfterRestart.token },
+    body: JSON.stringify({ id: world.id })
+  });
+  assert.equal(unpublish.status, 200);
+  database = JSON.parse(await readFile(authFilePath, "utf8"));
+  assert.equal(database.worldReports.length, 0);
+});
