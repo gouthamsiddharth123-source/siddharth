@@ -211,7 +211,7 @@ test("Build Lab rejects invalid block geometry and enforces the room block limit
     const placed = waitForMessage(socket, (m) => m.type === "build-block-placed" && m.block.id === "block_" + String(index).padStart(8, "0"));
     socket.send(JSON.stringify({ type: "build", action: "place", block: { id: "block_" + String(index).padStart(8, "0"), x: (index % 18) * 2 - 17, y: 0.45 + Math.floor(index / 18) * 1.9, z: 0, shape: index % 3, colour: index % 5 } }));
     await placed;
-    await new Promise((resolve) => setTimeout(resolve, 26));
+    await new Promise((resolve) => setTimeout(resolve, 35));
   }
   const overflow = waitForMessage(socket, (m) => m.type === "error");
   socket.send(JSON.stringify({ type: "build", action: "place", block: { id: "block_overflow1", x: 0, y: 0.45, z: 2, shape: 0, colour: 0 } }));
