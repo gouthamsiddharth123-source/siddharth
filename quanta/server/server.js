@@ -65,7 +65,9 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         }
         if (request.method === "GET" && request.url === "/api/friends") {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
-          sendJson(200, await authStore.listFriends(token)); return;
+          const list = await authStore.listFriends(token);
+          list.friends = list.friends.map((friend) => ({ ...friend, online: [...clients].some((client) => client.accountId === friend.id && !!client.room && client.socket.readyState === WebSocket.OPEN) }));
+          sendJson(200, list); return;
         }
         if (request.method === "POST" && request.url === "/api/friends/request") {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
