@@ -1870,3 +1870,20 @@ test("revoking an accepted room invitation ejects the connected invitee immediat
   friendSocket.send(JSON.stringify({ type: "join", room: invite.room, token: friend.token, name: "Friend" }));
   assert.equal((await denied).code, "private_room_invite_required");
 });
+
+test("a WebSocket processes rapid room changes in receive order", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect("ws://127.0.0.1:" + address.port + "/multiplayer");
+  t.after(() => socket.close());
+  const firstJoin = waitForMessage(socket, (message) => message.type === "joined" && message.room === "ordered-room-one");
+  const secondJoin = waitForMessage(socket, (message) => message.type === "joined" && message.room === "ordered-room-two");
+  socket.send(JSON.stringify({ type: "join", room: "ordered-room-one", name: "Builder" }));
+  socket.send(JSON.stringify({ type: "join", room: "ordered-room-two", name: "Builder" }));
+  await firstJoin;
+  await secondJoin;
+  assert.equal(service.rooms.has("ordered-room-one"), false);
+  assert.equal(service.rooms.get("ordered-room-two").size, 1);
+  assert.equal([...service.clients][0].room, "ordered-room-two");
+});
