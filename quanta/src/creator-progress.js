@@ -60,7 +60,7 @@ export function updatePlaytestStats(value, projectId, elapsedSeconds, starsColle
     ? new Date(completedAt).toISOString()
     : new Date().toISOString();
   const records = normalizePlaytestStats(value);
-  const previous = records[projectId] || normalizeRecord({});
+  const previous = records[projectId] || { bestTime: null, lastTime: null, starsCollected: 0, bestStars: 0, completions: 0, completedAt: null };
   const isBest = previous.bestTime === null || elapsedSeconds < previous.bestTime;
   const record = {
     bestTime: isBest ? elapsedSeconds : previous.bestTime,
