@@ -1500,6 +1500,34 @@ test("simultaneous room updates are serialized and both survive restart", async 
   assert.deepEqual(new Set(welcome.objectives), new Set([keyOne, keyTwo]));
 });
 
+test("explicitly leaving a room removes race state and notifies observers", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const racer = await connect(url);
+  const observer = await connect(url);
+  t.after(() => { racer.close(); observer.close(); });
+
+  const racerJoin = waitForMessage(racer, (message) => message.type === "joined");
+  racer.send(JSON.stringify({ type: "join", room: "race-explicit-leave", name: "Racer" }));
+  const racerWelcome = await racerJoin;
+  const observerJoin = waitForMessage(observer, (message) => message.type === "joined");
+  observer.send(JSON.stringify({ type: "join", room: "race-explicit-leave", name: "Observer" }));
+  await observerJoin;
+
+  const raceUpdate = waitForMessage(observer, (message) => message.type === "race-state");
+  racer.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0, lane: 0, speed: 0, laps: 0 }));
+  await raceUpdate;
+  assert.equal(service.rooms.get("race-explicit-leave").racers.has(racerWelcome.selfId), true);
+
+  const left = waitForMessage(observer, (message) => message.type === "player-left" && message.id === racerWelcome.selfId);
+  const acknowledgement = waitForMessage(racer, (message) => message.type === "left");
+  racer.send(JSON.stringify({ type: "leave" }));
+  await Promise.all([left, acknowledgement]);
+  assert.equal(service.rooms.get("race-explicit-leave").racers.has(racerWelcome.selfId), false);
+});
+
 test("disconnecting a racer removes it from live and late-join room state", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
