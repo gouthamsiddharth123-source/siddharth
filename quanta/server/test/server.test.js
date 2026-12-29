@@ -1684,3 +1684,67 @@ test("removing a friendship revokes accepted private-room access", async (t) => 
   assert.deepEqual(await store.authorizeRoomJoin(friend.token, room), { private: true, allowed: false });
   assert.deepEqual(await store.authorizeRoomJoin(owner.token, room), { private: true, allowed: true });
 });
+
+test("removing a friend immediately ejects their active private-room session", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-live-friend-revoke-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json") });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const base = "http://127.0.0.1:" + address.port;
+  const register = async (username) => {
+    const response = await fetch(base + "/api/register", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, password: "a-long-password-12345" })
+    });
+    assert.equal(response.status, 201);
+    return response.json();
+  };
+  const owner = await register("LiveRemovalOwner");
+  const friend = await register("LiveRemovalFriend");
+  const api = (path, token, method = "GET", body) => fetch(base + path, {
+    method,
+    headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
+  const request = await api("/api/friends/request", owner.token, "POST", { username: "LiveRemovalFriend" });
+  assert.equal(request.status, 201);
+  const requestId = (await request.json()).request.id;
+  const accepted = await api("/api/friends/respond", friend.token, "POST", { requestId, accept: true });
+  assert.equal(accepted.status, 200);
+  const friends = await api("/api/friends", owner.token);
+  const friendId = (await friends.json()).friends[0].id;
+  const ownerIdForTest = JSON.parse(await readFile(join(directory, "accounts.json"), "utf8")).accounts.liveremovalowner.id;
+  const inviteResponse = await api("/api/room-invites", owner.token, "POST", { friendId, room: "live-removal-w0" });
+  assert.equal(inviteResponse.status, 201);
+  const invite = (await inviteResponse.json()).invite;
+  const friendAccepted = await api("/api/room-invites/accept", friend.token, "POST", { inviteId: invite.id });
+  assert.equal(friendAccepted.status, 200);
+
+  const url = "ws://127.0.0.1:" + address.port + "/multiplayer";
+  const ownerSocket = await connect(url);
+  const friendSocket = await connect(url);
+  t.after(() => { ownerSocket.close(); friendSocket.close(); });
+  const ownerJoined = waitForMessage(ownerSocket, (message) => message.type === "joined");
+  ownerSocket.send(JSON.stringify({ type: "join", room: invite.room, token: owner.token, name: "Owner" }));
+  await ownerJoined;
+  const ownerSeesFriend = waitForMessage(ownerSocket, (message) => message.type === "player-joined");
+  const friendJoined = waitForMessage(friendSocket, (message) => message.type === "joined");
+  friendSocket.send(JSON.stringify({ type: "join", room: invite.room, token: friend.token, name: "Friend" }));
+  const friendWelcome = await friendJoined;
+  await ownerSeesFriend;
+
+  const ownerSeesLeave = waitForMessage(ownerSocket, (message) => message.type === "player-left" && message.id === friendWelcome.selfId);
+  const revoked = waitForMessage(friendSocket, (message) => message.type === "error" && message.code === "private_room_access_revoked");
+  const left = waitForMessage(friendSocket, (message) => message.type === "left");
+  const removed = await api("/api/friends", owner.token, "DELETE", { friendId });
+  assert.equal(removed.status, 200);
+  await Promise.all([ownerSeesLeave, revoked, left]);
+  assert.equal(service.rooms.get(invite.room).size, 1);
+  assert.equal([...service.clients].find((client) => client.accountId === friendId).room, null);
+
+  const denied = waitForMessage(friendSocket, (message) => message.type === "error" && message.code === "private_room_invite_required");
+  friendSocket.send(JSON.stringify({ type: "join", room: invite.room, token: friend.token, name: "Friend" }));
+  assert.equal((await denied).code, "private_room_invite_required");
+  assert.equal([...service.clients].find((client) => client.accountId === ownerIdForTest).room, invite.room);
+});
