@@ -287,7 +287,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
           removeRemote(message.id);
         } else if (message.type === "error") {
           const code=String(message.code||"unknown");
-          status.textContent=code==="private_room_invite_required"?"PRIVATE ROOM · Accept the invitation in Avatar Studio first.":code==="private_room_access_revoked"?"PRIVATE ROOM · Access ended because the friendship was removed.":code==="quick_chat_cooldown"?"QUICK CHAT · Wait a moment before sending another phrase.":"ROOM ERROR · "+code;
+          status.textContent=code==="private_room_invite_required"?"PRIVATE ROOM · Accept the invitation in Avatar Studio first.":code==="private_room_access_revoked"?"PRIVATE ROOM · Access ended because the friendship was removed.":code==="session_signed_out"?"SIGNED OUT · Your multiplayer session has ended. Sign in again to rejoin private rooms.":code==="quick_chat_cooldown"?"QUICK CHAT · Wait a moment before sending another phrase.":"ROOM ERROR · "+code;
         } else if (message.type === "left") {
           joined = false;
           joinedRoomName = null;
