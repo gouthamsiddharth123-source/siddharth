@@ -221,7 +221,20 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         }
         if (request.method === "DELETE" && request.url === "/api/friends") {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
-          sendJson(200, await authStore.removeFriend(token, body.friendId)); return;
+          const actor = await authStore.getAccount(token);
+          const result = await authStore.removeFriend(token, body.friendId);
+          for (const client of clients) {
+            if (!client.room || !client.sessionToken || (client.accountId !== actor?.id && client.accountId !== body.friendId)) continue;
+            let access;
+            try { access = await authStore.authorizeRoomJoin(client.sessionToken, client.room); }
+            catch { access = { private: true, allowed: false }; }
+            if (access.private && !access.allowed) {
+              leaveRoom(client);
+              send(client.socket, { type: "error", code: "private_room_access_revoked" });
+              send(client.socket, { type: "left" });
+            }
+          }
+          sendJson(200, result); return;
         }
         sendJson(404, { error: "not_found" }); return;
       } catch (error) {
@@ -265,7 +278,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
 
   wss.on("connection", (socket) => {
     if (clients.size >= MAX_CONNECTED_CLIENTS) { socket.close(1013, "server busy"); return; }
-    const client = { id: randomUUID(), name: "Explorer", room: null, position: { x: 0, y: 0, z: 0, yaw: 0 }, socket, alive: true, messageWindow: Date.now(), messageCount: 0, raceWindow: Date.now(), raceCount: 0, lastQuickChatAt: 0 };
+    const client = { id: randomUUID(), name: "Explorer", room: null, accountId: null, sessionToken: null, position: { x: 0, y: 0, z: 0, yaw: 0 }, socket, alive: true, messageWindow: Date.now(), messageCount: 0, raceWindow: Date.now(), raceCount: 0, lastQuickChatAt: 0 };
     clients.add(client);
     socket.on("pong", () => { client.alive = true; });
     socket.on("message", async (raw) => {
@@ -312,6 +325,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         }
         client.room = message.room;
         client.accountId = account?.id || null;
+        client.sessionToken = message.token || null;
         client.name = account?.username || normalizeDisplayName(message.name);
         client.position = { x: 0, y: 0, z: 0, yaw: 0 };
         client.lastPositionAt = null;
