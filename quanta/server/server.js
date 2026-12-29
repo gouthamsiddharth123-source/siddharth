@@ -308,14 +308,18 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
 
   wss.on("connection", (socket) => {
     if (clients.size >= MAX_CONNECTED_CLIENTS) { socket.close(1013, "server busy"); return; }
-    const client = { id: randomUUID(), name: "Explorer", room: null, accountId: null, sessionToken: null, position: { x: 0, y: 0, z: 0, yaw: 0 }, socket, alive: true, messageWindow: Date.now(), messageCount: 0, raceWindow: Date.now(), raceCount: 0, lastQuickChatAt: 0 };
+    const client = { id: randomUUID(), name: "Explorer", room: null, accountId: null, sessionToken: null, position: { x: 0, y: 0, z: 0, yaw: 0 }, socket, connected: true, alive: true, messageWindow: Date.now(), messageCount: 0, raceWindow: Date.now(), raceCount: 0, lastQuickChatAt: 0 };
     clients.add(client);
+    let messageQueue = Promise.resolve();
     socket.on("pong", () => { client.alive = true; });
-    socket.on("message", async (raw) => {
-      const now = Date.now();
-      if (now - client.messageWindow >= 1000) { client.messageWindow = now; client.messageCount = 0; }
+    socket.on("message", (raw) => {
+      const receivedAt = Date.now();
+      if (receivedAt - client.messageWindow >= 1000) { client.messageWindow = receivedAt; client.messageCount = 0; }
       client.messageCount += 1;
       if (client.messageCount > MAX_MESSAGES_PER_SECOND) { socket.close(1008, "rate limit"); return; }
+      messageQueue = messageQueue.then(async () => {
+      if (!client.connected || socket.readyState !== WebSocket.OPEN) return;
+      const now = Date.now();
       const message = parseClientMessage(raw);
       if (!message) { send(socket, { type: "error", code: "invalid_message" }); return; }
 
@@ -326,10 +330,12 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           catch { send(socket, { type: "error", code: "account_verification_unavailable" }); return; }
           if (!account) { send(socket, { type: "error", code: "account_session_invalid" }); return; }
         }
+        if (!client.connected) return;
         try {
           const roomAccess = await authStore.authorizeRoomJoin(message.token || null, message.room);
           if (roomAccess.private && !roomAccess.allowed) { send(socket, { type: "error", code: "private_room_invite_required" }); return; }
         } catch { send(socket, { type: "error", code: "private_room_verification_unavailable" }); return; }
+        if (!client.connected) return;
         let room = rooms.get(message.room);
         // Check the destination before leaving the current room. A failed join
         // must not silently disconnect a player from a room they already occupy.
@@ -477,9 +483,10 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         client.lastPositionAt = now;
         for (const peer of room.values()) if (peer !== client) send(peer.socket, { type: "player-moved", id: client.id, name: client.name, position: client.position });
       }
+      }).catch(() => { if (client.connected) send(socket, { type: "error", code: "server_error" }); });
     });
-    socket.on("close", () => { leaveRoom(client); clients.delete(client); });
-    socket.on("error", () => { leaveRoom(client); clients.delete(client); });
+    socket.on("close", () => { client.connected = false; leaveRoom(client); clients.delete(client); });
+    socket.on("error", () => { client.connected = false; leaveRoom(client); clients.delete(client); });
   });
 
   const heartbeat = setInterval(() => {
