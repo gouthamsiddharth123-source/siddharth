@@ -95,7 +95,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     const allowedGenres = new Set(["Adventure", "Obby", "Racing", "Sandbox", "Social", "Puzzle", "Other"]);
     const genre = project.genre === undefined ? "Other" : project.genre;
     if (!allowedGenres.has(genre)) throw new AuthError("invalid_world_genre");
-    const allowedTypes = new Set(["box", "sphere", "cylinder", "cone", "torus", "spawn", "checkpoint", "star", "goal", "hazard"]);
+    const allowedTypes = new Set(["box", "sphere", "cylinder", "cone", "torus", "spawn", "checkpoint", "star", "key", "door", "goal", "hazard"]);
     const objects = project.objects.map((item) => {
       if (!item || !allowedTypes.has(item.type) || typeof item.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(item.color)) throw new AuthError("invalid_creator_object");
       if (![item.x, item.y, item.z, item.scale].every(Number.isFinite) || Math.abs(item.x) > 40 || item.y < 0 || item.y > 40 || Math.abs(item.z) > 40 || item.scale < .25 || item.scale > 8 || item.rotationY !== undefined && (!Number.isFinite(item.rotationY) || Math.abs(item.rotationY) > 360)) throw new AuthError("invalid_creator_object");
@@ -415,7 +415,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const allowedGenres = new Set(["Adventure", "Obby", "Racing", "Sandbox", "Social", "Puzzle", "Other"]);
       const genre = project.genre === undefined ? "Other" : project.genre;
       if (!allowedGenres.has(genre)) throw new AuthError("invalid_world_genre");
-      const allowedTypes = new Set(["box", "sphere", "cylinder", "cone", "torus", "spawn", "checkpoint", "star", "goal", "hazard"]);
+      const allowedTypes = new Set(["box", "sphere", "cylinder", "cone", "torus", "spawn", "checkpoint", "star", "key", "door", "goal", "hazard"]);
       const objects = project.objects.map((item) => {
         if (!item || !allowedTypes.has(item.type) || typeof item.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(item.color)) throw new AuthError("invalid_creator_object");
         if (![item.x, item.y, item.z, item.scale].every(Number.isFinite) || Math.abs(item.x) > 40 || item.y < 0 || item.y > 40 || Math.abs(item.z) > 40 || item.scale < .25 || item.scale > 8 || item.rotationY !== undefined && (!Number.isFinite(item.rotationY) || Math.abs(item.rotationY) > 360)) throw new AuthError("invalid_creator_object");
