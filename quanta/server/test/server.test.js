@@ -1580,3 +1580,59 @@ test("Sky Racers limits excessive state updates without changing the last accept
   assert.equal(racer.speed, 0);
   assert.equal(racer.laps, 0);
 });
+
+
+test("friend requests are capped at 100 pending requests per account", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-friend-pending-cap-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const seed = createAuthStore({ filePath });
+  await seed.register("PendingCapSender", "a-long-password-12345");
+  await seed.register("PendingCapTarget", "a-long-password-12345");
+  const database = JSON.parse(await readFile(filePath, "utf8"));
+  const senderId = database.accounts.pendingcapsender.id;
+  database.friendRequests = Array.from({ length: 100 }, (_, index) => ({
+    id: "pending-cap-" + index,
+    fromId: "other-account-" + index,
+    toId: senderId,
+    createdAt: new Date().toISOString()
+  }));
+  await writeFile(filePath, JSON.stringify(database), "utf8");
+
+  const store = createAuthStore({ filePath });
+  const sender = await store.login("PendingCapSender", "a-long-password-12345");
+  await assert.rejects(
+    store.requestFriend(sender.token, "PendingCapTarget"),
+    (error) => error.code === "friend_request_limit" && error.status === 429
+  );
+  assert.equal((await store.listFriends(sender.token)).incoming.length, 100);
+});
+
+test("full friend lists block new requests and preserve pending requests when acceptance is blocked", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-friend-list-cap-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const seed = createAuthStore({ filePath });
+  await seed.register("FullListSender", "a-long-password-12345");
+  await seed.register("FullListTarget", "a-long-password-12345");
+  const database = JSON.parse(await readFile(filePath, "utf8"));
+  const senderId = database.accounts.fulllistsender.id;
+  const targetId = database.accounts.fulllisttarget.id;
+  database.accounts.fulllisttarget.friends = Array.from({ length: 200 }, (_, index) => "existing-friend-" + index);
+  const requestId = "friend-list-cap-request";
+  database.friendRequests = [{ id: requestId, fromId: senderId, toId: targetId, createdAt: new Date().toISOString() }];
+  await writeFile(filePath, JSON.stringify(database), "utf8");
+
+  const store = createAuthStore({ filePath });
+  const sender = await store.login("FullListSender", "a-long-password-12345");
+  const target = await store.login("FullListTarget", "a-long-password-12345");
+  await assert.rejects(
+    store.requestFriend(sender.token, "FullListTarget"),
+    (error) => error.code === "friend_list_full" && error.status === 409
+  );
+  await assert.rejects(
+    store.respondFriendRequest(target.token, requestId, true),
+    (error) => error.code === "friend_list_full" && error.status === 409
+  );
+  assert.equal((await store.listFriends(target.token)).incoming.length, 1);
+});
