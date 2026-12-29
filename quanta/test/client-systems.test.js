@@ -108,7 +108,7 @@ test("playtest stats remain bounded to the most recent 200 projects", () => {
     const day = String(index + 1).padStart(2, "0");
     records["project-" + index] = {
       bestTime: 100 + index, lastTime: 100 + index, starsCollected: 1, bestStars: 1,
-      completions: 1, completedAt: "2026-01-" + day + "T00:00:00.000Z"
+      completions: 1, completedAt: new Date(Date.UTC(2026, 0, 1 + index)).toISOString()
     };
   }
   const normalized = normalizePlaytestStats(records);
