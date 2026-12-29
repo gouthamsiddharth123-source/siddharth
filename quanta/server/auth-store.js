@@ -8,6 +8,9 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,20}$/;
 const PASSWORD_MIN = 12;
 const PASSWORD_MAX = 128;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_FRIENDS_PER_ACCOUNT = 200;
+const MAX_PENDING_FRIEND_REQUESTS_PER_ACCOUNT = 100;
+const MAX_PENDING_FRIEND_REQUESTS_TOTAL = 10000;
 
 export class AuthError extends Error {
   constructor(code, status = 400) { super(code); this.name = "AuthError"; this.code = code; this.status = status; }
@@ -196,9 +199,15 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (!account || !target) throw new AuthError("friend_not_found", 404);
       if (target.id === account.id) throw new AuthError("cannot_friend_self", 400);
       if (!Array.isArray(account.friends)) account.friends = [];
+      if (!Array.isArray(target.friends)) target.friends = [];
+      if (account.friends.length >= MAX_FRIENDS_PER_ACCOUNT || target.friends.length >= MAX_FRIENDS_PER_ACCOUNT) throw new AuthError("friend_list_full", 409);
       if (account.friends.includes(target.id)) throw new AuthError("already_friends", 409);
       const existing = db.friendRequests.find((item) => (item.fromId === account.id && item.toId === target.id) || (item.fromId === target.id && item.toId === account.id));
       if (existing) throw new AuthError("friend_request_exists", 409);
+      const accountPending = db.friendRequests.filter((item) => item.fromId === account.id || item.toId === account.id).length;
+      const targetPending = db.friendRequests.filter((item) => item.fromId === target.id || item.toId === target.id).length;
+      if (accountPending >= MAX_PENDING_FRIEND_REQUESTS_PER_ACCOUNT || targetPending >= MAX_PENDING_FRIEND_REQUESTS_PER_ACCOUNT) throw new AuthError("friend_request_limit", 429);
+      if (db.friendRequests.length >= MAX_PENDING_FRIEND_REQUESTS_TOTAL) throw new AuthError("friend_request_storage_full", 503);
       const request = { id: randomUUID(), fromId: account.id, toId: target.id, createdAt: new Date().toISOString() };
       db.friendRequests.push(request);
       await persist();
@@ -213,11 +222,18 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const index = db.friendRequests.findIndex((item) => item.id === requestId && item.toId === session.accountId);
       if (!account) throw new AuthError("unauthorized", 401);
       if (index < 0) throw new AuthError("friend_request_not_found", 404);
-      const [request] = db.friendRequests.splice(index, 1);
+      const request = db.friendRequests[index];
       const sender = Object.values(db.accounts).find((item) => item.id === request.fromId);
       if (accept && sender) {
         if (!Array.isArray(account.friends)) account.friends = [];
         if (!Array.isArray(sender.friends)) sender.friends = [];
+        if ((!account.friends.includes(sender.id) && account.friends.length >= MAX_FRIENDS_PER_ACCOUNT) ||
+            (!sender.friends.includes(account.id) && sender.friends.length >= MAX_FRIENDS_PER_ACCOUNT)) {
+          throw new AuthError("friend_list_full", 409);
+        }
+      }
+      db.friendRequests.splice(index, 1);
+      if (accept && sender) {
         if (!account.friends.includes(sender.id)) account.friends.push(sender.id);
         if (!sender.friends.includes(account.id)) sender.friends.push(account.id);
       }
