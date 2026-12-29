@@ -1558,3 +1558,25 @@ test("disconnecting a racer removes it from live and late-join room state", asyn
   late.send(JSON.stringify({ type: "join", room: "race-lifecycle", name: "Late Observer" }));
   assert.deepEqual((await lateJoin).racePlayers, []);
 });
+
+
+test("Sky Racers limits excessive state updates without changing the last accepted state", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect("ws://127.0.0.1:" + address.port + "/multiplayer");
+  t.after(() => socket.close());
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "race-rate-limit", name: "Racer" }));
+  await joined;
+
+  const packet = { type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0, lane: 0, speed: 0, laps: 0 };
+  for (let index = 0; index < 30; index += 1) socket.send(JSON.stringify(packet));
+  const limited = waitForMessage(socket, (message) => message.type === "error" && message.code === "race_rate_limited");
+  socket.send(JSON.stringify(packet));
+  await limited;
+
+  const racer = [...service.rooms.get("race-rate-limit").racers.values()][0];
+  assert.equal(racer.speed, 0);
+  assert.equal(racer.laps, 0);
+});
