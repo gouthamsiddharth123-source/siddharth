@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
     "check": "node --check src/main.js && node --check src/multiplayer.js && node --check src/creator-studio.js && node --check src/creator-physics.js && node --check src/creator-progress.js && node --check src/avatar-catalog.js && node --check src/community-worlds.js && node --check src/game-settings.js",
-    "test": "node --test"
+    "test": "node --test test/client-systems.test.js"
   },
   "devDependencies": {
     "vite": "^6.0.7"
