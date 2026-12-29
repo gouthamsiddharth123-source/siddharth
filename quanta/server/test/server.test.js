@@ -1605,7 +1605,7 @@ test("friend requests are capped at 100 pending requests per account", async (t)
     store.requestFriend(sender.token, "PendingCapTarget"),
     (error) => error.code === "friend_request_limit" && error.status === 429
   );
-  assert.equal((await store.listFriends(sender.token)).incoming.length, 100);
+  assert.equal(JSON.parse(await readFile(filePath, "utf8")).friendRequests.length, 100);
 });
 
 test("full friend lists block new requests and preserve pending requests when acceptance is blocked", async (t) => {
