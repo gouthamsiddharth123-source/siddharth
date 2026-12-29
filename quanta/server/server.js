@@ -336,6 +336,12 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           if (roomAccess.private && !roomAccess.allowed) { send(socket, { type: "error", code: "private_room_invite_required" }); return; }
         } catch { send(socket, { type: "error", code: "private_room_verification_unavailable" }); return; }
         if (!client.connected) return;
+        if (message.token) {
+          try { account = await authStore.getAccount(message.token); }
+          catch { send(socket, { type: "error", code: "account_verification_unavailable" }); return; }
+          if (!account) { send(socket, { type: "error", code: "account_session_invalid" }); return; }
+        }
+        if (!client.connected) return;
         let room = rooms.get(message.room);
         // Check the destination before leaving the current room. A failed join
         // must not silently disconnect a player from a room they already occupy.
