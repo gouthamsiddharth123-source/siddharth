@@ -1636,3 +1636,51 @@ test("full friend lists block new requests and preserve pending requests when ac
   );
   assert.equal((await store.listFriends(target.token)).incoming.length, 1);
 });
+
+
+test("friend requests enforce the global pending-request storage ceiling", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-friend-global-cap-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const seed = createAuthStore({ filePath });
+  await seed.register("GlobalCapSender", "a-long-password-12345");
+  await seed.register("GlobalCapTarget", "a-long-password-12345");
+  const database = JSON.parse(await readFile(filePath, "utf8"));
+  database.friendRequests = Array.from({ length: 10000 }, (_, index) => ({
+    id: "global-cap-" + index,
+    fromId: "external-sender-" + index,
+    toId: "external-target-" + index,
+    createdAt: new Date().toISOString()
+  }));
+  await writeFile(filePath, JSON.stringify(database), "utf8");
+
+  const store = createAuthStore({ filePath });
+  const sender = await store.login("GlobalCapSender", "a-long-password-12345");
+  await assert.rejects(
+    store.requestFriend(sender.token, "GlobalCapTarget"),
+    (error) => error.code === "friend_request_storage_full" && error.status === 503
+  );
+  assert.equal(JSON.parse(await readFile(filePath, "utf8")).friendRequests.length, 10000);
+});
+
+test("removing a friendship revokes accepted private-room access", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-friend-room-revoke-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const password = "a-long-password-12345";
+  const owner = await store.register("RemovalOwner", password);
+  const friend = await store.register("RemovalFriend", password);
+
+  const request = await store.requestFriend(owner.token, "RemovalFriend");
+  await store.respondFriendRequest(friend.token, request.id, true);
+  const friendRecord = (await store.listFriends(owner.token)).friends.find((item) => item.username === "RemovalFriend");
+  const room = "friend-removal-w0";
+  const invite = await store.createRoomInvite(owner.token, friendRecord.id, room);
+  await store.acceptRoomInvite(friend.token, invite.id);
+  assert.deepEqual(await store.authorizeRoomJoin(friend.token, room), { private: true, allowed: true });
+
+  const ownerRecord = (await store.listFriends(friend.token)).friends.find((item) => item.username === "RemovalOwner");
+  assert.deepEqual(await store.removeFriend(friend.token, ownerRecord.id), { removed: true });
+  assert.deepEqual(await store.authorizeRoomJoin(friend.token, room), { private: true, allowed: false });
+  assert.deepEqual(await store.authorizeRoomJoin(owner.token, room), { private: true, allowed: true });
+});
