@@ -231,7 +231,23 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         }
         if (request.method === "DELETE" && request.url === "/api/room-invites") {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
-          sendJson(200, await authStore.cancelRoomInvite(token, body.inviteId)); return;
+          const invites = await authStore.listRoomInvites(token);
+          const revokedInvite = invites.outgoing.find((invite) => invite.id === body.inviteId);
+          const result = await authStore.cancelRoomInvite(token, body.inviteId);
+          if (revokedInvite?.to?.id) {
+            for (const client of clients) {
+              if (client.accountId !== revokedInvite.to.id || client.room !== revokedInvite.room || !client.sessionToken) continue;
+              let access;
+              try { access = await authStore.authorizeRoomJoin(client.sessionToken, client.room); }
+              catch { access = { private: true, allowed: false }; }
+              if (access.private && !access.allowed) {
+                leaveRoom(client);
+                send(client.socket, { type: "error", code: "private_room_access_revoked" });
+                send(client.socket, { type: "left" });
+              }
+            }
+          }
+          sendJson(200, result); return;
         }
         if (request.method === "DELETE" && request.url === "/api/friends") {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
