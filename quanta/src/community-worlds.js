@@ -18,7 +18,7 @@ export function createCommunityWorlds({requestApi,getApiBase,onOpen=()=>{},onPre
  panel.innerHTML='<div class="qc-head"><div><div class="qc-title">COMMUNITY WORLDS</div><div class="qc-sub">DISCOVER CREATOR-MADE 3D SCENES</div></div><button type="button" data-close>CLOSE ✕</button></div><div class="qc-content"><div class="qc-tools"><div class="qc-field"><label for="qcSearch">SEARCH WORLDS</label><input id="qcSearch" type="search" maxlength="60" placeholder="Search a world or creator"><label for="qcGenre">GENRE</label><select id="qcGenre"><option value="">ALL GENRES</option><option>Adventure</option><option>Obby</option><option>Racing</option><option>Sandbox</option><option>Social</option><option>Puzzle</option><option>Other</option></select></div><div class="qc-field"><label for="qcServer">ACCOUNT SERVER ORIGIN</label><input id="qcServer" type="url" placeholder="https://your-quanta-server.example"></div><button type="button" data-refresh>REFRESH CATALOG</button><button type="button" data-saved aria-pressed="false">SAVED ONLY: OFF</button></div><div class="qc-status" id="qcStatus">Browse the public catalog. Sign-in is not required.</div><div class="qc-catalog" id="qcCatalog"></div><div class="qc-empty" id="qcEmpty" hidden>Nothing to show yet. Refresh the catalog or try a different search.</div><div class="qc-status">World previews open in Creator Studio. The catalog stores safe 3D scene objects; it does not run creator-uploaded scripts or publish standalone game logic.</div><div class="qc-status">Reports are stored privately on the account server for moderation review. Sign in through Avatar Studio before reporting. Submitting a report does not automatically remove a world.</div></div>';
  document.body.append(panel);
  const $=s=>panel.querySelector(s),search=$('#qcSearch'),genreSelect=$('#qcGenre'),server=$('#qcServer'),catalog=$('#qcCatalog'),empty=$('#qcEmpty'),status=$('#qcStatus'),savedButton=$('[data-saved]');
- const SAVED_KEY='quanta_saved_community_worlds_v1';let savedOnly=false;function readSaved(){try{const value=JSON.parse(localStorage.getItem(SAVED_KEY)||'[]');return new Set(Array.isArray(value)?value.filter(id=>typeof id==='string').slice(0,500):[])}catch{return new Set()}}let savedIds=readSaved();
+ const SAVED_KEY='quanta_saved_community_worlds_v1';const MAX_SAVED_WORLDS=500;let savedOnly=false;function readSaved(){try{const value=JSON.parse(localStorage.getItem(SAVED_KEY)||'[]');return new Set(Array.isArray(value)?value.filter(id=>typeof id==='string'&&id.length>0&&id.length<=128).slice(0,MAX_SAVED_WORLDS):[])}catch{return new Set()}}let savedIds=readSaved();
  server.value=localStorage.getItem('quanta_account_api_v1')||'http://localhost:8787';
  let worlds=[];
  function render(){
@@ -37,7 +37,7 @@ export function createCommunityWorlds({requestApi,getApiBase,onOpen=()=>{},onPre
    const thumbnail=world.thumbnail;
    if(typeof thumbnail==='string'&&thumbnail.length<=5000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(thumbnail)){const image=document.createElement('img');image.className='qc-cover';image.loading='lazy';image.alt=world.name+' scene preview';image.src=thumbnail;card.append(image)}
    const save=document.createElement('button');save.type='button';save.textContent=savedIds.has(world.id)?'★ SAVED':'☆ SAVE WORLD';save.setAttribute('aria-pressed',String(savedIds.has(world.id)));
-   save.addEventListener('click',()=>{if(savedIds.has(world.id))savedIds.delete(world.id);else savedIds.add(world.id);try{localStorage.setItem(SAVED_KEY,JSON.stringify([...savedIds].slice(0,500)))}catch{status.textContent='Could not save this bookmark. Browser storage may be full.'}save.textContent=savedIds.has(world.id)?'★ SAVED':'☆ SAVE WORLD';save.setAttribute('aria-pressed',String(savedIds.has(world.id)));if(savedOnly)render()});
+   save.addEventListener('click',()=>{if(savedIds.has(world.id)){savedIds.delete(world.id)}else{if(savedIds.size>=MAX_SAVED_WORLDS){status.textContent='Bookmark limit reached (500). Remove a saved world before adding another.';return}savedIds.add(world.id)}try{localStorage.setItem(SAVED_KEY,JSON.stringify([...savedIds]))}catch{status.textContent='Could not save this bookmark. Browser storage may be full.'}save.textContent=savedIds.has(world.id)?'★ SAVED':'☆ SAVE WORLD';save.setAttribute('aria-pressed',String(savedIds.has(world.id)));if(savedOnly)render()});
    const reportButton=document.createElement('button');reportButton.type='button';reportButton.textContent='REPORT WORLD';reportButton.setAttribute('aria-expanded','false');
    const reportForm=document.createElement('div');reportForm.className='qc-report-form';reportForm.hidden=true;reportForm.setAttribute('aria-label','Report '+world.name);
    const reason=document.createElement('select');reason.setAttribute('aria-label','Report reason');reason.required=true;
@@ -64,10 +64,12 @@ export function createCommunityWorlds({requestApi,getApiBase,onOpen=()=>{},onPre
    card.append(title,meta,desc,save,open,reportButton,reportForm);catalog.append(card);
   });
  }
+ let catalogRequestId=0;
  async function refresh(){
+  const requestId=++catalogRequestId;
   status.textContent='Loading public worlds…';
-  try{const base=server.value.trim();localStorage.setItem('quanta_account_api_v1',base);const result=await requestApi('/api/worlds',{method:'GET',base});worlds=Array.isArray(result.worlds)?result.worlds:[];render();status.textContent=worlds.length+' public world'+(worlds.length===1?'':'s')+' found.'}
-  catch(error){worlds=[];render();status.textContent='Could not reach the public catalog: '+(error.message||'check the server origin and CORS settings.')}
+  try{const base=server.value.trim();localStorage.setItem('quanta_account_api_v1',base);const result=await requestApi('/api/worlds',{method:'GET',base});if(requestId!==catalogRequestId)return;worlds=Array.isArray(result.worlds)?result.worlds:[];render();status.textContent=worlds.length+' public world'+(worlds.length===1?'':'s')+' found.'}
+  catch(error){if(requestId!==catalogRequestId)return;worlds=[];render();status.textContent='Could not reach the public catalog: '+(error.message||'check the server origin and CORS settings.')}
  }
  function open(){onOpen();panel.classList.add('qc-open');refresh()}
  function close(){panel.classList.remove('qc-open')}
