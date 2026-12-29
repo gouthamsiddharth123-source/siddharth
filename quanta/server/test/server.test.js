@@ -1028,6 +1028,8 @@ test("private Creator Studio cloud drafts are account-scoped and survive server 
       { type: "spawn", name: "Start", x: 0, y: 1, z: 4, scale: 1, color: "#6ee7a8" },
       { type: "star", name: "Collectible", x: 0, y: 1.2, z: -4, scale: 1, color: "#ffb86b" },
       { type: "checkpoint", name: "Middle", x: 0, y: 1, z: -8, scale: 1, color: "#9d82ff" },
+      { type: "key", name: "Puzzle Key", x: 0, y: 1.2, z: -10, scale: 1, color: "#ffe36b" },
+      { type: "door", name: "Locked Door", x: 0, y: 2, z: -11, scale: 1, color: "#68788e" },
       { type: "goal", name: "Finish", x: 0, y: 2, z: -12, scale: 1, color: "#67dfff" },
       { type: "hazard", name: "Reset Zone", x: 2, y: .12, z: -6, scale: 1, color: "#ff7c8f" }
     ]
@@ -1039,7 +1041,7 @@ test("private Creator Studio cloud drafts are account-scoped and survive server 
   const saved = await save(owner.token, project);
   assert.equal(saved.status, 200);
   const draft = (await saved.json()).project;
-  assert.equal(draft.objectCount, 5);
+  assert.equal(draft.objectCount, 7);
   assert.equal(draft.name, project.name);
 
   const ownerList = await fetch(base + "/api/creator-projects", { headers: { authorization: "Bearer " + owner.token } });
@@ -1050,7 +1052,7 @@ test("private Creator Studio cloud drafts are account-scoped and survive server 
 
   const privateDetail = await fetch(base + "/api/creator-projects/" + draft.id, { headers: { authorization: "Bearer " + owner.token } });
   assert.equal(privateDetail.status, 200);
-  assert.deepEqual((await privateDetail.json()).project.objects.map((item) => item.type), ["spawn", "star", "checkpoint", "goal", "hazard"]);
+  assert.deepEqual((await privateDetail.json()).project.objects.map((item) => item.type), ["spawn", "star", "checkpoint", "key", "door", "goal", "hazard"]);
   const leakedDetail = await fetch(base + "/api/creator-projects/" + draft.id, { headers: { authorization: "Bearer " + visitor.token } });
   assert.equal(leakedDetail.status, 404);
 
@@ -1077,7 +1079,7 @@ test("private Creator Studio cloud drafts are account-scoped and survive server 
   assert.equal(restoredProjects[0].name, "Private Obby Draft v2");
   const restoredDetail = await fetch(base + "/api/creator-projects/" + draft.id, { headers: { authorization: "Bearer " + ownerAfterRestart.token } });
   assert.equal(restoredDetail.status, 200);
-  assert.equal((await restoredDetail.json()).project.objects[4].type, "hazard");
+  assert.equal((await restoredDetail.json()).project.objects[6].type, "hazard");
 
   const visitorLogin = await fetch(base + "/api/login", {
     method: "POST", headers: { "content-type": "application/json" },
