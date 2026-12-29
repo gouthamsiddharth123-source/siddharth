@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
@@ -1683,4 +1683,21 @@ test("removing a friendship revokes accepted private-room access", async (t) => 
   assert.deepEqual(await store.removeFriend(friend.token, ownerRecord.id), { removed: true });
   assert.deepEqual(await store.authorizeRoomJoin(friend.token, room), { private: true, allowed: false });
   assert.deepEqual(await store.authorizeRoomJoin(owner.token, room), { private: true, allowed: true });
+});
+
+
+test("account storage rejects oversized database files without loading or rewriting them", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-account-oversize-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const oversizedBytes = 32 * 1024 * 1024 + 1;
+  await writeFile(filePath, "", "utf8");
+  await truncate(filePath, oversizedBytes);
+
+  const store = createAuthStore({ filePath });
+  await assert.rejects(
+    store.login("NoSuchAccount", "a-long-password-12345"),
+    /account database exceeds the size limit/
+  );
+  assert.equal((await (await import("node:fs/promises")).stat(filePath)).size, oversizedBytes);
 });
