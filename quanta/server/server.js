@@ -138,7 +138,21 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         const token = /^Bearer ([A-Za-z0-9_-]{30,80})$/.exec(request.headers.authorization || "")?.[1];
         if (request.method === "POST" && request.url === "/api/register") { sendJson(201, await authStore.register(body.username, body.password)); return; }
         if (request.method === "POST" && request.url === "/api/login") { sendJson(200, await authStore.login(body.username, body.password)); return; }
-        if (request.method === "POST" && request.url === "/api/logout") { if (token) authStore.logout(token); sendJson(200, { ok: true }); return; }
+        if (request.method === "POST" && request.url === "/api/logout") {
+          if (token) {
+            authStore.logout(token);
+            for (const client of clients) {
+              if (client.sessionToken !== token) continue;
+              leaveRoom(client);
+              client.sessionToken = null;
+              client.accountId = null;
+              client.name = "Explorer";
+              send(client.socket, { type: "error", code: "session_signed_out" });
+              send(client.socket, { type: "left" });
+            }
+          }
+          sendJson(200, { ok: true }); return;
+        }
         if (request.method === "GET" && request.url === "/api/profile") {
           if (!token || !(await authStore.getAccount(token))) { sendJson(401, { error: "unauthorized" }); return; }
           sendJson(200, { profile: await authStore.getProfile(token) }); return;
