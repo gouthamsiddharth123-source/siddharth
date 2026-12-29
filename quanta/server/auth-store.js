@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 const scrypt = promisify(scryptCallback);
@@ -11,7 +11,6 @@ const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_FRIENDS_PER_ACCOUNT = 200;
 const MAX_PENDING_FRIEND_REQUESTS_PER_ACCOUNT = 100;
 const MAX_PENDING_FRIEND_REQUESTS_TOTAL = 10000;
-const MAX_ACCOUNT_DATA_FILE_BYTES = 32 * 1024 * 1024;
 
 export class AuthError extends Error {
   constructor(code, status = 400) { super(code); this.name = "AuthError"; this.code = code; this.status = status; }
@@ -29,12 +28,8 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     if (!databaseLoadPromise) {
       databaseLoadPromise = (async () => {
         try {
-          const details = await stat(filePath);
-          if (details.size > MAX_ACCOUNT_DATA_FILE_BYTES) throw new Error("QUANTA account database exceeds the size limit");
-          const raw = await readFile(filePath, "utf8");
-          if (Buffer.byteLength(raw, "utf8") > MAX_ACCOUNT_DATA_FILE_BYTES) throw new Error("QUANTA account database exceeds the size limit");
-          const parsed = JSON.parse(raw);
-          if (!parsed || parsed.version !== 1 || !parsed.accounts || typeof parsed.accounts !== "object" || Array.isArray(parsed.accounts)) throw new Error("invalid_store");
+          const parsed = JSON.parse(await readFile(filePath, "utf8"));
+          if (!parsed || parsed.version !== 1 || !parsed.accounts || typeof parsed.accounts !== "object") throw new Error("invalid_store");
           database = parsed;
           if (!Array.isArray(database.friendRequests)) database.friendRequests = [];
           if (!Array.isArray(database.roomInvites)) database.roomInvites = [];
@@ -55,7 +50,6 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
 
   async function persist() {
     const snapshot = JSON.stringify(database);
-    if (Buffer.byteLength(snapshot, "utf8") > MAX_ACCOUNT_DATA_FILE_BYTES) throw new AuthError("account_storage_full", 503);
     writeQueue = writeQueue.catch(() => {}).then(async () => {
       await mkdir(dirname(filePath), { recursive: true });
       const temporary = filePath + "." + randomUUID() + ".tmp";
