@@ -671,7 +671,7 @@ test("Sky Racers state is relayed and included for late joiners", async (t) => {
   const start = waitForMessage(second, (m) => m.type === "race-state");
   first.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0, 0), progress: 0, lane: 0, speed: 0, laps: 0 }));
   await start;
-  currentTime = 4000;
+  currentTime = 6000;
   const update = waitForMessage(second, (m) => m.type === "race-state");
   const state = { type: "race", position: getRaceTrackPosition(.15, 1.1), progress: .15, lane: 1.1, speed: 22, laps: 0 };
   first.send(JSON.stringify(state));
