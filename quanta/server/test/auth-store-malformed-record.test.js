@@ -73,3 +73,40 @@ test("backup recovery fails closed when the primary path cannot be replaced", as
   assert.equal(await (await import("node:fs/promises")).readFile(filePath + ".bak", "utf8"), validBackup);
   assert.equal((await stat(filePath)).isDirectory(), true);
 });
+
+test("version-one database rejects malformed optional collections instead of discarding them", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-invalid-collection-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const original = JSON.stringify({ version: 1, accounts: {}, friendRequests: { pending: 1 } });
+  await writeFile(filePath, original, "utf8");
+
+  const store = createAuthStore({ filePath });
+  await assert.rejects(
+    store.login("missing", "a-long-test-password-123"),
+    (error) => error.message === "invalid_store"
+  );
+  assert.equal(await (await import("node:fs/promises")).readFile(filePath, "utf8"), original);
+});
+
+test("version-one database rejects non-array account friends without discarding the value", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-invalid-friends-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const account = {
+    id: "legacy-account-id",
+    username: "valid_user",
+    salt: "a".repeat(32),
+    passwordHash: "b".repeat(128),
+    friends: { unexpected: true }
+  };
+  const original = JSON.stringify({ version: 1, accounts: { valid_user: account } });
+  await writeFile(filePath, original, "utf8");
+
+  const store = createAuthStore({ filePath });
+  await assert.rejects(
+    store.login("valid_user", "a-long-test-password-123"),
+    (error) => error.message === "invalid_store"
+  );
+  assert.equal(await (await import("node:fs/promises")).readFile(filePath, "utf8"), original);
+});
