@@ -45,7 +45,8 @@ function summarizePublishedWorldRevision(version, currentRevision) {
   };
 }
 
-export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json" } = {}) {
+export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", sessionTtlMs = SESSION_TTL_MS } = {}) {
+  if (!Number.isSafeInteger(sessionTtlMs) || sessionTtlMs < 1) throw new RangeError("sessionTtlMs must be a positive safe integer");
   const sessions = new Map();
   let database = null;
   let databaseLoadPromise = null;
@@ -95,8 +96,8 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
 
   async function issueSession(account) {
     const token = randomBytes(32).toString("base64url");
-    sessions.set(token, { accountId: account.id, expiresAt: Date.now() + SESSION_TTL_MS });
-    return { token, username: account.username, expiresIn: SESSION_TTL_MS / 1000 };
+    sessions.set(token, { accountId: account.id, expiresAt: Date.now() + sessionTtlMs });
+    return { token, username: account.username, expiresIn: sessionTtlMs / 1000 };
   }
 
   async function authenticatedAccount(token) {
