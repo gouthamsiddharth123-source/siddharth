@@ -287,6 +287,33 @@ test("friend-request creation uses one clock snapshot for session and audit time
   assert.equal(persisted.friendRequests[0].createdAt, new Date(baseTime).toISOString());
 });
 
+test("room-invite listing uses one clock snapshot for session and expiry filtering", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-list-clock-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const baseTime = 1_800_000_000_000;
+  let currentTime = baseTime;
+  let advanceAfterNextRead = false;
+  const clock = () => {
+    const value = currentTime;
+    if (advanceAfterNextRead) {
+      currentTime += 2 * 24 * 60 * 60 * 1000;
+      advanceAfterNextRead = false;
+    }
+    return value;
+  };
+  const store = createAuthStore({ filePath: join(directory, "accounts.json"), clock });
+  const sender = await store.register("ListClockSender", "a-long-list-clock-sender-password");
+  const recipient = await store.register("ListClockTarget", "a-long-list-clock-target-password");
+  const request = await store.requestFriend(sender.token, "ListClockTarget");
+  await store.respondFriendRequest(recipient.token, request.id, true);
+  const invite = await store.createRoomInvite(sender.token, recipient.id, "list-clock-room");
+
+  currentTime = invite.expiresAt - 1;
+  advanceAfterNextRead = true;
+  const listed = await store.listRoomInvites(recipient.token);
+  assert.equal(listed.incoming.some((item) => item.id === invite.id), true);
+});
+
 test("room invite creation uses one clock snapshot for session and expiry", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-room-create-clock-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
