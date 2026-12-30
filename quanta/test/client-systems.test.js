@@ -8,6 +8,7 @@ import { createHistory } from "../src/creator-history.js";
 import { createPastedDescriptor } from "../src/creator-clipboard.js";
 import { clampGroupTranslation } from "../src/creator-selection.js";
 import { traceTerrainCells } from "../src/terrain-brush.js";
+import { normalizeAtmosphere, ATMOSPHERE_PRESETS } from "../src/creator-atmosphere.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
   const platforms = [
@@ -289,4 +290,12 @@ test("terrain brush rejects malformed points and options", () => {
   assert.deepEqual(traceTerrainCells({ x: 0, z: 0 }, { x: NaN, z: 2 }), []);
   assert.deepEqual(traceTerrainCells({ x: 0, z: 0 }, { x: 1, z: 1 }, { min: 4, max: 2 }), []);
   assert.deepEqual(traceTerrainCells({ x: 0, z: 0 }, { x: 1, z: 1 }, { maxCells: 0 }), []);
+});
+
+
+test("world atmosphere accepts supported presets and safely defaults malformed settings", () => {
+  assert.deepEqual(normalizeAtmosphere({ preset: "night", fog: false }), { preset: "night", fog: false });
+  assert.deepEqual(normalizeAtmosphere({ preset: "unknown", fog: "off" }), { preset: "day", fog: true });
+  assert.deepEqual(normalizeAtmosphere(null), { preset: "day", fog: true });
+  assert.deepEqual(ATMOSPHERE_PRESETS, ["day", "sunset", "night", "mist"]);
 });
