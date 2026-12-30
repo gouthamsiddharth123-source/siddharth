@@ -50,6 +50,27 @@ test("WebSocket clients are disconnected after exceeding the per-second message 
   assert.equal(service.clients.size, 0);
 });
 
+test("WebSocket message rate limit resets when the injected clock moves backward", async (t) => {
+  let currentTime = 5000;
+  const service = createMultiplayerServer({ clock: () => currentTime });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+
+  for (let index = 0; index < 40; index += 1) {
+    socket.send(JSON.stringify({ type: "leave" }));
+  }
+
+  currentTime = 4000;
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "clock-rollback", name: "Clock Guest" }));
+  const welcome = await joined;
+  assert.ok(welcome.selfId);
+  assert.equal(socket.readyState, WebSocket.OPEN);
+  assert.equal(service.clients.size, 1);
+});
+
 test("multiplayer heartbeat interval rejects invalid values", () => {
   assert.throws(() => createMultiplayerServer({ heartbeatIntervalMs: 0 }), {
     name: "RangeError",
