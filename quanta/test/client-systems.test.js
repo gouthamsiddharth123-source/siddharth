@@ -704,3 +704,20 @@ test("camera follow blend is smooth, frame-rate aware, and bounded", () => {
   assert.equal(getFollowCameraBlend(0.1, Number.POSITIVE_INFINITY), 0);
   assert.ok(getFollowCameraBlend(0.1, 100) < 1);
 });
+
+import { getAvatarMotionPose } from "../src/avatar-motion.js";
+
+test("avatar motion blends walking, sprinting, idle, and invalid inputs safely", () => {
+  const walk = getAvatarMotionPose(Math.PI / 2, 0, 1);
+  const sprint = getAvatarMotionPose(Math.PI / 2, 1, 1);
+  const idle = getAvatarMotionPose(Math.PI / 2, 0, 0);
+  assert.ok(walk.armSwing > 0);
+  assert.ok(sprint.armSwing > walk.armSwing);
+  assert.ok(sprint.legSwing > walk.legSwing);
+  assert.equal(idle.armSwing, 0);
+  assert.equal(idle.legSwing, 0);
+  assert.equal(idle.idleArm, Math.sin((Math.PI / 2) * 0.55) * 0.035);
+  assert.equal(getAvatarMotionPose(Number.NaN).armSwing, 0);
+  assert.equal(getAvatarMotionPose(1, Number.NaN, Number.NaN).legSwing, 0);
+  assert.equal(getAvatarMotionPose(1, 1, 1, true).armSwing, Math.sin(1) * 0.67 * 0.35);
+});
