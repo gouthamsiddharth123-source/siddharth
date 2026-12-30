@@ -550,6 +550,10 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         const room = rooms.get(client.room);
         if (!room) return;
         const previous = room.racers.get(client.id);
+        if (previous?.finishedAt !== null && previous?.finishedAt !== undefined) {
+          send(socket, { type: "error", code: "race_already_finished" });
+          return;
+        }
         const laps = previous
           ? previous.laps + (message.progress < previous.progress - 0.0001 ? 1 : 0)
           : 0;
@@ -561,10 +565,16 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           send(socket, { type: "error", code: "race_state_rejected" });
           return;
         }
-        const state = { id: client.id, name: client.name, position: message.position, progress: message.progress, lane: message.lane, speed: message.speed, laps, updatedAt: now };
+        const startedAt = previous?.startedAt ?? now;
+        const finishedAt = laps >= 3 ? now : null;
+        const state = { id: client.id, name: client.name, position: message.position, progress: message.progress, lane: message.lane, speed: message.speed, laps, startedAt, finishedAt, updatedAt: now };
         room.racers.set(client.id, state);
         const publicState = { id: state.id, name: state.name, position: state.position, progress: state.progress, lane: state.lane, speed: state.speed, laps: state.laps };
         for (const peer of room.values()) if (peer !== client) send(peer.socket, { type: "race-state", racer: publicState });
+        if (finishedAt !== null) {
+          const result = { type: "race-finished", racerId: state.id, name: state.name, laps: state.laps, elapsedMs: Math.max(0, finishedAt - startedAt) };
+          for (const peer of room.values()) send(peer.socket, result);
+        }
         return;
       }
       if (message.type === "move") {
