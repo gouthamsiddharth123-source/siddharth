@@ -404,6 +404,27 @@ test("published world history keeps only the latest ten prior revisions", async 
   assert.equal(history.at(-1).revision, 3);
 });
 
+test("concurrent publishes from the same revision cannot overwrite each other", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-publish-race-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const account = await store.register("PublishRace", "a-long-publish-race-password-456");
+  const original = {
+    name: "Race World", description: "Concurrent publish regression", genre: "Puzzle",
+    objects: [{ type: "box", name: "Start", x: 0, y: 1, z: 0, scale: 1, color: "#67dfff" }]
+  };
+  const created = await store.publishWorld(account.token, original);
+  const attempts = await Promise.allSettled([
+    store.publishWorld(account.token, { ...original, id: created.id, revision: created.revision, name: "Race Update A" }),
+    store.publishWorld(account.token, { ...original, id: created.id, revision: created.revision, name: "Race Update B" })
+  ]);
+  assert.equal(attempts.filter((result) => result.status === "fulfilled").length, 1);
+  assert.equal(attempts.filter((result) => result.status === "rejected").length, 1);
+  const active = await store.getPublishedWorld(created.id);
+  assert.equal(active.revision, 2);
+  assert.ok(["Race Update A", "Race Update B"].includes(active.name));
+});
+
 test("published world revisions reject stale devices and preserve the newest world", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-publish-revisions-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
