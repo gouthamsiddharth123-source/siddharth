@@ -530,6 +530,10 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const existing = typeof projectData.id === "string"
         ? db.creatorProjects.find((item) => item.id === projectData.id && item.ownerId === account.id)
         : null;
+      if (typeof projectData.id === "string" && !existing &&
+          db.creatorProjects.some((item) => item.id === projectData.id)) {
+        throw new AuthError("creator_project_not_found", 404);
+      }
       const currentRevision = existing ? (Number.isInteger(existing.revision) && existing.revision > 0 ? existing.revision : 1) : 0;
       if (existing && (!Number.isInteger(projectData.revision) || projectData.revision !== currentRevision)) throw new AuthError("creator_draft_conflict", 409);
       if (!existing && db.creatorProjects.filter((item) => item.ownerId === account.id).length >= 30) throw new AuthError("creator_draft_limit", 409);
