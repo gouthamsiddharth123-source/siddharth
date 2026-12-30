@@ -516,17 +516,35 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       return { private: true, allowed: membership };
     },
     async removeFriend(token, friendId) {
-      const session = sessions.get(token);
-      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
-      const db = await load();
-      const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
-      const friend = Object.values(db.accounts).find((item) => item.id === friendId);
-      if (!account || !friend || !account.friends?.includes(friend.id)) throw new AuthError("friend_not_found", 404);
-      account.friends = account.friends.filter((id) => id !== friend.id);
-      friend.friends = (friend.friends || []).filter((id) => id !== account.id);
-      db.roomInvites.forEach((item) => { if ((item.fromId === account.id && item.toId === friend.id) || (item.fromId === friend.id && item.toId === account.id)) item.revokedAt = item.revokedAt || new Date().toISOString(); });
-      await persist();
-      return { removed: true };
+      return serializeAccountMutation(async () => {
+        const session = sessions.get(token);
+        if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+        const db = await load();
+        const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
+        const friend = Object.values(db.accounts).find((item) => item.id === friendId);
+        if (!account || !friend || !account.friends?.includes(friend.id)) throw new AuthError("friend_not_found", 404);
+        const previousAccountFriends = [...account.friends];
+        const previousFriendFriends = [...(friend.friends || [])];
+        const previousInviteRevocations = db.roomInvites
+          .filter((item) => (item.fromId === account.id && item.toId === friend.id) || (item.fromId === friend.id && item.toId === account.id))
+          .map((item) => ({ item, revokedAt: item.revokedAt }));
+        account.friends = account.friends.filter((id) => id !== friend.id);
+        friend.friends = (friend.friends || []).filter((id) => id !== account.id);
+        db.roomInvites.forEach((item) => {
+          if ((item.fromId === account.id && item.toId === friend.id) || (item.fromId === friend.id && item.toId === account.id)) {
+            item.revokedAt = item.revokedAt || new Date().toISOString();
+          }
+        });
+        await persistWithRollback(() => {
+          account.friends = previousAccountFriends;
+          friend.friends = previousFriendFriends;
+          previousInviteRevocations.forEach(({ item, revokedAt }) => {
+            if (revokedAt === undefined) delete item.revokedAt;
+            else item.revokedAt = revokedAt;
+          });
+        });
+        return { removed: true };
+      });
     },
     async listCreatorProjects(token) {
       const { db, account } = await authenticatedAccount(token);
