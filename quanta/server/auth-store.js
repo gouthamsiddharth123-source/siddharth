@@ -414,10 +414,23 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (!existing && db.creatorProjects.length >= 5000) throw new AuthError("creator_draft_storage_full", 503);
       const now = new Date().toISOString();
       const draft = existing || { id: randomUUID(), ownerId: account.id, createdAt: now };
+      const previousDraft = existing ? JSON.parse(JSON.stringify(existing)) : null;
       const revision = existing ? currentRevision + 1 : 1;
       Object.assign(draft, cleanProject, { ownerName: account.username, revision, updatedAt: now });
       if (!existing) db.creatorProjects.push(draft);
-      await persist();
+      try {
+        await persist();
+      } catch (error) {
+        if (existing) {
+          const currentIndex = db.creatorProjects.findIndex((item) => item.id === draft.id && item.ownerId === account.id);
+          if (currentIndex >= 0 && db.creatorProjects[currentIndex].revision === revision) {
+            db.creatorProjects[currentIndex] = previousDraft;
+          }
+        } else {
+          db.creatorProjects = db.creatorProjects.filter((item) => item.id !== draft.id);
+        }
+        throw error;
+      }
       return {
         id: draft.id, name: draft.name, description: draft.description, genre: draft.genre,
         objectCount: draft.objects.length, thumbnail: draft.thumbnail || "", revision: draft.revision, updatedAt: draft.updatedAt
