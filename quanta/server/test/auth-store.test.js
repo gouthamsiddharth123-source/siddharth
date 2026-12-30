@@ -797,3 +797,34 @@ test("concurrent registrations preserve every account in the durable database", 
     assert.equal(login.username, username);
   }
 });
+
+test("friend requests and published-world timestamps use the injected clock", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-auth-clock-records-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const timestamp = 1_800_000_123_456;
+  const expected = new Date(timestamp).toISOString();
+  const store = createAuthStore({
+    filePath: join(directory, "accounts.json"),
+    clock: () => timestamp
+  });
+  const creator = await store.register("ClockCreator", "a-long-clock-creator-password-123");
+  const friend = await store.register("ClockFriend", "a-long-clock-friend-password-123");
+
+  const request = await store.requestFriend(creator.token, "ClockFriend");
+  assert.equal(request.createdAt, expected);
+
+  const published = await store.publishWorld(creator.token, {
+    name: "Clock Garden",
+    description: "Timestamp regression",
+    genre: "Sandbox",
+    objects: []
+  });
+  assert.equal(published.publishedAt, expected);
+  assert.equal(published.updatedAt, expected);
+
+  const persisted = JSON.parse(await readFile(join(directory, "accounts.json"), "utf8"));
+  assert.equal(persisted.friendRequests[0].createdAt, expected);
+  assert.equal(persisted.publishedWorlds[0].publishedAt, expected);
+  assert.equal(persisted.publishedWorlds[0].updatedAt, expected);
+  assert.equal((await store.listFriends(friend.token)).incoming[0].createdAt, expected);
+});
