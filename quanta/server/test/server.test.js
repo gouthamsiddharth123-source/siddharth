@@ -53,6 +53,18 @@ test("API rate limiting caps repeated requests from one client address", async (
   assert.deepEqual(await lastResponse.json(), { error: "rate_limited" });
 });
 
+test("server rejects WebSocket upgrades from untrusted browser origins", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = new WebSocket(`ws://127.0.0.1:${address.port}/multiplayer`, { origin: "https://untrusted.example" });
+  const [request, response] = await once(socket, "unexpected-response");
+  assert.ok(request);
+  assert.equal(response.statusCode, 403);
+  response.resume();
+  assert.equal(service.clients.size, 0);
+});
+
 test("server rejects WebSocket connections above its global client limit", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
