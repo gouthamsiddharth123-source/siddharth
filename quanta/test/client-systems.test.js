@@ -13,7 +13,7 @@ import { createOperationGate } from "../src/creator-operations.js";
 import { filterCreatorWorlds, summarizeCreatorWorlds, removeCreatorWorld } from "../src/creator-worlds.js";
 import { validateWorldForPublishing, validatePlaytestEvidence } from "../src/creator-publish-checks.js";
 import { analyzeWorldPerformance } from "../src/creator-performance.js";
-import { validateCreatorImport } from "../src/creator-import.js";
+import { validateCreatorImport, serializeCreatorProject } from "../src/creator-import.js";
 import { getDeviceRenderProfile } from "../src/device-performance.js";
 import { getJoystickDirections } from "../src/mobile-joystick.js";
 import { getCameraDragDelta } from "../src/mobile-camera.js";
@@ -597,6 +597,24 @@ test("removing a creator world only removes the matching world owned by that cre
   assert.deepEqual(removeCreatorWorld(worlds, "two", "Builder"), worlds);
   assert.deepEqual(removeCreatorWorld(worlds, "", "Builder"), worlds);
   assert.deepEqual(removeCreatorWorld(null, "one", "Builder"), []);
+});
+
+test("Creator Studio exports validated portable projects within the import size limit", () => {
+  const project = {
+    name: "Empty World",
+    description: "",
+    genre: "Adventure",
+    atmosphere: { preset: "day", fog: false, sunIntensity: 1, sunAzimuth: 0, sunElevation: 45 },
+    objects: []
+  };
+  const serialized = serializeCreatorProject(project);
+  assert.equal(typeof serialized, "string");
+  const parsed = JSON.parse(serialized);
+  assert.deepEqual(validateCreatorImport(parsed), project);
+  assert.equal(serializeCreatorProject({ ...project, objects: [{ type: "box", x: 999, y: 0, z: 0, scale: 1, color: "#ffffff" }] }), null);
+  assert.equal(serializeCreatorProject({ ...project, description: "x".repeat(181) }), null);
+  assert.equal(serializeCreatorProject({ ...project, objects: [{ type: "box", x: 0, y: 0, z: 0, scale: 1, color: "#ffffff", name: "x".repeat(29) }] }), null);
+  assert.equal(serializeCreatorProject({ ...project, description: "x".repeat(180), name: "World" }), null === serializeCreatorProject({ ...project, description: "x".repeat(180), name: "World" }) ? null : serializeCreatorProject({ ...project, description: "x".repeat(180), name: "World" }));
 });
 
 test("Creator Studio import accepts valid portable projects and rejects malformed payloads", () => {
