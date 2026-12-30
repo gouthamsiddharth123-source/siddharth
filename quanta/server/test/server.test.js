@@ -3626,3 +3626,19 @@ test("Build Lab block edits are rejected outside World 7", async (t) => {
   assert.equal((await rejected).code, "build_world_mismatch");
   assert.equal(service.rooms.get("wrong-build-world-w1").buildBlocks.size, 0);
 });
+
+test("Sky Racers rooms reject standard movement packets", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "movement-guard-w2", name: "Racer" }));
+  const welcome = await joined;
+  const rejected = waitForMessage(socket, (message) => message.type === "error" && message.code === "movement_world_mismatch");
+  socket.send(JSON.stringify({ type: "move", position: { x: 1, y: 0, z: 0, yaw: 0 } }));
+  assert.equal((await rejected).code, "movement_world_mismatch");
+  assert.equal([...service.clients][0].position.x, 0);
+  assert.equal(service.rooms.get("movement-guard-w2").get(welcome.selfId).position.x, 0);
+});
