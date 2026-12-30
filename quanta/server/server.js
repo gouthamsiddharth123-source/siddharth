@@ -13,6 +13,7 @@ import { isRaceStateAllowed } from "./race-validation.js";
 import { isObjectiveAllowedInRoom } from "./objective-validation.js";
 import { isRaceAllowedInRoom } from "./race-room-validation.js";
 import { isBuildAllowedInRoom } from "./build-room-validation.js";
+import { isMovementAllowedInRoom } from "./movement-room-validation.js";
 import { removeClientFromRoom } from "./room-membership.js";
 import { cleanupDisconnectedClient } from "./connection-cleanup.js";
 import { getRoomJoinRejection } from "./room-join-policy.js";
@@ -563,6 +564,10 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
         const room = rooms.get(client.room);
         if (!room) return;
+        if (!isMovementAllowedInRoom(client.room)) {
+          send(socket, { type: "error", code: "movement_world_mismatch" });
+          return;
+        }
         if (client.lastPositionAt !== null) {
           const elapsed = Math.min(2, Math.max(0, (now - client.lastPositionAt) / 1000));
           if (!isMovementWithinAllowance(client.position, message.position, elapsed)) {
