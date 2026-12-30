@@ -1919,6 +1919,18 @@ test("a full destination room does not evict a player from their current room", 
   assert.equal([...service.clients].find((client) => client.socket === sockets[0]).room, "source-room");
 });
 
+test("WebSocket payloads above the configured size limit are rejected", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  const closed = once(socket, "close");
+  socket.send(JSON.stringify({ type: "join", room: "oversized-payload", name: "x".repeat(4096) }));
+  const [code] = await closed;
+  assert.equal(code, 1009);
+  assert.equal(service.clients.size, 0);
+});
+
 test("WebSocket clients are disconnected and cleaned up after exceeding the message rate limit", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
