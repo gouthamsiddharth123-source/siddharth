@@ -143,6 +143,8 @@ test("API rate limiting caps repeated requests from one client address", async (
     if (attempt < 20) assert.equal(lastResponse.status, 401);
   }
   assert.equal(lastResponse.status, 429);
+  assert.ok(Number(lastResponse.headers.get("retry-after")) >= 1);
+  assert.ok(Number(lastResponse.headers.get("retry-after")) <= 60);
   assert.deepEqual(await lastResponse.json(), { error: "rate_limited" });
 });
 
