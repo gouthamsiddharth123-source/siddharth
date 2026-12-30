@@ -177,3 +177,21 @@ test("concurrent registrations persist both accounts without losing either write
   assert.equal(persisted.accounts.parallel_two.username, "parallel_two");
   assert.notEqual(persisted.accounts.parallel_one.id, persisted.accounts.parallel_two.id);
 });
+
+test("concurrent registrations for the same username create exactly one account", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-duplicate-register-race-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+
+  const results = await Promise.allSettled([
+    store.register("race_user", "a-long-test-password-123"),
+    store.register("race_user", "another-long-password-456")
+  ]);
+
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+  const rejected = results.find((result) => result.status === "rejected");
+  assert.equal(rejected.reason.code, "username_unavailable");
+  const persisted = JSON.parse(await (await import("node:fs/promises")).readFile(filePath, "utf8"));
+  assert.deepEqual(Object.keys(persisted.accounts), ["race_user"]);
+});
