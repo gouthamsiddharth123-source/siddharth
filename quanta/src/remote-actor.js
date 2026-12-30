@@ -9,3 +9,17 @@ export function normalizeRemoteActor(actor, fallbackName = "Guest") {
   const name = rawName.replace(/[<>\u0000-\u001f\u007f]/g, "").trim().slice(0, 20) || fallbackName;
   return { id: actor.id, name, position };
 }
+
+export function normalizeRemoteActors(actors, fallbackName = "Guest", selfId = null, limit = 15) {
+  if (!Array.isArray(actors) || !Number.isInteger(limit) || limit < 0) return [];
+  const seen = new Set();
+  const normalized = [];
+  for (const actor of actors) {
+    if (normalized.length >= limit) break;
+    const safeActor = normalizeRemoteActor(actor, fallbackName);
+    if (!safeActor || safeActor.id === selfId || seen.has(safeActor.id)) continue;
+    seen.add(safeActor.id);
+    normalized.push(safeActor);
+  }
+  return normalized;
+}
