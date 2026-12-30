@@ -1608,6 +1608,42 @@ test("room-state writes reject oversized snapshots without replacing the last va
   assert.equal(await readFile(roomDataFilePath, "utf8"), initial);
 });
 
+test("room-state write queue recovers after a transient filesystem failure", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-write-recovery-"));
+  const roomDataFilePath = join(directory, "rooms.json");
+  const authFilePath = join(directory, "accounts.json");
+  const service = createMultiplayerServer({ roomDataFilePath, authFilePath });
+  const address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "write-recovery", name: "Recovery Tester" }));
+  await joined;
+
+  const firstSaved = waitForMessage(socket, (message) => message.type === "objective-collected");
+  socket.send(JSON.stringify({ type: "objective", action: "collect", key: "objective:first" }));
+  await firstSaved;
+  const validSnapshot = await readFile(roomDataFilePath, "utf8");
+
+  await rm(roomDataFilePath);
+  await mkdir(roomDataFilePath);
+  const failedSave = waitForMessage(socket, (message) => message.type === "error" && message.code === "room_state_save_failed");
+  socket.send(JSON.stringify({ type: "objective", action: "collect", key: "objective:blocked" }));
+  await failedSave;
+  assert.deepEqual([...service.rooms.get("write-recovery").objectives], ["objective:first"]);
+
+  await rm(roomDataFilePath, { recursive: true, force: true });
+  const recoveredSave = waitForMessage(socket, (message) => message.type === "objective-collected");
+  socket.send(JSON.stringify({ type: "objective", action: "collect", key: "objective:after-recovery" }));
+  await recoveredSave;
+
+  const persisted = JSON.parse(await readFile(roomDataFilePath, "utf8"));
+  assert.deepEqual(persisted.rooms["write-recovery"].objectives, ["objective:after-recovery", "objective:first"]);
+  assert.equal(persisted.rooms["write-recovery"].objectives.includes("objective:blocked"), false);
+  assert.notEqual(validSnapshot, "");
+});
+
 test("room-state storage rejects more than 500 saved room entries", async () => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-room-count-"));
   const roomDataFilePath = join(directory, "rooms.json");
