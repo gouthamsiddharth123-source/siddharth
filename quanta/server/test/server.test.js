@@ -654,7 +654,8 @@ test("Build Lab rejects invalid block geometry and enforces the room block limit
 
 
 test("Sky Racers state is relayed and included for late joiners", async (t) => {
-  const service = createMultiplayerServer();
+  let currentTime = 1000;
+  const service = createMultiplayerServer({ clock: () => currentTime });
   const address = await service.listen();
   t.after(() => service.close());
   const url = `ws://127.0.0.1:${address.port}/multiplayer`;
@@ -666,8 +667,12 @@ test("Sky Racers state is relayed and included for late joiners", async (t) => {
   const joinB = waitForMessage(second, (m) => m.type === "joined");
   second.send(JSON.stringify({ type: "join", room: "race-room", name: "Pilot B" }));
   await joinB;
+  const start = waitForMessage(second, (m) => m.type === "race-state");
+  first.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0, lane: 0, speed: 0, laps: 0 }));
+  await start;
+  currentTime = 4000;
   const update = waitForMessage(second, (m) => m.type === "race-state");
-  const state = { type: "race", position: { x: 3, y: 8, z: -4, yaw: 1.2 }, progress: .42, lane: 1.1, speed: 22, laps: 1 };
+  const state = { type: "race", position: { x: 3, y: 8, z: -4, yaw: 1.2 }, progress: .42, lane: 1.1, speed: 22, laps: 0 };
   first.send(JSON.stringify(state));
   assert.equal((await update).racer.progress, .42);
   const lateJoin = waitForMessage(late, (m) => m.type === "joined");
@@ -1974,7 +1979,8 @@ test("HTTP API rejects JSON primitives and arrays as malformed request bodies", 
 
  
 test("Sky Racers rejects impossible progress jumps and lap rollback", async (t) => {
-  const service = createMultiplayerServer();
+  let currentTime = 1000;
+  const service = createMultiplayerServer({ clock: () => currentTime });
   const address = await service.listen();
   t.after(() => service.close());
   const first = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
@@ -1988,8 +1994,12 @@ test("Sky Racers rejects impossible progress jumps and lap rollback", async (t) 
   await joinedB;
 
   const initial = waitForMessage(second, (m) => m.type === "race-state");
+  first.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0, lane: 0, speed: 0, laps: 0 }));
+  assert.equal((await initial).racer.progress, 0);
+  currentTime = 3000;
+  const plausible = waitForMessage(second, (m) => m.type === "race-state");
   first.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.2, lane: 0, speed: 20, laps: 0 }));
-  assert.equal((await initial).racer.progress, 0.2);
+  assert.equal((await plausible).racer.progress, 0.2);
 
   const jumpRejected = waitForMessage(first, (m) => m.type === "error" && m.code === "race_state_rejected");
   first.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.8, lane: 0, speed: 20, laps: 0 }));
