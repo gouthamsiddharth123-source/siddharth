@@ -1538,10 +1538,9 @@ test("account writes preserve the last verified backup when the primary becomes 
 
   assert.equal(await readFile(filePath, "utf8"), "{externally corrupted primary");
   assert.equal(await readFile(backupPath, "utf8"), verifiedBackup);
-  await assert.rejects(
-    createAuthStore({ filePath }).login("BackupPreservePilot", "a-long-password-for-backup-preserve"),
-    (error) => error.code === undefined && error instanceof SyntaxError
-  );
+  const recovered = await createAuthStore({ filePath }).login("BackupPreservePilot", "a-long-password-for-backup-preserve");
+  assert.equal(recovered.username, "BackupPreservePilot");
+  assert.equal(await readFile(backupPath, "utf8"), verifiedBackup);
 });
 
 test("account store recovers from a failed disk write and retries registration", async (t) => {
