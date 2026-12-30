@@ -1,5 +1,7 @@
 const VALID_GENRES = new Set(["Adventure", "Obby", "Racing", "Sandbox", "Social", "Puzzle", "Other"]);
 const VALID_TYPES = new Set(["box", "sphere", "cylinder", "cone", "torus", "spawn", "checkpoint", "star", "key", "door", "goal", "hazard"]);
+const VALID_COLOR = /^#[0-9a-fA-F]{6}$/;
+
 export function validateWorldForPublishing(project) {
   const errors = [], warnings = [];
   if (!project || typeof project !== "object" || Array.isArray(project)) return { valid:false, errors:["Project data is missing or invalid."], warnings };
@@ -13,9 +15,20 @@ export function validateWorldForPublishing(project) {
   if (!project.objects.length) errors.push("Add at least one scene object.");
   const ids = new Set(); let spawns = 0, goals = 0;
   for (const [index, object] of project.objects.entries()) {
-    if (!object || typeof object !== "object" || !VALID_TYPES.has(object.type)) { errors.push("Scene item " + (index+1) + " has an unsupported object type."); continue; }
-    if (typeof object.id !== "string" || !object.id.trim() || ids.has(object.id)) errors.push("Scene item " + (index+1) + " has a missing or duplicate ID."); else ids.add(object.id);
-    if (![object.x,object.y,object.z,object.scale,object.rotationY].every(Number.isFinite)) errors.push("Scene item " + (index+1) + " has invalid transform values.");
+    const label = "Scene item " + (index + 1);
+    if (!object || typeof object !== "object" || Array.isArray(object) || !VALID_TYPES.has(object.type)) {
+      errors.push(label + " has an unsupported object type.");
+      continue;
+    }
+    if (typeof object.id !== "string" || !object.id.trim() || ids.has(object.id)) errors.push(label + " has a missing or duplicate ID.");
+    else ids.add(object.id);
+    if (![object.x,object.y,object.z,object.scale,object.rotationY].every(Number.isFinite) ||
+        Math.abs(object.x) > 40 || object.y < 0 || object.y > 40 ||
+        Math.abs(object.z) > 40 || object.scale < 0.25 || object.scale > 8 ||
+        Math.abs(object.rotationY) > 360) {
+      errors.push(label + " has invalid or out-of-bounds transform values.");
+    }
+    if (typeof object.color !== "string" || !VALID_COLOR.test(object.color)) errors.push(label + " has an invalid colour.");
     if (object.type === "spawn") spawns++;
     if (object.type === "goal") goals++;
   }
