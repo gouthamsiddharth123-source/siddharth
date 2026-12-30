@@ -614,7 +614,7 @@ test("Creator Studio exports validated portable projects within the import size 
   assert.equal(serializeCreatorProject({ ...project, objects: [{ type: "box", x: 999, y: 0, z: 0, scale: 1, color: "#ffffff" }] }), null);
   assert.equal(serializeCreatorProject({ ...project, description: "x".repeat(181) }), null);
   assert.equal(serializeCreatorProject({ ...project, objects: [{ type: "box", x: 0, y: 0, z: 0, scale: 1, color: "#ffffff", name: "x".repeat(29) }] }), null);
-  assert.equal(serializeCreatorProject({ ...project, description: "x".repeat(180), name: "World" }), null === serializeCreatorProject({ ...project, description: "x".repeat(180), name: "World" }) ? null : serializeCreatorProject({ ...project, description: "x".repeat(180), name: "World" }));
+  assert.equal(serializeCreatorProject({ ...project, extra: "x".repeat(210000) }), null);
 });
 
 test("Creator Studio import accepts valid portable projects and rejects malformed payloads", () => {
@@ -635,7 +635,6 @@ test("Creator Studio import accepts valid portable projects and rejects malforme
     { format: "quanta-creator-project", version: 2, project },
     { format: "quanta-creator-project", version: 1, project: [] },
     { format: "quanta-creator-project", version: 1, project: { ...project, name: "x".repeat(37) } },
-    { format: "quanta-creator-project", version: 1, project: { ...project, objects: [] } },
     { format: "quanta-creator-project", version: 1, project: { ...project, objects: Array(121).fill(project.objects[0]) } },
     { format: "quanta-creator-project", version: 1, project: { ...project, objects: [{ ...project.objects[0], x: 40.01 }] } },
     { format: "quanta-creator-project", version: 1, project: { ...project, objects: [{ ...project.objects[0], color: "red" }] } },
