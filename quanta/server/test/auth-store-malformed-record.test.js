@@ -36,3 +36,23 @@ test("malformed primary account records recover only from a valid verified backu
   );
   assert.equal(await (await import("node:fs/promises")).readFile(filePath, "utf8"), validBackup);
 });
+test("version-one database rejects usernames outside the registration format", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-invalid-username-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const account = {
+    id: "legacy-account-id",
+    username: "ab",
+    salt: "a".repeat(32),
+    passwordHash: "b".repeat(128)
+  };
+  const original = JSON.stringify({ version: 1, accounts: { ab: account } });
+  await writeFile(filePath, original, "utf8");
+
+  const store = createAuthStore({ filePath });
+  await assert.rejects(
+    store.login("ab", "a-long-test-password-123"),
+    (error) => error.message === "invalid_store"
+  );
+  assert.equal(await (await import("node:fs/promises")).readFile(filePath, "utf8"), original);
+});
