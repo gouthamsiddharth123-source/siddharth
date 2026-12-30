@@ -428,3 +428,18 @@ test("invalid account backup is not accepted as a recovery source", async (t) =>
   assert.equal(await readFile(filePath, "utf8"), primary);
   assert.equal(await readFile(filePath + ".bak", "utf8"), backup);
 });
+
+test("oversized account backup is rejected during recovery without being modified", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-auth-oversized-backup-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const oversizedBackup = JSON.stringify({ version: 1, accounts: {}, padding: "x".repeat(2048) });
+  await writeFile(filePath + ".bak", oversizedBackup, "utf8");
+  const store = createAuthStore({ filePath, maxDatabaseFileBytes: 1024 });
+
+  await assert.rejects(
+    store.login("BackupPilot", "a-long-test-password-123"),
+    /account database exceeds the size limit/
+  );
+  assert.equal(await readFile(filePath + ".bak", "utf8"), oversizedBackup);
+});
