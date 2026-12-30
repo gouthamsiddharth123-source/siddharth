@@ -501,11 +501,11 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     }
   }
   function placeBuildBlock(block) {
-    if (!joined || !socket || socket.readyState !== WebSocket.OPEN || !block) return false;
+    if (getWorld() !== 7 || !joined || !socket || socket.readyState !== WebSocket.OPEN || !block) return false;
     return sendMultiplayerMessage(socket, { type: "build", action: "place", block });
   }
   function removeBuildBlock(id) {
-    if (!joined || !socket || socket.readyState !== WebSocket.OPEN || typeof id !== "string") return false;
+    if (getWorld() !== 7 || !joined || !socket || socket.readyState !== WebSocket.OPEN || typeof id !== "string") return false;
     return sendMultiplayerMessage(socket, { type: "build", action: "remove", id });
   }
   function collectObjective(key) {
