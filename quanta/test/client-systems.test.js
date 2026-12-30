@@ -212,6 +212,35 @@ test("Creator Studio history rejects non-JSON snapshots without damaging undo or
   assert.equal(history.canRedo, true);
 });
 
+test("Creator Studio history rejects nested values that JSON would silently alter", () => {
+  const history = createHistory();
+  const invalidValues = [
+    { nested: undefined },
+    { nested: Number.NaN },
+    { nested: Number.POSITIVE_INFINITY },
+    { nested: () => "not JSON" },
+    { nested: Symbol("not JSON") },
+    { nested: new Date("2026-12-30T00:00:00.000Z") },
+    { nested: new Map([["key", "value"]]) },
+    { nested: [undefined] }
+  ];
+
+  history.record({ value: "stable" });
+  for (const value of invalidValues) {
+    assert.equal(history.record(value), false);
+  }
+
+  const sparse = [];
+  sparse.length = 1;
+  assert.equal(history.record({ nested: sparse }), false);
+  const circular = {};
+  circular.self = circular;
+  assert.equal(history.record({ nested: circular }), false);
+
+  assert.equal(history.undoCount, 1);
+  assert.deepEqual(history.undo({ value: "current" }), { value: "stable" });
+});
+
 test("Creator Studio history enforces a valid bounded history size", () => {
   const history = createHistory(0);
   history.record({ value: "before" });
