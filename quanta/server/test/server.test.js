@@ -1546,6 +1546,54 @@ test("explicitly leaving a room removes race state and notifies observers", asyn
 
 
 
+test("the final disconnected player removes the empty room before a clean rejoin", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const roomName = "final-player-cleanup";
+  const first = await connect(url);
+  t.after(() => first.close());
+
+  const firstJoin = waitForMessage(first, (message) => message.type === "joined");
+  first.send(JSON.stringify({ type: "join", room: roomName, name: "Solo Racer" }));
+  const firstWelcome = await firstJoin;
+  assert.equal(service.rooms.get(roomName).size, 1);
+
+  first.send(JSON.stringify({
+    type: "race",
+    position: { x: 0, y: 0, z: 0, yaw: 0 },
+    progress: 0,
+    lane: 0,
+    speed: 0,
+    laps: 0
+  }));
+  const raceDeadline = Date.now() + 1000;
+  while (!service.rooms.get(roomName)?.racers.has(firstWelcome.selfId) && Date.now() < raceDeadline) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(service.rooms.get(roomName).racers.has(firstWelcome.selfId), true);
+
+  first.terminate();
+  const cleanupDeadline = Date.now() + 1000;
+  while (service.clients.size !== 0 && Date.now() < cleanupDeadline) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(service.clients.size, 0);
+  assert.equal(service.rooms.has(roomName), false);
+
+  const returning = await connect(url);
+  t.after(() => returning.close());
+  const returningJoin = waitForMessage(returning, (message) => message.type === "joined");
+  returning.send(JSON.stringify({ type: "join", room: roomName, name: "Returning Racer" }));
+  const welcome = await returningJoin;
+  assert.deepEqual(welcome.players, []);
+  assert.deepEqual(welcome.objectives, []);
+  assert.deepEqual(welcome.buildBlocks, []);
+  assert.deepEqual(welcome.racePlayers, []);
+  assert.equal(service.rooms.get(roomName).size, 1);
+});
+
 test("abrupt transport loss cleans multiplayer membership before reconnect", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
