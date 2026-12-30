@@ -7,6 +7,7 @@ import { normalizePlaytestStats, updatePlaytestStats } from "../src/creator-prog
 import { createHistory } from "../src/creator-history.js";
 import { createPastedDescriptor } from "../src/creator-clipboard.js";
 import { clampGroupTranslation } from "../src/creator-selection.js";
+import { traceTerrainCells } from "../src/terrain-brush.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
   const platforms = [
@@ -261,4 +262,31 @@ test("group translation rejects empty, malformed, and impossible groups", () => 
   assert.equal(clampGroupTranslation([{ x: 0, y: 0, z: 0 }], { x: NaN, y: 0, z: 0 }), null);
   assert.equal(clampGroupTranslation([{ x: 0, y: 0, z: 0 }], { x: 1, y: 0, z: 0 }, { horizontalBound: 0 }), null);
   assert.equal(clampGroupTranslation([{ x: 0, y: 41, z: 0 }], { x: 1, y: 0, z: 0 }), null);
+});
+
+
+test("terrain brush traces a continuous diagonal grid path", () => {
+  assert.deepEqual(traceTerrainCells({ x: 0, z: 0 }, { x: 3, z: 3 }), [
+    { x: 0, z: 0 }, { x: 1, z: 1 }, { x: 2, z: 2 }, { x: 3, z: 3 }
+  ]);
+});
+
+test("terrain brush includes endpoints and avoids duplicate cells on repeated samples", () => {
+  const cells = traceTerrainCells({ x: 2, z: -1 }, { x: 2, z: -1 });
+  assert.deepEqual(cells, [{ x: 2, z: -1 }]);
+  assert.deepEqual(traceTerrainCells({ x: 0, z: 0 }, { x: 4, z: 0 }).at(-1), { x: 4, z: 0 });
+});
+
+test("terrain brush clamps cells to editable world bounds and caps path length", () => {
+  const cells = traceTerrainCells({ x: -100, z: -100 }, { x: 100, z: 100 }, { maxCells: 5 });
+  assert.equal(cells.length, 5);
+  assert.deepEqual(cells[0], { x: -40, z: -40 });
+  assert.ok(cells.every(cell => cell.x >= -40 && cell.x <= 40 && cell.z >= -40 && cell.z <= 40));
+});
+
+test("terrain brush rejects malformed points and options", () => {
+  assert.deepEqual(traceTerrainCells(null, { x: 0, z: 0 }), []);
+  assert.deepEqual(traceTerrainCells({ x: 0, z: 0 }, { x: NaN, z: 2 }), []);
+  assert.deepEqual(traceTerrainCells({ x: 0, z: 0 }, { x: 1, z: 1 }, { min: 4, max: 2 }), []);
+  assert.deepEqual(traceTerrainCells({ x: 0, z: 0 }, { x: 1, z: 1 }, { maxCells: 0 }), []);
 });
