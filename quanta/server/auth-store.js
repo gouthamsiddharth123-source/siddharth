@@ -74,7 +74,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     for (const [key, account] of Object.entries(parsed.accounts)) {
       if (!account || typeof account !== "object" || Array.isArray(account) ||
           typeof account.id !== "string" || !account.id ||
-          typeof account.username !== "string" || !account.username ||
+          typeof account.username !== "string" || !USERNAME_PATTERN.test(account.username) ||
           typeof account.salt !== "string" || !/^[a-f0-9]{32}$/i.test(account.salt) ||
           typeof account.passwordHash !== "string" || !/^[a-f0-9]{128}$/i.test(account.passwordHash) ||
           key !== account.username.toLowerCase()) {
