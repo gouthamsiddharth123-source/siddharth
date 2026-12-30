@@ -377,7 +377,7 @@ test("race validation uses the injected server clock", async (t) => {
 
   currentTime = 6000;
   const secondBroadcast = waitForMessage(observer, (message) => message.type === "race-state");
-  player.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.1, lane: 0, speed: 0, laps: 0 }));
+  player.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0, lane: 0, speed: 0, laps: 0 }));
   await secondBroadcast;
   assert.equal(racers.get(welcome.selfId).updatedAt, 6000);
 });
@@ -672,9 +672,9 @@ test("Sky Racers state is relayed and included for late joiners", async (t) => {
   await start;
   currentTime = 4000;
   const update = waitForMessage(second, (m) => m.type === "race-state");
-  const state = { type: "race", position: { x: 3, y: 8, z: -4, yaw: 1.2 }, progress: .42, lane: 1.1, speed: 22, laps: 0 };
+  const state = { type: "race", position: { x: 3, y: 8, z: -4, yaw: 1.2 }, progress: .15, lane: 1.1, speed: 22, laps: 0 };
   first.send(JSON.stringify(state));
-  assert.equal((await update).racer.progress, .42);
+  assert.equal((await update).racer.progress, .15);
   const lateJoin = waitForMessage(late, (m) => m.type === "joined");
   late.send(JSON.stringify({ type: "join", room: "race-room-w2", name: "Late Pilot" }));
   assert.equal((await lateJoin).racePlayers.length, 1);
@@ -1998,8 +1998,8 @@ test("Sky Racers rejects impossible progress jumps and lap rollback", async (t) 
   assert.equal((await initial).racer.progress, 0);
   currentTime = 3000;
   const plausible = waitForMessage(second, (m) => m.type === "race-state");
-  first.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.2, lane: 0, speed: 20, laps: 0 }));
-  assert.equal((await plausible).racer.progress, 0.2);
+  first.send(JSON.stringify({ type: "race", position: { x: 3, y: 8, z: -4, yaw: 1.2 }, progress: 0.15, lane: 1.1, speed: 20, laps: 0 }));
+  assert.equal((await plausible).racer.progress, 0.15);
 
   const jumpRejected = waitForMessage(first, (m) => m.type === "error" && m.code === "race_state_rejected");
   first.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.8, lane: 0, speed: 20, laps: 0 }));
