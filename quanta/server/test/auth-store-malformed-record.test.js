@@ -1,0 +1,22 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createAuthStore } from "../auth-store.js";
+
+test("version-one database rejects malformed account records without modifying the file", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-invalid-account-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const malformed = { version: 1, accounts: { broken: null } };
+  const original = JSON.stringify(malformed);
+  await writeFile(filePath, original, "utf8");
+
+  const store = createAuthStore({ filePath });
+  await assert.rejects(
+    store.login("broken", "a-long-test-password-123"),
+    (error) => error.message === "invalid_store"
+  );
+  assert.equal(await (await import("node:fs/promises")).readFile(filePath, "utf8"), original);
+});
