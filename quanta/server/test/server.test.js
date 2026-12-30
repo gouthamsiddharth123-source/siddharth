@@ -37,6 +37,8 @@ test("multiplayer heartbeat interval rejects invalid values", () => {
   });
   assert.throws(() => createMultiplayerServer({ heartbeatIntervalMs: 9 }), RangeError);
   assert.throws(() => createMultiplayerServer({ heartbeatIntervalMs: 10.5 }), RangeError);
+  assert.throws(() => createMultiplayerServer({ sessionTtlMs: 0 }), { name: "RangeError", message: "sessionTtlMs must be a positive safe integer" });
+  assert.throws(() => createMultiplayerServer({ sessionTtlMs: 1.5 }), RangeError);
 });
 
 test("multiplayer heartbeat keeps responsive clients connected", async (t) => {
