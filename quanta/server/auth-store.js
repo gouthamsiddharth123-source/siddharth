@@ -578,6 +578,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const now = new Date().toISOString();
       const world = existing || { id: randomUUID(), ownerId: account.id, ownerName: account.username, publishedAt: now };
       const revision = existing ? currentRevision + 1 : 1;
+      const previousWorld = existing ? JSON.parse(JSON.stringify(existing)) : null;
       if (existing) {
         const history = Array.isArray(existing.revisionHistory) ? existing.revisionHistory : [];
         existing.revisionHistory = [snapshotPublishedWorld(existing), ...history]
@@ -585,7 +586,6 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
           .sort((a, b) => b.revision - a.revision)
           .slice(0, MAX_PUBLISHED_WORLD_REVISIONS);
       }
-      const previousWorld = existing ? JSON.parse(JSON.stringify(existing)) : null;
       Object.assign(world, { name, description, genre, thumbnail, atmosphere, objects, ownerName: account.username, revision, updatedAt: now });
       if (!existing) db.publishedWorlds.push(world);
       await persistWithRollback(() => {
