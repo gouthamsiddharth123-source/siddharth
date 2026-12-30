@@ -24,9 +24,12 @@ function send(socket, message) {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
 }
 
-export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"], authFilePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", roomDataFilePath = process.env.QUANTA_ROOM_DATA_FILE || "./data/rooms.json", heartbeatIntervalMs = 30000, sessionTtlMs } = {}) {
+export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"], authFilePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", roomDataFilePath = process.env.QUANTA_ROOM_DATA_FILE || "./data/rooms.json", heartbeatIntervalMs = 30000, sessionTtlMs, maxRoomStateFileBytes = MAX_ROOM_STATE_FILE_BYTES } = {}) {
   if (!Number.isInteger(heartbeatIntervalMs) || heartbeatIntervalMs < 10) {
     throw new RangeError("heartbeatIntervalMs must be an integer of at least 10");
+  }
+  if (!Number.isSafeInteger(maxRoomStateFileBytes) || maxRoomStateFileBytes < 1) {
+    throw new RangeError("maxRoomStateFileBytes must be a positive safe integer");
   }
   const rooms = new Map();
   const persistedRoomData = new Map();
@@ -43,7 +46,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     let raw;
     try {
       const details = await stat(roomDataFilePath);
-      if (details.size > MAX_ROOM_STATE_FILE_BYTES) throw new Error("QUANTA room-state file exceeds the size limit");
+      if (details.size > maxRoomStateFileBytes) throw new Error("QUANTA room-state file exceeds the size limit");
       raw = await readFile(roomDataFilePath, "utf8");
     }
     catch (error) { if (error.code === "ENOENT") return; throw error; }
@@ -63,6 +66,9 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       version: 1,
       rooms: Object.fromEntries([...persistedRoomData.entries()].sort(([a], [b]) => a.localeCompare(b)))
     });
+    if (Buffer.byteLength(snapshot, "utf8") > maxRoomStateFileBytes) {
+      throw new Error("QUANTA room-state file exceeds the size limit");
+    }
     await mkdir(dirname(roomDataFilePath), { recursive: true });
     const temporaryPath = roomDataFilePath + "." + process.pid + "." + randomUUID() + ".tmp";
     try {
