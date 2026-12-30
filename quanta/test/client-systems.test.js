@@ -6,6 +6,7 @@ import { AVATAR_IDS, normalizeAvatar, isKnownAvatar, pickRandomAvatar } from "..
 import { normalizePlaytestStats, updatePlaytestStats } from "../src/creator-progress.js";
 import { createHistory } from "../src/creator-history.js";
 import { createPastedDescriptor } from "../src/creator-clipboard.js";
+import { clampGroupTranslation } from "../src/creator-selection.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
   const platforms = [
@@ -232,4 +233,32 @@ test("Creator Studio copy and paste rejects invalid descriptors or options", () 
   assert.equal(createPastedDescriptor({ type: "door", color: "red", x: 0, y: 0, z: 0, scale: 1 }), null);
   assert.equal(createPastedDescriptor({ type: "box", color: "#ffffff", x: 0, y: 0, z: 0, scale: 20 }), null);
   assert.equal(createPastedDescriptor({ type: "box", color: "#ffffff", x: 0, y: 0, z: 0, scale: 1 }, { offset: Number.NaN }), null);
+});
+
+
+test("group translation preserves spacing and applies one shared delta", () => {
+  const group = [{ x: -4, y: 2, z: 3 }, { x: 5, y: 6, z: -2 }];
+  const delta = clampGroupTranslation(group, { x: 2, y: -1, z: 4 });
+  assert.deepEqual(delta, { x: 2, y: -1, z: 4 });
+  const moved = group.map(item => ({
+    x: item.x + delta.x, y: item.y + delta.y, z: item.z + delta.z
+  }));
+  assert.equal(moved[1].x - moved[0].x, group[1].x - group[0].x);
+  assert.equal(moved[1].y - moved[0].y, group[1].y - group[0].y);
+  assert.equal(moved[1].z - moved[0].z, group[1].z - group[0].z);
+});
+
+test("group translation clamps once so every selected object stays inside build bounds", () => {
+  const group = [{ x: 39, y: 3, z: 0 }, { x: -39, y: 5, z: 2 }];
+  assert.deepEqual(
+    clampGroupTranslation(group, { x: 5, y: -4, z: 42 }),
+    { x: 1, y: -3, z: 38 }
+  );
+});
+
+test("group translation rejects empty, malformed, and impossible groups", () => {
+  assert.equal(clampGroupTranslation([], { x: 1, y: 0, z: 0 }), null);
+  assert.equal(clampGroupTranslation([{ x: 0, y: 0, z: 0 }], { x: NaN, y: 0, z: 0 }), null);
+  assert.equal(clampGroupTranslation([{ x: 0, y: 0, z: 0 }], { x: 1, y: 0, z: 0 }, { horizontalBound: 0 }), null);
+  assert.equal(clampGroupTranslation([{ x: 0, y: 41, z: 0 }], { x: 1, y: 0, z: 0 }), null);
 });
