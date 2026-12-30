@@ -790,6 +790,7 @@ test("avatar accessory motion is distinct, subtle, and safe for invalid phases",
 
 
 import { getCameraOcclusionDistance } from "../src/camera-occlusion.js";
+import { getRemoteInterpolationAlpha } from "../src/remote-interpolation.js";
 
 test("camera occlusion retracts immediately and recovers smoothly", () => {
   assert.equal(getCameraOcclusionDistance(9, 4, 1 / 60), 4);
@@ -800,4 +801,17 @@ test("camera occlusion retracts immediately and recovers smoothly", () => {
   assert.ok(getCameraOcclusionDistance(4, 9, 1) < 9);
   assert.equal(getCameraOcclusionDistance(Number.NaN, Number.NaN, Number.NaN), 1.35);
   assert.equal(getCameraOcclusionDistance(4, 9, 0.1, Number.NaN), getCameraOcclusionDistance(4, 9, 0.1, 3.5));
+});
+
+
+test("remote player interpolation is frame-rate aware and safely bounded", () => {
+  assert.equal(getRemoteInterpolationAlpha(0), 0);
+  assert.equal(getRemoteInterpolationAlpha(-1), 0);
+  assert.equal(getRemoteInterpolationAlpha(Number.NaN), 0);
+  assert.ok(getRemoteInterpolationAlpha(1 / 30) > getRemoteInterpolationAlpha(1 / 60));
+  assert.ok(getRemoteInterpolationAlpha(1 / 60) > 0);
+  assert.ok(getRemoteInterpolationAlpha(0.1) < 1);
+  assert.equal(getRemoteInterpolationAlpha(2), getRemoteInterpolationAlpha(0.1));
+  assert.equal(getRemoteInterpolationAlpha(0.1, 0), 0);
+  assert.equal(getRemoteInterpolationAlpha(0.1, Number.NaN), getRemoteInterpolationAlpha(0.1));
 });

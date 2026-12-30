@@ -1,3 +1,5 @@
+import { getRemoteInterpolationAlpha } from "./remote-interpolation.js";
+
 export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, getWorld, getActive, getName, getRaceState = () => null, getAccountSession = () => null, getAccountApiBase = () => "", requestAccountApi = async () => ({}), onWorldChange = () => true, onObjectiveSnapshot = () => {}, onObjectiveCollected = () => {}, onBuildSnapshot = () => {}, onBuildEvent = () => {} }) {
   let socket = null;
   let joined = false;
@@ -365,7 +367,8 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     joinPrivateRoom(result.invite.room, getWorld(), true);
     return result.invite;
   }
-  function update() {
+  function update(deltaSeconds = 1 / 60) {
+    const interpolationAlpha = getRemoteInterpolationAlpha(deltaSeconds);
     if (socket && socket.readyState === WebSocket.OPEN && joined && getWorld() !== lastWorld) {
       if (privateRoomName && Number(privateRoomName.slice(-1)) !== getWorld()) {
         disconnect(true);
@@ -387,14 +390,14 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
       }
     }
     for (const remote of remoteRacers.values()) {
-      remote.group.position.lerp(new THREE.Vector3(remote.target.x,remote.target.y,remote.target.z),.3);
-      const current=remote.group.rotation.y, target=remote.target.yaw||0; remote.group.rotation.y += Math.atan2(Math.sin(target-current),Math.cos(target-current))*.3;
+      remote.group.position.lerp(new THREE.Vector3(remote.target.x,remote.target.y,remote.target.z),interpolationAlpha);
+      const current=remote.group.rotation.y, target=remote.target.yaw||0; remote.group.rotation.y += Math.atan2(Math.sin(target-current),Math.cos(target-current))*interpolationAlpha;
     }
     for (const remote of remotes.values()) {
-      remote.group.position.lerp(new THREE.Vector3(remote.target.x, remote.target.y, remote.target.z), .24);
+      remote.group.position.lerp(new THREE.Vector3(remote.target.x, remote.target.y, remote.target.z), interpolationAlpha);
       const current = remote.group.rotation.y;
       const delta = Math.atan2(Math.sin(remote.target.yaw - current), Math.cos(remote.target.yaw - current));
-      remote.group.rotation.y += delta * .24;
+      remote.group.rotation.y += delta * interpolationAlpha;
     }
   }
   function placeBuildBlock(block) {
