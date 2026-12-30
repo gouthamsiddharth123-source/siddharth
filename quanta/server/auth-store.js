@@ -53,6 +53,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
   let database = null;
   let databaseLoadPromise = null;
   let writeQueue = Promise.resolve();
+  let profileWriteQueue = Promise.resolve();
   const pendingUsernames = new Set();
 
   const backupFilePath = filePath + ".bak";
@@ -270,28 +271,32 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       return account ? account.profile : null;
     },
     async saveProfile(token, profile) {
-      const session = sessions.get(token);
-      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
-      if (!profile || typeof profile !== "object" || Array.isArray(profile)) throw new AuthError("invalid_profile");
-      const encoded = JSON.stringify(profile);
-      if (Buffer.byteLength(encoded, "utf8") > 32768) throw new AuthError("profile_too_large", 413);
-      const db = await load();
-      const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
-      if (!account) throw new AuthError("unauthorized", 401);
-      const previousProfile = account.profile;
-      const previousProfileUpdatedAt = account.profileUpdatedAt;
-      account.profile = JSON.parse(encoded);
-      account.profileUpdatedAt = new Date().toISOString();
-      try {
-        await persist();
-      } catch (error) {
-        if (previousProfile === undefined) delete account.profile;
-        else account.profile = previousProfile;
-        if (previousProfileUpdatedAt === undefined) delete account.profileUpdatedAt;
-        else account.profileUpdatedAt = previousProfileUpdatedAt;
-        throw error;
-      }
-      return account.profile;
+      const save = profileWriteQueue.catch(() => {}).then(async () => {
+        const session = sessions.get(token);
+        if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+        if (!profile || typeof profile !== "object" || Array.isArray(profile)) throw new AuthError("invalid_profile");
+        const encoded = JSON.stringify(profile);
+        if (Buffer.byteLength(encoded, "utf8") > 32768) throw new AuthError("profile_too_large", 413);
+        const db = await load();
+        const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
+        if (!account) throw new AuthError("unauthorized", 401);
+        const previousProfile = account.profile;
+        const previousProfileUpdatedAt = account.profileUpdatedAt;
+        account.profile = JSON.parse(encoded);
+        account.profileUpdatedAt = new Date().toISOString();
+        try {
+          await persist();
+        } catch (error) {
+          if (previousProfile === undefined) delete account.profile;
+          else account.profile = previousProfile;
+          if (previousProfileUpdatedAt === undefined) delete account.profileUpdatedAt;
+          else account.profileUpdatedAt = previousProfileUpdatedAt;
+          throw error;
+        }
+        return account.profile;
+      });
+      profileWriteQueue = save;
+      return save;
     },
     async listFriends(token) {
       const session = sessions.get(token);
