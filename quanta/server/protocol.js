@@ -87,9 +87,11 @@ export function parseClientMessage(raw) {
     }
     if (message.type === "race") {
       const position = normalizeMovement(message.position);
-      const { progress, lane, speed, laps } = message;
-      if (!position || !Number.isFinite(progress) || progress < 0 || progress >= 1 || !Number.isFinite(lane) || Math.abs(lane) > 3.3 || !Number.isFinite(speed) || speed < 0 || speed > MAX_RACE_SPEED || !Number.isInteger(laps) || laps < 0 || laps > 999) return null;
-      return { type: "race", position, progress, lane, speed, laps };
+      const { progress, lane, speed } = message;
+      if (!position || !Number.isFinite(progress) || progress < 0 || progress >= 1 || !Number.isFinite(lane) || Math.abs(lane) > 3.3 || !Number.isFinite(speed) || speed < 0 || speed > MAX_RACE_SPEED) return null;
+      // Lap totals are server-owned and intentionally omitted from the
+      // normalized client message, including for older clients that send them.
+      return { type: "race", position, progress, lane, speed };
     }
     if (message.type === "objective") {
       if (message.action !== "collect" || typeof message.key !== "string" || !isSupportedObjectiveKey(message.key)) return null;
