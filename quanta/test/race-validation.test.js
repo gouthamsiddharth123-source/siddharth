@@ -18,14 +18,14 @@ test("race validation accepts plausible progress and rejects excessive progress"
 });
 
 test("race validation rejects lap rollback, skipped laps and excessive lane changes", () => {
-  const previous = { progress: 0.9, lane: 0, speed: 10, laps: 2, updatedAt: 1000 };
+  const previous = { position: { x: 0, y: 0, z: 0 }, progress: 0.9, lane: 0, speed: 10, laps: 2, updatedAt: 1000 };
   assert.equal(isRaceStateAllowed(previous, { ...previous, progress: 0.01, laps: 1 }, 1500), false);
   assert.equal(isRaceStateAllowed(previous, { ...previous, progress: 0.01, laps: 4 }, 1500), false);
   assert.equal(isRaceStateAllowed(previous, { ...previous, progress: 0.91, lane: 3 }, 1100), false);
 });
 
 test("race validation permits a single plausible lap wrap", () => {
-  const previous = { progress: 0.99, lane: 0, speed: 10, laps: 0, updatedAt: 1000 };
+  const previous = { position: { x: 0, y: 0, z: 0 }, progress: 0.99, lane: 0, speed: 10, laps: 0, updatedAt: 1000 };
   assert.equal(isRaceStateAllowed(previous, { ...previous, progress: 0.005, laps: 1 }, 1400), true);
 });
 
