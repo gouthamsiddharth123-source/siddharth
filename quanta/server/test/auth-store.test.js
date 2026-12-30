@@ -266,14 +266,15 @@ test("room invite creation uses one clock snapshot for session and expiry", asyn
   const directory = await mkdtemp(join(tmpdir(), "quanta-room-create-clock-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const baseTime = 1_800_000_000_000;
-  let advanceOnNextClockRead = false;
+  let currentTime = baseTime;
+  let advanceAfterNextRead = false;
   const clock = () => {
-    if (advanceOnNextClockRead) {
-      advanceOnNextClockRead = false;
-      const value = baseTime;
-      return value;
+    const value = currentTime;
+    if (advanceAfterNextRead) {
+      currentTime += 2 * 24 * 60 * 60 * 1000;
+      advanceAfterNextRead = false;
     }
-    return baseTime;
+    return value;
   };
   const store = createAuthStore({ filePath: join(directory, "accounts.json"), clock });
   const sender = await store.register("CreateClockSender", "a-long-create-clock-sender-password");
@@ -281,23 +282,11 @@ test("room invite creation uses one clock snapshot for session and expiry", asyn
   const request = await store.requestFriend(sender.token, "CreateClockFriend");
   await store.respondFriendRequest(friend.token, request.id, true);
 
-  let clockCalls = 0;
-  const controlledClock = () => {
-    clockCalls += 1;
-    return clockCalls === 1 ? baseTime : baseTime + 2 * 24 * 60 * 60 * 1000;
-  };
-  const controlledStore = createAuthStore({
-    filePath: join(directory, "accounts.json"),
-    clock: controlledClock
-  });
-  // Recreate sessions against the controlled clock while preserving the account fixture.
-  const loginSender = await controlledStore.login("CreateClockSender", "a-long-create-clock-sender-password");
-  const loginFriend = await controlledStore.login("CreateClockFriend", "a-long-create-clock-friend-password");
-  const friendship = await controlledStore.listFriends(loginSender.token);
-  assert.equal(friendship.friends.some((item) => item.id === loginFriend.id), true);
-  clockCalls = 100;
-  const invite = await controlledStore.createRoomInvite(loginSender.token, loginFriend.id, "create-clock-room");
+  advanceAfterNextRead = true;
+  const invite = await store.createRoomInvite(sender.token, friend.id, "create-clock-room");
   assert.equal(invite.expiresAt, baseTime + 24 * 60 * 60 * 1000);
+  const persisted = JSON.parse(await readFile(join(directory, "accounts.json"), "utf8"));
+  assert.equal(persisted.roomInvites[0].createdAt, new Date(baseTime).toISOString());
 });
 
 test("room invite acceptance uses one clock snapshot for session and invite expiry", async (t) => {
