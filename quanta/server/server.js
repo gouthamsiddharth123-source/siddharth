@@ -459,7 +459,9 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         client.sessionToken = message.token || null;
         client.name = account?.username || normalizeDisplayName(message.name);
         client.position = { x: 0, y: 0, z: 0, yaw: 0 };
-        client.lastPositionAt = null;
+        // Start movement validation at spawn so the first client update is
+        // subject to the same speed/grace-distance limits as later updates.
+        client.lastPositionAt = now;
         room.set(client.id, client);
         send(socket, { type: "joined", room: client.room, selfId: client.id, players: [...room.values()].filter((peer) => peer !== client).map(({ id, name, position }) => ({ id, name, position })), objectives: [...room.objectives], buildBlocks: [...room.buildBlocks.values()], racePlayers: [...room.racers.values()].filter((racer) => racer.id !== client.id) });
         for (const peer of room.values()) if (peer !== client) send(peer.socket, { type: "player-joined", player: { id: client.id, name: client.name, position: client.position } });
