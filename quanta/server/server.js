@@ -8,6 +8,7 @@ import { BUILD_BLOCK_ID_PATTERN, MAX_PLAYERS_PER_ROOM, OBJECTIVE_KEY_PATTERN, QU
 import { AuthError, createAuthStore } from "./auth-store.js";
 import { sendSocketMessage } from "./socket-send.js";
 import { consumeActionRateLimit } from "./action-rate-limit.js";
+import { isMovementWithinAllowance } from "./movement-validation.js";
 
 const MAX_ROOMS = 500;
 const MAX_CONNECTED_CLIENTS = 500;
@@ -507,12 +508,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         if (!room) return;
         if (client.lastPositionAt !== null) {
           const elapsed = Math.min(2, Math.max(0, (now - client.lastPositionAt) / 1000));
-          const dx = message.position.x - client.position.x;
-          const dy = message.position.y - client.position.y;
-          const dz = message.position.z - client.position.z;
-          const distance = Math.hypot(dx, dy, dz);
-          const allowedDistance = PLAYER_MOVEMENT_GRACE_DISTANCE + MAX_PLAYER_SPEED * elapsed;
-          if (distance > allowedDistance) {
+          if (!isMovementWithinAllowance(client.position, message.position, elapsed)) {
             send(socket, { type: "error", code: "movement_rejected" });
             return;
           }
