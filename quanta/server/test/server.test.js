@@ -3358,3 +3358,28 @@ test("API rejects missing and non-JSON content types before parsing request bodi
   assert.equal(jsonBody.status, 400);
   assert.notDeepEqual(await jsonBody.json(), { error: "unsupported_media_type" });
 });
+
+
+test("HTTP server timeouts are bounded and configurable", () => {
+  const service = createMultiplayerServer({
+    httpHeadersTimeoutMs: 4000,
+    httpRequestTimeoutMs: 9000,
+    httpKeepAliveTimeoutMs: 2000
+  });
+  assert.equal(service.httpServer.headersTimeout, 4000);
+  assert.equal(service.httpServer.requestTimeout, 9000);
+  assert.equal(service.httpServer.keepAliveTimeout, 2000);
+
+  assert.throws(() => createMultiplayerServer({ httpHeadersTimeoutMs: 0 }), {
+    name: "RangeError",
+    message: "httpHeadersTimeoutMs must be a positive safe integer"
+  });
+  assert.throws(() => createMultiplayerServer({ httpHeadersTimeoutMs: 10000, httpRequestTimeoutMs: 9000 }), {
+    name: "RangeError",
+    message: "httpRequestTimeoutMs must be a positive safe integer no smaller than httpHeadersTimeoutMs"
+  });
+  assert.throws(() => createMultiplayerServer({ httpKeepAliveTimeoutMs: -1 }), {
+    name: "RangeError",
+    message: "httpKeepAliveTimeoutMs must be a positive safe integer"
+  });
+});
