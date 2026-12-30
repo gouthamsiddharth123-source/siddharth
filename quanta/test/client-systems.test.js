@@ -705,7 +705,7 @@ test("camera follow blend is smooth, frame-rate aware, and bounded", () => {
   assert.ok(getFollowCameraBlend(0.1, 100) < 1);
 });
 
-import { getAvatarMotionPose, getAvatarLandingPose } from "../src/avatar-motion.js";
+import { getAvatarMotionPose, getAvatarLandingPose, getAvatarMotionStyle } from "../src/avatar-motion.js";
 
 test("avatar motion blends walking, sprinting, idle, and invalid inputs safely", () => {
   const walk = getAvatarMotionPose(Math.PI / 2, 0, 1);
@@ -732,4 +732,19 @@ test("avatar landing pose creates a bounded symmetric squash and recovers at res
   assert.deepEqual(getAvatarLandingPose(5), impact);
   assert.deepEqual(getAvatarLandingPose(-1), getAvatarLandingPose(0));
   assert.deepEqual(getAvatarLandingPose(Number.NaN), getAvatarLandingPose(0));
+});
+
+
+test("avatar motion styles provide distinct bounded locomotion profiles with a safe fallback", () => {
+  const explorer = getAvatarMotionStyle("🧑‍🚀");
+  const dragon = getAvatarMotionStyle("🐉");
+  const octopus = getAvatarMotionStyle("🐙");
+  assert.notEqual(dragon.strideRate, explorer.strideRate);
+  assert.notEqual(octopus.swingScale, explorer.swingScale);
+  for (const avatar of ["🧑‍🚀", "🦊", "🐉", "🤖", "🐼", "🦄", "🐺", "🐸", "🐱", "🦈", "🐙", "🦖", "unknown"]) {
+    const style = getAvatarMotionStyle(avatar);
+    assert.ok(style.strideRate >= 0.7 && style.strideRate <= 1.3);
+    assert.ok(style.swingScale >= 0.7 && style.swingScale <= 1.3);
+  }
+  assert.deepEqual(getAvatarMotionStyle("unknown"), explorer);
 });

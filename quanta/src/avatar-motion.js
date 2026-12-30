@@ -24,3 +24,24 @@ export function getAvatarLandingPose(impact = 0) {
     scaleZ: 1 + stretch
   };
 }
+
+
+const AVATAR_MOTION_STYLES = Object.freeze({
+  "🧑‍🚀": Object.freeze({ strideRate: 1, swingScale: 1 }),
+  "🦊": Object.freeze({ strideRate: 1.12, swingScale: 0.92 }),
+  "🐉": Object.freeze({ strideRate: 0.88, swingScale: 1.2 }),
+  "🤖": Object.freeze({ strideRate: 0.82, swingScale: 0.78 }),
+  "🐼": Object.freeze({ strideRate: 0.9, swingScale: 1.08 }),
+  "🦄": Object.freeze({ strideRate: 1.04, swingScale: 0.9 }),
+  "🐺": Object.freeze({ strideRate: 1.16, swingScale: 1.08 }),
+  "🐸": Object.freeze({ strideRate: 0.96, swingScale: 1.14 }),
+  "🐱": Object.freeze({ strideRate: 1.1, swingScale: 0.86 }),
+  "🦈": Object.freeze({ strideRate: 1.08, swingScale: 1.12 }),
+  "🐙": Object.freeze({ strideRate: 0.78, swingScale: 0.72 }),
+  "🦖": Object.freeze({ strideRate: 0.86, swingScale: 1.22 })
+});
+
+// Small, bounded locomotion differences make each selected avatar feel distinct.
+export function getAvatarMotionStyle(avatar) {
+  return AVATAR_MOTION_STYLES[avatar] || AVATAR_MOTION_STYLES["🧑‍🚀"];
+}
