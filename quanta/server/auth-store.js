@@ -334,7 +334,9 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (db.roomInvites.length >= 10000) throw new AuthError("room_invite_storage_full", 503);
       const invite = { id: randomUUID(), room, fromId: sender.id, toId: recipient.id, createdAt: new Date(now).toISOString(), expiresAt: now + 24 * 60 * 60 * 1000, acceptedAt: null };
       db.roomInvites.push(invite);
-      await persist();
+      await persistWithRollback(() => {
+        db.roomInvites = db.roomInvites.filter((item) => item.id !== invite.id);
+      });
       return { id: invite.id, room, to: { id: recipient.id, username: recipient.username }, expiresAt: invite.expiresAt };
     },
     async listRoomInvites(token) {
@@ -359,8 +361,11 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const sender = Object.values(db.accounts).find((item) => item.id === invite.fromId);
       const recipient = Object.values(db.accounts).find((item) => item.id === invite.toId);
       if (!sender?.friends?.includes(invite.toId) || !recipient?.friends?.includes(invite.fromId)) throw new AuthError("friend_not_found", 404);
+      const previousAcceptedAt = invite.acceptedAt;
       invite.acceptedAt = invite.acceptedAt || new Date().toISOString();
-      await persist();
+      await persistWithRollback(() => {
+        invite.acceptedAt = previousAcceptedAt;
+      });
       const match = /-w([0-7])$/.exec(invite.room);
       return { room: invite.room, world: match ? Number(match[1]) : 0, inviter: sender.username };
     },
@@ -371,8 +376,12 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const db = await load();
       const invite = db.roomInvites.find((item) => item.id === inviteId && item.fromId === session.accountId && !item.revokedAt);
       if (!invite) throw new AuthError("room_invite_not_found", 404);
+      const previousRevokedAt = invite.revokedAt;
       invite.revokedAt = new Date().toISOString();
-      await persist();
+      await persistWithRollback(() => {
+        if (previousRevokedAt === undefined) delete invite.revokedAt;
+        else invite.revokedAt = previousRevokedAt;
+      });
       return { cancelled: true };
     },
     async authorizeRoomJoin(token, room) {
@@ -576,9 +585,19 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
           .sort((a, b) => b.revision - a.revision)
           .slice(0, MAX_PUBLISHED_WORLD_REVISIONS);
       }
+      const previousWorld = existing ? JSON.parse(JSON.stringify(existing)) : null;
       Object.assign(world, { name, description, genre, thumbnail, atmosphere, objects, ownerName: account.username, revision, updatedAt: now });
       if (!existing) db.publishedWorlds.push(world);
-      await persist();
+      await persistWithRollback(() => {
+        if (existing) {
+          const currentIndex = db.publishedWorlds.findIndex((item) => item.id === world.id && item.ownerId === account.id);
+          if (currentIndex >= 0 && db.publishedWorlds[currentIndex].revision === revision) {
+            db.publishedWorlds[currentIndex] = previousWorld;
+          }
+        } else {
+          db.publishedWorlds = db.publishedWorlds.filter((item) => item.id !== world.id);
+        }
+      });
       return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, genre: world.genre || "Other", objectCount: world.objects.length, thumbnail: world.thumbnail || "", revision: Number.isInteger(world.revision) && world.revision > 0 ? world.revision : 1, publishedAt: world.publishedAt, updatedAt: world.updatedAt };
     },
     async reportPublishedWorld(token, worldId, reason, note = "") {
@@ -614,7 +633,9 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         createdAt: new Date(now).toISOString()
       };
       db.worldReports.push(report);
-      await persist();
+      await persistWithRollback(() => {
+        db.worldReports = db.worldReports.filter((item) => item.id !== report.id);
+      });
       return { id: report.id, worldId, worldName: world.name, status: "received", createdAt: report.createdAt };
     },
     async unpublishWorld(token, worldId) {
