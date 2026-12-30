@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AuthError, createAuthStore } from "../auth-store.js";
@@ -616,4 +616,15 @@ test("concurrent profile saves persist the final update without losing account d
   const persisted = JSON.parse(await readFile(filePath, "utf8"));
   assert.deepEqual(persisted.accounts.profilerace.profile, finalProfile);
   assert.equal(persisted.accounts.profilerace.id, (await store.getAccount(account.token)).id);
+});
+
+test("account database snapshots are private regular files", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-auth-private-file-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+  await store.register("PrivatePilot", "a-long-test-password-456");
+  const details = await stat(filePath);
+  assert.equal(details.isFile(), true);
+  if (process.platform !== "win32") assert.equal(details.mode & 0o777, 0o600);
 });
