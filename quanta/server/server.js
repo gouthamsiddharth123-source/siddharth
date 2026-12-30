@@ -74,6 +74,21 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     }
   }
 
+  async function removeRoomState(roomName) {
+    const operation = roomStateWrite.catch(() => {}).then(async () => {
+      const previous = persistedRoomData.get(roomName);
+      if (!previous) return;
+      persistedRoomData.delete(roomName);
+      try { await persistRoomState(); }
+      catch (error) {
+        persistedRoomData.set(roomName, previous);
+        throw error;
+      }
+    });
+    roomStateWrite = operation;
+    await operation;
+  }
+
   async function saveRoom(roomName, room) {
     const operation = roomStateWrite.catch(() => {}).then(async () => {
       const previous = persistedRoomData.get(roomName);
@@ -308,7 +323,11 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       room.delete(client.id);
       room.racers?.delete(client.id);
       for (const peer of room.values()) send(peer.socket, { type: "player-left", id: client.id });
-      if (room.size === 0) rooms.delete(client.room);
+      if (room.size === 0) {
+        const emptyRoomName = client.room;
+        rooms.delete(emptyRoomName);
+        void removeRoomState(emptyRoomName).catch(() => {});
+      }
     }
     client.room = null;
   }
