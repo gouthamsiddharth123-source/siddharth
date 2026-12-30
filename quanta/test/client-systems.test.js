@@ -586,8 +586,8 @@ test("removing a creator world only removes the matching world owned by that cre
 
 test("pre-publish validation requires a name, supported genre, spawn and goal", () => {
   const valid = { name:"Crystal Run", description:"A short obby", genre:"Obby", objects:[
-    {id:"spawn-1",type:"spawn",x:0,y:1,z:0,scale:1,rotationY:0},
-    {id:"goal-1",type:"goal",x:8,y:1,z:0,scale:1,rotationY:0}
+    {id:"spawn-1",type:"spawn",x:0,y:1,z:0,scale:1,rotationY:0,color:"#67dfff"},
+    {id:"goal-1",type:"goal",x:8,y:1,z:0,scale:1,rotationY:0,color:"#6ee7a8"}
   ]};
   assert.deepEqual(validateWorldForPublishing(valid),{valid:true,errors:[],warnings:["No checkpoints found. Longer worlds may be harder to replay."]});
   const missing=validateWorldForPublishing({...valid,name:" ",objects:[{...valid.objects[0],type:"box"}]});
@@ -601,8 +601,32 @@ test("pre-publish validation rejects duplicate IDs, invalid transforms and overs
   const result=validateWorldForPublishing({name:"Test",description:"",genre:"Adventure",objects});
   assert.equal(result.valid,false);
   assert.ok(result.errors.some(error=>error.includes("duplicate ID")));
-  assert.ok(result.errors.some(error=>error.includes("invalid transform")));
+  assert.ok(result.errors.some(error=>error.includes("invalid or out-of-bounds transform")));
+  assert.ok(result.errors.some(error=>error.includes("invalid colour")));
   assert.equal(validateWorldForPublishing(null).valid,false);
+  const validObject = {id:"safe",type:"box",x:0,y:1,z:0,scale:1,rotationY:0,color:"#ffffff"};
+  for (const invalid of [
+    {...validObject,x:40.01},
+    {...validObject,y:-0.01},
+    {...validObject,z:-40.01},
+    {...validObject,scale:8.01},
+    {...validObject,rotationY:361},
+    {...validObject,color:"red"},
+    {...validObject,color:"#fff"}
+  ]) {
+    const checked=validateWorldForPublishing({name:"Bounds",description:"",genre:"Other",objects:[
+      {...validObject,id:"spawn",type:"spawn"},
+      {...validObject,id:"goal",type:"goal"},
+      {...invalid,id:"bad"}
+    ]});
+    assert.equal(checked.valid,false);
+  }
+  const arrayObject = validateWorldForPublishing({name:"Array",description:"",genre:"Other",objects:[
+    {...validObject,id:"spawn",type:"spawn"},
+    {...validObject,id:"goal",type:"goal"},
+    Object.assign([], {id:"array",type:"box",x:0,y:1,z:0,scale:1,rotationY:0,color:"#ffffff"})
+  ]});
+  assert.ok(arrayObject.errors.some(error=>error.includes("unsupported object type")));
   const tooMany=Array.from({length:121},(_,i)=>({id:"item-"+i,type:"box",x:0,y:1,z:0,scale:1,rotationY:0}));
   assert.ok(validateWorldForPublishing({name:"Big",description:"",genre:"Other",objects:tooMany}).errors.some(error=>error.includes("120")));
 });
