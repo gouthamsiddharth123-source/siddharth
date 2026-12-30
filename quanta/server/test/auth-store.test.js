@@ -496,6 +496,8 @@ test("missing primary account database is restored from a valid backup", async (
   assert.equal(login.username, "RestoreMissing");
   assert.deepEqual(await recoveredStore.getProfile(login.token), { displayName: "Restored Pilot", xp: 88 });
   assert.equal(await readFile(filePath, "utf8"), backup);
+  const recoveredPrimary = await stat(filePath);
+  if (process.platform !== "win32") assert.equal(recoveredPrimary.mode & 0o777, 0o600);
 });
 
 test("invalid account backup is not accepted as a recovery source", async (t) => {
