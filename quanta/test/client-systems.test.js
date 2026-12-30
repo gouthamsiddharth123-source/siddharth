@@ -240,6 +240,12 @@ test("Creator Studio history rejects nested values that JSON would silently alte
   const sparse = [];
   sparse.length = 1;
   assert.equal(history.record({ nested: sparse }), false);
+  const hiddenObjectProperty = {};
+  Object.defineProperty(hiddenObjectProperty, "secret", { value: "not serialized" });
+  assert.equal(history.record({ nested: hiddenObjectProperty }), false);
+  const hiddenArrayProperty = [];
+  Object.defineProperty(hiddenArrayProperty, "metadata", { value: "not serialized" });
+  assert.equal(history.record({ nested: hiddenArrayProperty }), false);
   const circular = {};
   circular.self = circular;
   assert.equal(history.record({ nested: circular }), false);
