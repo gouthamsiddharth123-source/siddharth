@@ -1391,6 +1391,33 @@ test("creator accounts can publish at most five public worlds", async (t) => {
   assert.equal(catalog.filter((world) => world.ownerName === "WorldQuotaOwner").length, 5);
 });
 
+test("account database refuses a newer primary schema instead of restoring an older backup", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-account-newer-schema-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+  await store.register("SchemaGuardPilot", "a-long-password-for-schema-guard");
+
+  const backupPath = filePath + ".bak";
+  const validBackup = JSON.parse(await readFile(backupPath, "utf8"));
+  assert.equal(validBackup.version, 1);
+
+  const newerPrimary = { ...validBackup, version: 2, futureField: { preserve: true } };
+  await writeFile(filePath, JSON.stringify(newerPrimary), "utf8");
+
+  const newerStore = createAuthStore({ filePath });
+  await assert.rejects(
+    newerStore.login("SchemaGuardPilot", "a-long-password-for-schema-guard"),
+    (error) => error.code === "unsupported_store_version"
+  );
+
+  const unchangedPrimary = JSON.parse(await readFile(filePath, "utf8"));
+  assert.equal(unchangedPrimary.version, 2);
+  assert.deepEqual(unchangedPrimary.futureField, { preserve: true });
+  const unchangedBackup = JSON.parse(await readFile(backupPath, "utf8"));
+  assert.equal(unchangedBackup.version, 1);
+});
+
 test("account database restores the last verified backup when the primary file is corrupted", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-account-backup-restore-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
