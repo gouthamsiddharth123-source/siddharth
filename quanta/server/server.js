@@ -387,13 +387,13 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
 
   wss.on("connection", (socket) => {
     if (clients.size >= MAX_CONNECTED_CLIENTS) { socket.close(1013, "server busy"); return; }
-    const client = { id: randomUUID(), name: "Explorer", room: null, accountId: null, sessionToken: null, position: { x: 0, y: 0, z: 0, yaw: 0 }, socket, connected: true, alive: true, messageWindow: Date.now(), messageCount: 0, lastQuickChatAt: 0 };
+    const client = { id: randomUUID(), name: "Explorer", room: null, accountId: null, sessionToken: null, position: { x: 0, y: 0, z: 0, yaw: 0 }, socket, connected: true, alive: true, messageWindow: clock(), messageCount: 0, lastQuickChatAt: 0 };
     clients.add(client);
     let messageQueue = Promise.resolve();
     let pendingMessages = 0;
     socket.on("pong", () => { client.alive = true; });
     socket.on("message", (raw) => {
-      const receivedAt = Date.now();
+      const receivedAt = clock();
       if (receivedAt - client.messageWindow >= 1000) { client.messageWindow = receivedAt; client.messageCount = 0; }
       client.messageCount += 1;
       if (client.messageCount > MAX_MESSAGES_PER_SECOND) { socket.close(1008, "rate limit"); return; }
@@ -401,7 +401,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       pendingMessages += 1;
       messageQueue = messageQueue.then(async () => {
       if (!client.connected || socket.readyState !== WebSocket.OPEN) return;
-      const now = Date.now();
+      const now = clock();
       const message = parseClientMessage(raw);
       if (!message) { send(socket, { type: "error", code: "invalid_message" }); return; }
 
@@ -471,7 +471,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       if (message.type === "leave") { leaveRoom(client); send(socket, { type: "left" }); return; }
       if (message.type === "quick-chat") {
         if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
-        const now = Date.now();
+        const now = clock();
         if (now - client.lastQuickChatAt < 1200) { send(socket, { type: "error", code: "quick_chat_cooldown" }); return; }
         client.lastQuickChatAt = now;
         const room = rooms.get(client.room);
