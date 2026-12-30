@@ -285,6 +285,11 @@ test("terrain brush clamps cells to editable world bounds and caps path length",
   assert.ok(cells.every(cell => cell.x >= -40 && cell.x <= 40 && cell.z >= -40 && cell.z <= 40));
 });
 
+test("terrain brush rejects fractional world bounds to preserve integer grid alignment", () => {
+  assert.deepEqual(traceTerrainCells({ x: 0, z: 0 }, { x: 1, z: 1 }, { min: -1.5, max: 1.5 }), []);
+  assert.deepEqual(expandTerrainBrushCells([{ x: 0, z: 0 }], 1, { min: -1.5, max: 1.5 }), []);
+});
+
 test("terrain brush rejects malformed points and options", () => {
   assert.deepEqual(traceTerrainCells(null, { x: 0, z: 0 }), []);
   assert.deepEqual(traceTerrainCells({ x: 0, z: 0 }, { x: NaN, z: 2 }), []);
