@@ -3699,7 +3699,7 @@ test("Sky Racers rejects a position that does not match its claimed lane", async
   await accepted;
 
   const rejected = waitForMessage(socket, (message) => message.type === "error" && message.code === "race_state_rejected");
-  socket.send(JSON.stringify({ ...start, position: getRaceTrackPosition(0, 0), lane: 3 }));
+  socket.send(JSON.stringify({ ...start, position: getRaceTrackPosition(0, 3), lane: 0 }));
   assert.equal((await rejected).code, "race_state_rejected");
 
   const racer = [...service.rooms.get("race-lane-guard-w2").racers.values()][0];
