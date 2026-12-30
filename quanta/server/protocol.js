@@ -28,7 +28,7 @@ const OBJECTIVE_INDEX_LIMITS = Object.freeze({
 
 export function isSupportedObjectiveKey(key) {
   if (typeof key !== "string" || !OBJECTIVE_KEY_PATTERN.test(key)) return false;
-  const match = /^world(0|1|3|4|5|6):(crystal|shard|crate|rune|pearl|core):(\\d+)$/.exec(key);
+  const match = /^world(0|1|3|4|5|6):(crystal|shard|crate|rune|pearl|core):(\d+)$/.exec(key);
   if (!match) return false;
   const limit = OBJECTIVE_INDEX_LIMITS[`${match[1]}:${match[2]}`];
   const index = Number(match[3]);
