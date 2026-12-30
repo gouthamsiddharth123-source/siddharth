@@ -1461,6 +1461,45 @@ test("account database rejects recovery when both primary and backup are invalid
   assert.equal(await readFile(filePath + ".bak", "utf8"), backupContent);
 });
 
+test("account database refuses a newer backup schema instead of restoring it over a corrupt primary", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-account-newer-backup-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+  await store.register("BackupSchemaPilot", "a-long-password-for-backup-schema");
+
+  const backupPath = filePath + ".bak";
+  const backup = JSON.parse(await readFile(backupPath, "utf8"));
+  const futureBackup = { ...backup, version: 2, futureField: { preserve: true } };
+  await writeFile(backupPath, JSON.stringify(futureBackup), "utf8");
+  const corruptPrimary = "{corrupted primary must remain untouched";
+  await writeFile(filePath, corruptPrimary, "utf8");
+
+  await assert.rejects(
+    createAuthStore({ filePath }).login("BackupSchemaPilot", "a-long-password-for-backup-schema"),
+    (error) => error.code === "unsupported_store_version"
+  );
+  assert.equal(await readFile(filePath, "utf8"), corruptPrimary);
+  assert.deepEqual(JSON.parse(await readFile(backupPath, "utf8")), futureBackup);
+});
+
+test("account database rejects a structurally invalid backup without overwriting the primary", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-account-invalid-structure-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const corruptPrimary = "{corrupted primary database";
+  const invalidBackup = JSON.stringify({ version: 1, accounts: [], friendRequests: [] });
+  await writeFile(filePath, corruptPrimary, "utf8");
+  await writeFile(filePath + ".bak", invalidBackup, "utf8");
+
+  await assert.rejects(
+    createAuthStore({ filePath }).login("InvalidBackupPilot", "a-long-password-for-invalid-backup"),
+    (error) => error instanceof SyntaxError
+  );
+  assert.equal(await readFile(filePath, "utf8"), corruptPrimary);
+  assert.equal(await readFile(filePath + ".bak", "utf8"), invalidBackup);
+});
+
 test("account database reports recovery failure when the restored primary cannot be replaced", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-account-restore-failure-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
