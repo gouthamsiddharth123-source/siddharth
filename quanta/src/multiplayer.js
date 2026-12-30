@@ -1,6 +1,7 @@
 import { getRemoteInterpolationAlpha } from "./remote-interpolation.js";
 import { normalizeRemotePosition } from "./remote-position.js";
 import { getReconnectDelay } from "./connection-retry.js";
+import { normalizeMultiplayerAddress } from "./multiplayer-address.js";
 import { createJoinSyncMessage } from "./join-sync.js";
 import { getMultiplayerErrorStatus, isTerminalMultiplayerError } from "./multiplayer-status.js";
 
@@ -255,12 +256,16 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
       reconnectAttempts = 0;
       lastServerAddress = address;
     }
-    let target;
-    try { target = new URL(address); } catch { status.textContent = "Enter a valid ws:// or wss:// URL."; return false; }
-    if (!["ws:", "wss:"].includes(target.protocol)) { status.textContent = "Server URL must use ws:// or wss://."; return false; }
+    const normalizedAddress = normalizeMultiplayerAddress(address);
+    if (!normalizedAddress) {
+      reconnectEnabled = false;
+      lastServerAddress = "";
+      status.textContent = "Enter a valid ws:// or wss:// URL without credentials or a fragment.";
+      return false;
+    }
     status.textContent = "CONNECTING…";
     try {
-      const connection = new WebSocket(target.href);
+      const connection = new WebSocket(normalizedAddress);
       socket = connection;
       connection.addEventListener("open", () => {
         if (socket !== connection) return;
@@ -367,7 +372,17 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         }
       }, 12000);
     } catch {
-      status.textContent = "Could not open the connection.";
+      reconnectEnabled = false;
+      lastServerAddress = "";
+      if (connectionTimeout) { clearTimeout(connectionTimeout); connectionTimeout = null; }
+      if (joinTimeout) { clearTimeout(joinTimeout); joinTimeout = null; }
+      socket = null;
+      joined = false;
+      selfId = null;
+      joinedRoomName = null;
+      clearRemotes();
+      updateRoster();
+      status.textContent = "Could not open the connection. Check the URL and browser support.";
       return false;
     }
     return true;
