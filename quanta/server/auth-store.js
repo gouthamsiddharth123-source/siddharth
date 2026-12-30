@@ -489,11 +489,12 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     },
     async acceptRoomInvite(token, inviteId) {
       return serializeAccountMutation(async () => {
+      const now = clock();
       const session = sessions.get(token);
-      if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (!session || session.expiresAt <= now) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof inviteId !== "string") throw new AuthError("invalid_room_invite");
       const db = await load();
-      const invite = db.roomInvites.find((item) => item.id === inviteId && item.toId === session.accountId && !item.revokedAt && (!!item.acceptedAt || Number(item.expiresAt) > clock()));
+      const invite = db.roomInvites.find((item) => item.id === inviteId && item.toId === session.accountId && !item.revokedAt && (!!item.acceptedAt || Number(item.expiresAt) > now));
       if (!invite) throw new AuthError("room_invite_not_found", 404);
       const sender = Object.values(db.accounts).find((item) => item.id === invite.fromId);
       const recipient = Object.values(db.accounts).find((item) => item.id === invite.toId);
