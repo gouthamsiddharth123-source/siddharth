@@ -126,6 +126,32 @@ test("failed cloud profile persistence restores the previous in-memory profile",
   assert.equal(await readFile(filePath, "utf8"), before);
 });
 
+test("profile save queue recovers after a failed persistence attempt", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-profile-queue-recovery-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+  const account = await store.register("ProfileRetry", "a-long-profile-retry-password-123");
+  const initial = { displayName: "Initial", xp: 10 };
+  await store.saveProfile(account.token, initial);
+
+  // Force the backup replacement to fail once, then remove the obstruction.
+  await rm(filePath + ".bak", { force: true });
+  await mkdir(filePath + ".bak");
+  await assert.rejects(
+    store.saveProfile(account.token, { displayName: "Rejected", xp: 20 }),
+    (error) => error && (error.code === "EISDIR" || error.code === "ENOTEMPTY")
+  );
+  assert.deepEqual(await store.getProfile(account.token), initial);
+
+  await rm(filePath + ".bak", { recursive: true, force: true });
+  const recovered = { displayName: "Recovered", xp: 30 };
+  assert.deepEqual(await store.saveProfile(account.token, recovered), recovered);
+  assert.deepEqual(await store.getProfile(account.token), recovered);
+  const persisted = JSON.parse(await readFile(filePath, "utf8"));
+  assert.deepEqual(persisted.accounts.profileretry.profile, recovered);
+});
+
 test("account database writes reject oversized snapshots without replacing existing data", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-auth-write-limit-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
