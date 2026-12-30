@@ -395,3 +395,36 @@ test("failed verified-backup replacement preserves the primary database and prof
   assert.deepEqual(await store.getProfile(account.token), originalProfile);
   assert.equal(await readFile(filePath, "utf8"), originalDatabase);
 });
+
+test("missing primary account database is restored from a valid backup", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-auth-missing-primary-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const firstStore = createAuthStore({ filePath });
+  const account = await firstStore.register("RestoreMissing", "a-long-missing-primary-password-123");
+  await firstStore.saveProfile(account.token, { displayName: "Restored Pilot", xp: 88 });
+  const backup = await readFile(filePath + ".bak", "utf8");
+  assert.ok(JSON.parse(backup).accounts.restoremissing);
+  await rm(filePath);
+
+  const recoveredStore = createAuthStore({ filePath });
+  const login = await recoveredStore.login("restoremissing", "a-long-missing-primary-password-123");
+  assert.equal(login.username, "RestoreMissing");
+  assert.deepEqual(await recoveredStore.getProfile(login.token), { displayName: "Restored Pilot", xp: 88 });
+  assert.equal(await readFile(filePath, "utf8"), backup);
+});
+
+test("invalid account backup is not accepted as a recovery source", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-auth-invalid-backup-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const primary = "{corrupted primary";
+  const backup = "{corrupted backup";
+  await writeFile(filePath, primary, "utf8");
+  await writeFile(filePath + ".bak", backup, "utf8");
+
+  const store = createAuthStore({ filePath });
+  await assert.rejects(store.login("MissingPilot", "a-long-test-password-123"));
+  assert.equal(await readFile(filePath, "utf8"), primary);
+  assert.equal(await readFile(filePath + ".bak", "utf8"), backup);
+});
