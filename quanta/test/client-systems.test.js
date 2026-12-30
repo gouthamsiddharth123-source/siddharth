@@ -853,7 +853,7 @@ test("multiplayer join immediately synchronizes the active player state", () => 
   assert.equal(createJoinSyncMessage({ active: true, world: 2, raceState: null }), null);
 });
 
-import { getMultiplayerErrorStatus } from "../src/multiplayer-status.js";
+import { getMultiplayerErrorStatus, isTerminalMultiplayerError } from "../src/multiplayer-status.js";
 
 test("multiplayer status explains known errors and safely handles unknown server codes", () => {
   const fallback = "ROOM ERROR · Something went wrong. Try reconnecting.";
@@ -867,4 +867,8 @@ test("multiplayer status explains known errors and safely handles unknown server
   assert.equal(getMultiplayerErrorStatus("<img src=x onerror=alert(1)>"), fallback);
   assert.equal(getMultiplayerErrorStatus("x".repeat(10000)), fallback);
   assert.equal(getMultiplayerErrorStatus(null), fallback);
+  assert.equal(isTerminalMultiplayerError("session_expired"), true);
+  assert.equal(isTerminalMultiplayerError("session_signed_out"), true);
+  assert.equal(isTerminalMultiplayerError("private_room_invite_required"), false);
+  assert.equal(isTerminalMultiplayerError("movement_rejected"), false);
 });
