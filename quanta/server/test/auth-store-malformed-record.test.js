@@ -136,3 +136,26 @@ test("version-one database rejects duplicate account identifiers", async (t) => 
   );
   assert.equal(await (await import("node:fs/promises")).readFile(filePath, "utf8"), original);
 });
+
+test("version-one legacy database receives defaults only for omitted optional fields", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-legacy-defaults-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const legacyAccount = {
+    id: "legacy-account-id",
+    username: "legacy_user",
+    salt: "a".repeat(32),
+    passwordHash: "b".repeat(128)
+  };
+  await writeFile(filePath, JSON.stringify({ version: 1, accounts: { legacy_user: legacyAccount } }), "utf8");
+
+  const store = createAuthStore({ filePath });
+  await store.register("new_user", "a-long-test-password-123");
+  const saved = JSON.parse(await (await import("node:fs/promises")).readFile(filePath, "utf8"));
+
+  for (const collectionName of ["friendRequests", "roomInvites", "publishedWorlds", "creatorProjects", "worldReports"]) {
+    assert.deepEqual(saved[collectionName], []);
+  }
+  assert.deepEqual(saved.accounts.legacy_user.friends, []);
+  assert.equal(saved.accounts.new_user.username, "new_user");
+});
