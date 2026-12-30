@@ -2,6 +2,7 @@ import { getRemoteInterpolationAlpha } from "./remote-interpolation.js";
 import { normalizeRemotePosition } from "./remote-position.js";
 import { getReconnectDelay } from "./connection-retry.js";
 import { createJoinSyncMessage } from "./join-sync.js";
+import { getMultiplayerErrorStatus } from "./multiplayer-status.js";
 
 export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, getWorld, getActive, getName, getRaceState = () => null, getAccountSession = () => null, getAccountApiBase = () => "", requestAccountApi = async () => ({}), onWorldChange = () => true, onObjectiveSnapshot = () => {}, onObjectiveCollected = () => {}, onBuildSnapshot = () => {}, onBuildEvent = () => {} }) {
   let socket = null;
@@ -316,7 +317,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         } else if (message.type === "error") {
           if (joinTimeout) { clearTimeout(joinTimeout); joinTimeout = null; }
           const code=String(message.code||"unknown");
-          status.textContent=code==="private_room_invite_required"?"PRIVATE ROOM · Accept the invitation in Avatar Studio first.":code==="private_room_access_revoked"?"PRIVATE ROOM · Access ended because the friendship was removed.":code==="session_signed_out"?"SIGNED OUT · Your multiplayer session has ended. Sign in again to rejoin private rooms.":code==="quick_chat_cooldown"?"QUICK CHAT · Wait a moment before sending another phrase.":"ROOM ERROR · "+code;
+          status.textContent=getMultiplayerErrorStatus(code);
         } else if (message.type === "left") {
           joined = false;
           joinedRoomName = null;
