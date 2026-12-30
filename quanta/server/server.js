@@ -12,6 +12,7 @@ const MAX_CONNECTED_CLIENTS = 500;
 const MAX_PLAYER_SPEED = 35;
 const PLAYER_MOVEMENT_GRACE_DISTANCE = 2.5;
 const MAX_MESSAGES_PER_SECOND = 40;
+const MAX_PENDING_MESSAGES_PER_CLIENT = 80;
 const MAX_RACE_UPDATES_PER_SECOND = 30;
 const MAX_AUTH_ATTEMPT_BUCKETS = 4096;
 const MAX_PAYLOAD_BYTES = 2048;
@@ -325,12 +326,15 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     const client = { id: randomUUID(), name: "Explorer", room: null, accountId: null, sessionToken: null, position: { x: 0, y: 0, z: 0, yaw: 0 }, socket, connected: true, alive: true, messageWindow: Date.now(), messageCount: 0, raceWindow: Date.now(), raceCount: 0, lastQuickChatAt: 0 };
     clients.add(client);
     let messageQueue = Promise.resolve();
+    let pendingMessages = 0;
     socket.on("pong", () => { client.alive = true; });
     socket.on("message", (raw) => {
       const receivedAt = Date.now();
       if (receivedAt - client.messageWindow >= 1000) { client.messageWindow = receivedAt; client.messageCount = 0; }
       client.messageCount += 1;
       if (client.messageCount > MAX_MESSAGES_PER_SECOND) { socket.close(1008, "rate limit"); return; }
+      if (pendingMessages >= MAX_PENDING_MESSAGES_PER_CLIENT) { socket.close(1013, "message queue full"); return; }
+      pendingMessages += 1;
       messageQueue = messageQueue.then(async () => {
       if (!client.connected || socket.readyState !== WebSocket.OPEN) return;
       const now = Date.now();
@@ -503,7 +507,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         client.lastPositionAt = now;
         for (const peer of room.values()) if (peer !== client) send(peer.socket, { type: "player-moved", id: client.id, name: client.name, position: client.position });
       }
-      }).catch(() => { if (client.connected) send(socket, { type: "error", code: "server_error" }); });
+      }).catch(() => { if (client.connected) send(socket, { type: "error", code: "server_error" }); }).finally(() => { pendingMessages -= 1; });
     });
     socket.on("close", () => { client.connected = false; leaveRoom(client); clients.delete(client); });
     socket.on("error", () => { client.connected = false; leaveRoom(client); clients.delete(client); });
