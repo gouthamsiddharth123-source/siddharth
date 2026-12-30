@@ -511,14 +511,15 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     },
     async cancelRoomInvite(token, inviteId) {
       return serializeAccountMutation(async () => {
+      const now = clock();
       const session = sessions.get(token);
-      if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (!session || session.expiresAt <= now) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof inviteId !== "string") throw new AuthError("invalid_room_invite");
       const db = await load();
       const invite = db.roomInvites.find((item) => item.id === inviteId && item.fromId === session.accountId && !item.revokedAt);
       if (!invite) throw new AuthError("room_invite_not_found", 404);
       const previousRevokedAt = invite.revokedAt;
-      invite.revokedAt = new Date(clock()).toISOString();
+      invite.revokedAt = new Date(now).toISOString();
       await persistWithRollback(() => {
         if (previousRevokedAt === undefined) delete invite.revokedAt;
         else invite.revokedAt = previousRevokedAt;
