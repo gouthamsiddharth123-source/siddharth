@@ -3383,3 +3383,20 @@ test("HTTP server timeouts are bounded and configurable", () => {
     message: "httpKeepAliveTimeoutMs must be a positive safe integer"
   });
 });
+
+
+test("API rejects oversized declared content length before parsing the body", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const response = await fetch(`http://127.0.0.1:${address.port}/api/login`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "content-length": "40001"
+    },
+    body: "{}"
+  });
+  assert.equal(response.status, 413);
+  assert.deepEqual(await response.json(), { error: "request_too_large" });
+});
