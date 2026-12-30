@@ -97,6 +97,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
 
   async function readDatabaseFile(path) {
     const details = await stat(path);
+    if (!details.isFile()) throw new Error("invalid_store_file_type");
     if (details.size > maxDatabaseFileBytes) throw new Error("QUANTA account database exceeds the size limit");
     return normalizeDatabase(JSON.parse(await readFile(path, "utf8")));
   }
