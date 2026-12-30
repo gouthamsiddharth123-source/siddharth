@@ -3775,3 +3775,50 @@ test("Sky Racers lap counter is derived from a validated progress wrap", async (
   assert.equal(wrapped.racer.laps, 1);
   assert.equal(service.rooms.get("race-server-laps-w2").racers.get(pilotWelcome.selfId).laps, 1);
 });
+
+
+test("Sky Racers finish result is timed and broadcast by the server", async (t) => {
+  let currentTime = 1000;
+  const service = createMultiplayerServer({ clock: () => currentTime });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const pilot = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  const observer = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => pilot.close());
+  t.after(() => observer.close());
+
+  const pilotJoined = waitForMessage(pilot, (message) => message.type === "joined");
+  pilot.send(JSON.stringify({ type: "join", room: "race-server-finish-w2", name: "Pilot" }));
+  const welcome = await pilotJoined;
+  const observerJoined = waitForMessage(observer, (message) => message.type === "joined");
+  observer.send(JSON.stringify({ type: "join", room: "race-server-finish-w2", name: "Observer" }));
+  await observerJoined;
+
+  const initialState = waitForMessage(observer, (message) => message.type === "race-state");
+  pilot.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0, 0), progress: 0, lane: 0, speed: 0 }));
+  await initialState;
+
+  const saved = service.rooms.get("race-server-finish-w2").racers.get(welcome.selfId);
+  saved.progress = 0.99;
+  saved.speed = 20;
+  saved.laps = 2;
+  saved.position = getRaceTrackPosition(0.99, 0);
+  saved.startedAt = 1000;
+  saved.updatedAt = 1000;
+  currentTime = 1200;
+
+  const pilotFinish = waitForMessage(pilot, (message) => message.type === "race-finished");
+  const observerFinish = waitForMessage(observer, (message) => message.type === "race-finished");
+  pilot.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0.005, 0), progress: 0.005, lane: 0, speed: 20, laps: 999 }));
+  const [pilotResult, observerResult] = await Promise.all([pilotFinish, observerFinish]);
+  for (const result of [pilotResult, observerResult]) {
+    assert.equal(result.racerId, welcome.selfId);
+    assert.equal(result.laps, 3);
+    assert.equal(result.elapsedMs, 200);
+  }
+  assert.equal(service.rooms.get("race-server-finish-w2").racers.get(welcome.selfId).finishedAt, 1200);
+
+  const rejected = waitForMessage(pilot, (message) => message.type === "error" && message.code === "race_already_finished");
+  pilot.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0.01, 0), progress: 0.01, lane: 0, speed: 20 }));
+  assert.equal((await rejected).code, "race_already_finished");
+});
