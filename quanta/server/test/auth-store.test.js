@@ -374,3 +374,24 @@ test("published world revisions reject stale devices and preserve the newest wor
   });
   assert.equal(finalPublish.revision, 3);
 });
+
+test("failed verified-backup replacement preserves the primary database and profile", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-auth-backup-write-rollback-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+  const account = await store.register("BackupWritePilot", "a-long-backup-write-password-123");
+  const originalProfile = { displayName: "Stable Pilot", xp: 40 };
+  await store.saveProfile(account.token, originalProfile);
+  const originalDatabase = await readFile(filePath, "utf8");
+
+  // A directory at the backup destination makes the atomic backup rename fail.
+  await mkdir(filePath + ".bak");
+  await assert.rejects(
+    store.saveProfile(account.token, { ...originalProfile, xp: 99 }),
+    (error) => error && (error.code === "EISDIR" || error.code === "ENOTEMPTY")
+  );
+
+  assert.deepEqual(await store.getProfile(account.token), originalProfile);
+  assert.equal(await readFile(filePath, "utf8"), originalDatabase);
+});
