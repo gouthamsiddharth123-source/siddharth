@@ -42,3 +42,43 @@ test("cloud profile writes require a live session and enforce a size limit", asy
   store.logout(account.token);
   await assert.rejects(store.saveProfile(account.token, {}), (error) => error.code === "unauthorized");
 });
+
+
+test("Creator Studio atmosphere settings persist in cloud drafts and published worlds", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-atmosphere-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const account = await store.register("SkyBuilder", "a-long-atmosphere-password-789");
+  const project = {
+    name: "Sunset Valley",
+    description: "A lighting test world",
+    genre: "Adventure",
+    thumbnail: "",
+    atmosphere: { preset: "sunset", fog: false, sunIntensity: 2.4, sunAzimuth: 135, sunElevation: 30 },
+    objects: []
+  };
+
+  const saved = await store.saveCreatorProject(account.token, project);
+  const draft = await store.getCreatorProject(account.token, saved.id);
+  assert.deepEqual(draft.atmosphere, project.atmosphere);
+
+  const published = await store.publishWorld(account.token, project);
+  const world = await store.getPublishedWorld(published.id);
+  assert.deepEqual(world.atmosphere, project.atmosphere);
+});
+
+test("Creator Studio atmosphere settings are normalized on cloud writes", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-atmosphere-bounds-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const account = await store.register("SkyTester", "another-atmosphere-password-789");
+  const saved = await store.saveCreatorProject(account.token, {
+    name: "Bounded Sky",
+    atmosphere: { preset: "invalid", fog: "no", sunIntensity: 99, sunAzimuth: -90, sunElevation: 1000 },
+    objects: []
+  });
+  const draft = await store.getCreatorProject(account.token, saved.id);
+  assert.deepEqual(draft.atmosphere, {
+    preset: "day", fog: true, sunIntensity: 4, sunAzimuth: 0, sunElevation: 85
+  });
+});
