@@ -1300,6 +1300,45 @@ test("stale private Creator Studio drafts cannot overwrite a newer cloud revisio
   assert.equal(current.description, "Newer cloud copy");
 });
 
+test("simultaneous private cloud draft updates accept only one writer for a revision", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-cloud-concurrent-revision-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const owner = await store.register("CloudRaceGuard", "a-long-password-for-cloud-race");
+  const initial = await store.saveCreatorProject(owner.token, {
+    name: "Shared Starting Draft",
+    description: "Revision one",
+    genre: "Adventure",
+    objects: []
+  });
+  assert.equal(initial.revision, 1);
+
+  const competingUpdates = await Promise.allSettled([
+    store.saveCreatorProject(owner.token, {
+      id: initial.id, revision: initial.revision,
+      name: "Writer Alpha", description: "First competing save",
+      genre: "Adventure", objects: []
+    }),
+    store.saveCreatorProject(owner.token, {
+      id: initial.id, revision: initial.revision,
+      name: "Writer Beta", description: "Second competing save",
+      genre: "Adventure", objects: []
+    })
+  ]);
+
+  const accepted = competingUpdates.filter((result) => result.status === "fulfilled");
+  const rejected = competingUpdates.filter((result) => result.status === "rejected");
+  assert.equal(accepted.length, 1, "exactly one writer should advance the revision");
+  assert.equal(rejected.length, 1, "the stale competing writer should receive a conflict");
+  assert.equal(rejected[0].reason.code, "creator_draft_conflict");
+  assert.equal(rejected[0].reason.status, 409);
+
+  const current = await store.getCreatorProject(owner.token, initial.id);
+  assert.equal(current.revision, 2);
+  assert.equal(current.name, accepted[0].value.name);
+  assert.equal(current.description, accepted[0].value.description);
+});
+
 test("creator accounts can publish at most five public worlds", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-world-quota-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
