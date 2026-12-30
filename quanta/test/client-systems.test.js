@@ -855,11 +855,16 @@ test("multiplayer join immediately synchronizes the active player state", () => 
 
 import { getMultiplayerErrorStatus } from "../src/multiplayer-status.js";
 
-test("multiplayer status explains expired sessions and preserves other room errors", () => {
+test("multiplayer status explains known errors and safely handles unknown server codes", () => {
+  const fallback = "ROOM ERROR · Something went wrong. Try reconnecting.";
   assert.equal(getMultiplayerErrorStatus("session_expired"), "SESSION EXPIRED · Sign in again to rejoin private rooms.");
   assert.equal(getMultiplayerErrorStatus("session_signed_out"), "SIGNED OUT · Your multiplayer session has ended. Sign in again to rejoin private rooms.");
   assert.equal(getMultiplayerErrorStatus("private_room_invite_required"), "PRIVATE ROOM · Accept the invitation in Avatar Studio first.");
   assert.equal(getMultiplayerErrorStatus("quick_chat_cooldown"), "QUICK CHAT · Wait a moment before sending another phrase.");
-  assert.equal(getMultiplayerErrorStatus("movement_rejected"), "ROOM ERROR · movement_rejected");
-  assert.equal(getMultiplayerErrorStatus(null), "ROOM ERROR · unknown");
+  assert.equal(getMultiplayerErrorStatus("movement_rejected"), fallback);
+  assert.equal(getMultiplayerErrorStatus("toString"), fallback);
+  assert.equal(getMultiplayerErrorStatus("__proto__"), fallback);
+  assert.equal(getMultiplayerErrorStatus("<img src=x onerror=alert(1)>"), fallback);
+  assert.equal(getMultiplayerErrorStatus("x".repeat(10000)), fallback);
+  assert.equal(getMultiplayerErrorStatus(null), fallback);
 });
