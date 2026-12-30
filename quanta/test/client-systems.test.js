@@ -15,6 +15,7 @@ import { validateWorldForPublishing, validatePlaytestEvidence } from "../src/cre
 import { analyzeWorldPerformance } from "../src/creator-performance.js";
 import { getDeviceRenderProfile } from "../src/device-performance.js";
 import { getJoystickDirections } from "../src/mobile-joystick.js";
+import { getCameraDragDelta } from "../src/mobile-camera.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
   const platforms = [
@@ -680,4 +681,11 @@ test("mobile joystick maps thumb movement to directional inputs", () => {
   assert.deepEqual(getJoystickDirections(-40, 40, 50), { up: false, down: true, left: true, right: false });
   assert.deepEqual(getJoystickDirections(4, 4, 50), { up: false, down: false, left: false, right: false });
   assert.deepEqual(getJoystickDirections(40, 0, 0), { up: false, down: false, left: false, right: true });
+});
+
+
+test("camera drag deltas respect sensitivity and ignore invalid coordinates", () => {
+  assert.deepEqual(getCameraDragDelta(10, 20, 2), { yaw: 0.08, pitch: 0.12 });
+  assert.deepEqual(getCameraDragDelta(-5, 10, 0), { yaw: -0, pitch: 0 });
+  assert.deepEqual(getCameraDragDelta(Number.NaN, Number.POSITIVE_INFINITY), { yaw: 0, pitch: 0 });
 });
