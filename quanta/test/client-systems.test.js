@@ -827,3 +827,17 @@ test("remote movement packets require finite, server-bounded coordinates and yaw
   assert.equal(normalizeRemotePosition(null), null);
   assert.equal(normalizeRemotePosition([]), null);
 });
+
+
+import { getReconnectDelay } from "../src/connection-retry.js";
+
+test("multiplayer reconnect delays are capped and reject invalid attempts", () => {
+  assert.equal(getReconnectDelay(1), 1000);
+  assert.equal(getReconnectDelay(2), 2000);
+  assert.equal(getReconnectDelay(3), 4000);
+  assert.equal(getReconnectDelay(4), 8000);
+  assert.equal(getReconnectDelay(5), 16000);
+  assert.equal(getReconnectDelay(6), null);
+  assert.equal(getReconnectDelay(0), null);
+  assert.equal(getReconnectDelay(Number.NaN), null);
+});
