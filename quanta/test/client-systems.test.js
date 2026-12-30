@@ -689,3 +689,18 @@ test("camera drag deltas respect sensitivity and ignore invalid coordinates", ()
   assert.deepEqual(getCameraDragDelta(-5, 10, 0), { yaw: -0, pitch: 0 });
   assert.deepEqual(getCameraDragDelta(Number.NaN, Number.POSITIVE_INFINITY), { yaw: 0, pitch: 0 });
 });
+
+import { getFollowCameraBlend } from "../src/camera-follow.js";
+
+test("camera follow blend is smooth, frame-rate aware, and bounded", () => {
+  assert.equal(getFollowCameraBlend(0), 0);
+  assert.equal(getFollowCameraBlend(-1), 0);
+  assert.equal(getFollowCameraBlend(Number.NaN), 0);
+  assert.equal(getFollowCameraBlend(1 / 60), getFollowCameraBlend(1 / 60));
+  assert.ok(getFollowCameraBlend(1 / 30) > getFollowCameraBlend(1 / 60));
+  assert.ok(getFollowCameraBlend(0.25) < 1);
+  assert.equal(getFollowCameraBlend(2), getFollowCameraBlend(0.25));
+  assert.equal(getFollowCameraBlend(0.1, 0), 0);
+  assert.equal(getFollowCameraBlend(0.1, Number.POSITIVE_INFINITY), 0);
+  assert.ok(getFollowCameraBlend(0.1, 100) < 1);
+});
