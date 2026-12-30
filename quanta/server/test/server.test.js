@@ -1905,6 +1905,9 @@ test("room objectives and Build Lab blocks survive a server restart", async (t) 
   const placed = waitForMessage(socket, (message) => message.type === "build-block-placed");
   socket.send(JSON.stringify({ type: "build", action: "place", block }));
   await placed;
+  const persistedFile = await stat(roomDataFilePath);
+  assert.equal(persistedFile.isFile(), true);
+  if (process.platform !== "win32") assert.equal(persistedFile.mode & 0o777, 0o600);
   socket.close();
   await service.close();
 
