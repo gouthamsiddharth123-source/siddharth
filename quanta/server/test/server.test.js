@@ -1391,6 +1391,30 @@ test("creator accounts can publish at most five public worlds", async (t) => {
   assert.equal(catalog.filter((world) => world.ownerName === "WorldQuotaOwner").length, 5);
 });
 
+test("account database restores the last verified backup when the primary file is corrupted", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-account-backup-restore-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+
+  const first = await store.register("BackupRestoreOne", "a-long-password-for-backup-one");
+  await store.register("BackupRestoreTwo", "a-long-password-for-backup-two");
+
+  const backupPath = filePath + ".bak";
+  const backup = JSON.parse(await readFile(backupPath, "utf8"));
+  assert.equal(Object.values(backup.accounts).some((account) => account.username === first.username), true);
+  assert.equal(Object.values(backup.accounts).some((account) => account.username === "BackupRestoreTwo"), false);
+
+  await writeFile(filePath, "{corrupted primary database", "utf8");
+  const recoveredStore = createAuthStore({ filePath });
+  const recovered = await recoveredStore.login(first.username, "a-long-password-for-backup-one");
+  assert.equal(recovered.username, first.username);
+
+  const restoredPrimary = JSON.parse(await readFile(filePath, "utf8"));
+  assert.equal(Object.values(restoredPrimary.accounts).some((account) => account.username === first.username), true);
+  assert.equal(Object.values(restoredPrimary.accounts).some((account) => account.username === "BackupRestoreTwo"), false);
+});
+
 test("account store recovers from a failed disk write and retries registration", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-write-recovery-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
