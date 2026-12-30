@@ -9,7 +9,10 @@ export function normalizeGameSettings(value) {
     return { ...DEFAULT_GAME_SETTINGS };
   }
 
-  const sensitivity = Number(value.cameraSensitivity);
+  const rawSensitivity = value.cameraSensitivity;
+  const hasSensitivity = typeof rawSensitivity === "number" ||
+    (typeof rawSensitivity === "string" && rawSensitivity.trim() !== "");
+  const sensitivity = hasSensitivity ? Number(rawSensitivity) : Number.NaN;
   return {
     cameraSensitivity: Number.isFinite(sensitivity)
       ? Math.max(0.5, Math.min(1.8, sensitivity))
