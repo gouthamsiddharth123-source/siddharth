@@ -5,11 +5,11 @@ const TYPE_TRIANGLES = Object.freeze({
 });
 
 const RECOMMENDATIONS = Object.freeze([
-  { test: count => count >= 80, message: "Large scene: consider splitting the world into smaller areas." },
-  { test: count => count >= 45, message: "Many scene objects: reuse simple shapes where possible." },
-  { test: triangles => triangles >= 18000, message: "High estimated geometry: simplify repeated decorative objects." },
-  { test: materials => materials >= 32, message: "Many distinct colours/materials: reuse a smaller palette." },
-  { test: terrain => terrain >= 60, message: "Large terrain layout: remove unused tiles and avoid excessive detail." }
+  { metric: "objects", threshold: 80, message: "Large scene: consider splitting the world into smaller areas." },
+  { metric: "objects", threshold: 45, message: "Many scene objects: reuse simple shapes where possible." },
+  { metric: "triangles", threshold: 18000, message: "High estimated geometry: simplify repeated decorative objects." },
+  { metric: "materials", threshold: 32, message: "Many distinct colours/materials: reuse a smaller palette." },
+  { metric: "terrain", threshold: 60, message: "Large terrain layout: remove unused tiles and avoid excessive detail." }
 ]);
 
 export function analyzeWorldPerformance(objects) {
@@ -21,7 +21,7 @@ export function analyzeWorldPerformance(objects) {
   let terrainTiles = 0;
   let estimatedTriangles = 0;
   for (const item of objects) {
-    if (!item || typeof item !== "object") continue;
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
     const type = typeof item.type === "string" ? item.type : "unknown";
     typeCounts[type] = (typeCounts[type] || 0) + 1;
     if (type === "terrain") terrainTiles += 1;
@@ -29,12 +29,9 @@ export function analyzeWorldPerformance(objects) {
     if (typeof item.color === "string" && /^#[0-9a-f]{6}$/i.test(item.color)) colors.add(item.color.toLowerCase());
   }
   const objectCount = Object.values(typeCounts).reduce((sum, count) => sum + count, 0);
+  const metrics = { objects: objectCount, triangles: estimatedTriangles, materials: colors.size, terrain: terrainTiles };
   const recommendations = RECOMMENDATIONS
-    .filter(rule => rule.test === RECOMMENDATIONS[0].test ? rule.test(objectCount)
-      : rule.test === RECOMMENDATIONS[1].test ? rule.test(objectCount)
-      : rule.test === RECOMMENDATIONS[2].test ? rule.test(estimatedTriangles)
-      : rule.test === RECOMMENDATIONS[3].test ? rule.test(colors.size)
-      : rule.test(terrainTiles))
+    .filter(rule => metrics[rule.metric] >= rule.threshold)
     .map(rule => rule.message);
   const level = objectCount >= 80 || estimatedTriangles >= 18000 ? "high"
     : objectCount >= 35 || estimatedTriangles >= 8000 ? "medium" : "low";
