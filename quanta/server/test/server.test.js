@@ -1593,6 +1593,33 @@ test("account writes preserve the last verified backup when the primary becomes 
   assert.equal(await readFile(backupPath, "utf8"), verifiedBackup);
 });
 
+test("account database size limits reject writes without changing primary or backup", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-account-write-size-limit-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const initialStore = createAuthStore({ filePath });
+  await initialStore.register("SizeLimitFirst", "a-long-password-for-size-limit-one");
+  await initialStore.register("SizeLimitSecond", "a-long-password-for-size-limit-two");
+
+  const primaryBefore = await readFile(filePath, "utf8");
+  const backupBefore = await readFile(filePath + ".bak", "utf8");
+  const maxDatabaseFileBytes = Buffer.byteLength(primaryBefore, "utf8");
+  const limitedStore = createAuthStore({ filePath, maxDatabaseFileBytes });
+
+  await assert.rejects(
+    limitedStore.register("SizeLimitThird", "a-long-password-for-size-limit-three"),
+    (error) => error.message === "QUANTA account database exceeds the size limit"
+  );
+  assert.equal(await readFile(filePath, "utf8"), primaryBefore);
+  assert.equal(await readFile(filePath + ".bak", "utf8"), backupBefore);
+
+  const persisted = JSON.parse(await readFile(filePath, "utf8"));
+  assert.deepEqual(
+    Object.values(persisted.accounts).map((account) => account.username).sort(),
+    ["SizeLimitFirst", "SizeLimitSecond"]
+  );
+});
+
 test("account store recovers from a failed disk write and retries registration", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-write-recovery-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
