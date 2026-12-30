@@ -522,9 +522,10 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       for (const client of clients) {
         if (client.sessionToken) {
           let account = null;
+          let lookupFailed = false;
           try { account = await authStore.getAccount(client.sessionToken); }
-          catch { continue; }
-          if (!account) {
+          catch { lookupFailed = true; }
+          if (!lookupFailed && !account) {
             leaveRoom(client);
             client.sessionToken = null;
             client.accountId = null;
@@ -555,6 +556,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     },
     async close() {
       clearInterval(heartbeat);
+      await heartbeatWork.catch(() => {});
       for (const client of clients) client.socket.terminate();
       await new Promise((resolve) => wss.close(() => resolve()));
       if (httpServer.listening) await new Promise((resolve) => httpServer.close(() => resolve()));
