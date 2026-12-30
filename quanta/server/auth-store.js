@@ -343,7 +343,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 30)
         .map((project) => ({
           id: project.id, name: project.name, description: project.description, genre: project.genre,
-          objectCount: project.objects.length, thumbnail: project.thumbnail || "", updatedAt: project.updatedAt
+          objectCount: project.objects.length, thumbnail: project.thumbnail || "", revision: Number.isInteger(project.revision) && project.revision > 0 ? project.revision : 1, updatedAt: project.updatedAt
         }));
     },
     async getCreatorProject(token, projectId) {
@@ -353,7 +353,8 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (!project) throw new AuthError("creator_project_not_found", 404);
       return {
         id: project.id, name: project.name, description: project.description, genre: project.genre,
-        thumbnail: project.thumbnail || "", atmosphere: normalizeAtmosphere(project.atmosphere), objects: project.objects, updatedAt: project.updatedAt
+        thumbnail: project.thumbnail || "", atmosphere: normalizeAtmosphere(project.atmosphere), objects: project.objects,
+        revision: Number.isInteger(project.revision) && project.revision > 0 ? project.revision : 1, updatedAt: project.updatedAt
       };
     },
     async saveCreatorProject(token, projectData) {
@@ -363,16 +364,19 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const existing = typeof projectData.id === "string"
         ? db.creatorProjects.find((item) => item.id === projectData.id && item.ownerId === account.id)
         : null;
+      const currentRevision = existing ? (Number.isInteger(existing.revision) && existing.revision > 0 ? existing.revision : 1) : 0;
+      if (existing && (!Number.isInteger(projectData.revision) || projectData.revision !== currentRevision)) throw new AuthError("creator_draft_conflict", 409);
       if (!existing && db.creatorProjects.filter((item) => item.ownerId === account.id).length >= 30) throw new AuthError("creator_draft_limit", 409);
       if (!existing && db.creatorProjects.length >= 5000) throw new AuthError("creator_draft_storage_full", 503);
       const now = new Date().toISOString();
       const draft = existing || { id: randomUUID(), ownerId: account.id, createdAt: now };
-      Object.assign(draft, cleanProject, { ownerName: account.username, updatedAt: now });
+      const revision = existing ? currentRevision + 1 : 1;
+      Object.assign(draft, cleanProject, { ownerName: account.username, revision, updatedAt: now });
       if (!existing) db.creatorProjects.push(draft);
       await persist();
       return {
         id: draft.id, name: draft.name, description: draft.description, genre: draft.genre,
-        objectCount: draft.objects.length, thumbnail: draft.thumbnail || "", updatedAt: draft.updatedAt
+        objectCount: draft.objects.length, thumbnail: draft.thumbnail || "", revision: draft.revision, updatedAt: draft.updatedAt
       };
     },
     async deleteCreatorProject(token, projectId) {

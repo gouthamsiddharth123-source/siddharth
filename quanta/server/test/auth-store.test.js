@@ -82,3 +82,38 @@ test("Creator Studio atmosphere settings are normalized on cloud writes", async 
     preset: "day", fog: true, sunIntensity: 4, sunAzimuth: 0, sunElevation: 85
   });
 });
+
+
+test("cloud draft revisions prevent stale devices from overwriting newer saves", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-draft-revisions-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const account = await store.register("RevisionPilot", "a-long-revision-password-456");
+  const original = { name: "First Version", description: "", genre: "Adventure", objects: [] };
+
+  const created = await store.saveCreatorProject(account.token, original);
+  assert.equal(created.revision, 1);
+  const firstRead = await store.getCreatorProject(account.token, created.id);
+  assert.equal(firstRead.revision, 1);
+
+  const updated = await store.saveCreatorProject(account.token, {
+    ...original, id: created.id, revision: firstRead.revision, name: "Newer Version"
+  });
+  assert.equal(updated.revision, 2);
+
+  await assert.rejects(
+    store.saveCreatorProject(account.token, {
+      ...original, id: created.id, revision: firstRead.revision, name: "Stale Device Version"
+    }),
+    (error) => error instanceof AuthError && error.code === "creator_draft_conflict" && error.status === 409
+  );
+
+  const latest = await store.getCreatorProject(account.token, created.id);
+  assert.equal(latest.name, "Newer Version");
+  assert.equal(latest.revision, 2);
+
+  const finalSave = await store.saveCreatorProject(account.token, {
+    ...original, id: created.id, revision: latest.revision, name: "Latest Version"
+  });
+  assert.equal(finalSave.revision, 3);
+});
