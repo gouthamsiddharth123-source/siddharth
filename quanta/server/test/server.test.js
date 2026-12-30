@@ -1090,8 +1090,9 @@ test("accepted private room members keep access after the invitation expires", a
 });
 
 
-test("multiplayer quick chat relays only preset phrases and enforces cooldown", async (t) => {
-  const service = createMultiplayerServer();
+test("multiplayer quick chat relays preset phrases and uses the injected cooldown clock", async (t) => {
+  let currentTime = 5000;
+  const service = createMultiplayerServer({ clock: () => currentTime });
   const address = await service.listen();
   t.after(() => service.close());
   const url = `ws://127.0.0.1:${address.port}/multiplayer`;
@@ -1112,10 +1113,18 @@ test("multiplayer quick chat relays only preset phrases and enforces cooldown", 
   assert.equal(received.name, "First");
 
   const sender = [...service.clients].find((client) => client.name === "First");
-  sender.lastQuickChatAt = Date.now();
+  assert.equal(sender.lastQuickChatAt, 5000);
+
+  currentTime = 6199;
   const limited = waitForMessage(first, (message) => message.type === "error" && message.code === "quick_chat_cooldown");
   first.send(JSON.stringify({ type: "quick-chat", key: "gg" }));
   assert.equal((await limited).code, "quick_chat_cooldown");
+
+  currentTime = 6200;
+  const nextEcho = waitForMessage(second, (message) => message.type === "quick-chat" && message.key === "gg");
+  first.send(JSON.stringify({ type: "quick-chat", key: "gg" }));
+  assert.equal((await nextEcho).text, "Good game!");
+  assert.equal(sender.lastQuickChatAt, 6200);
 });
 
 
