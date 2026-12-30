@@ -245,6 +245,58 @@ test("server rejects implausible player movement jumps", async (t) => {
   assert.deepEqual(client.position, { x: 1, y: 0, z: 0, yaw: 0 });
 });
 
+test("simultaneous room joins enforce the player limit and reclaim a disconnected slot", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const sockets = await Promise.all(Array.from({ length: 24 }, () => connect(url)));
+  t.after(() => sockets.forEach((socket) => socket.close()));
+
+  const responses = sockets.map((socket) => waitForMessage(
+    socket,
+    (message) => message.type === "joined" || message.type === "error"
+  ));
+  for (let index = 0; index < sockets.length; index += 1) {
+    sockets[index].send(JSON.stringify({
+      type: "join",
+      room: "simultaneous-capacity",
+      name: "Load Guest " + index
+    }));
+  }
+
+  const results = await Promise.all(responses);
+  const joined = results.filter((message) => message.type === "joined");
+  const rejected = results.filter((message) => message.type === "error");
+  assert.equal(joined.length, 16);
+  assert.equal(rejected.length, 8);
+  assert.ok(rejected.every((message) => message.code === "room_full"));
+
+  const room = service.rooms.get("simultaneous-capacity");
+  assert.equal(room.size, 16);
+  assert.equal(new Set(joined.map((message) => message.selfId)).size, 16);
+
+  const departingIndex = results.findIndex((message) => message.type === "joined");
+  sockets[departingIndex].terminate();
+  const cleanupDeadline = Date.now() + 1000;
+  while (room.size !== 15 && Date.now() < cleanupDeadline) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(room.size, 15);
+
+  const availableSlot = results.findIndex((message) => message.type === "error");
+  const replacementJoined = waitForMessage(sockets[availableSlot], (message) => message.type === "joined");
+  sockets[availableSlot].send(JSON.stringify({
+    type: "join",
+    room: "simultaneous-capacity",
+    name: "Replacement Guest"
+  }));
+  const replacement = await replacementJoined;
+  assert.ok(replacement.selfId);
+  assert.equal(room.size, 16);
+  assert.equal(room.has(replacement.selfId), true);
+});
+
 test("guest rooms enforce the 16-player capacity", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
