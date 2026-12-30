@@ -11,6 +11,7 @@ import { traceTerrainCells, expandTerrainBrushCells, sculptTerrainHeights, compu
 import { normalizeAtmosphere, ATMOSPHERE_PRESETS } from "../src/creator-atmosphere.js";
 import { createOperationGate } from "../src/creator-operations.js";
 import { filterCreatorWorlds, summarizeCreatorWorlds, removeCreatorWorld } from "../src/creator-worlds.js";
+import { validateWorldForPublishing } from "../src/creator-publish-checks.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
   const platforms = [
@@ -571,4 +572,27 @@ test("removing a creator world only removes the matching world owned by that cre
   assert.deepEqual(removeCreatorWorld(worlds, "two", "Builder"), worlds);
   assert.deepEqual(removeCreatorWorld(worlds, "", "Builder"), worlds);
   assert.deepEqual(removeCreatorWorld(null, "one", "Builder"), []);
+});
+
+test("pre-publish validation requires a name, supported genre, spawn and goal", () => {
+  const valid = { name:"Crystal Run", description:"A short obby", genre:"Obby", objects:[
+    {id:"spawn-1",type:"spawn",x:0,y:1,z:0,scale:1,rotationY:0},
+    {id:"goal-1",type:"goal",x:8,y:1,z:0,scale:1,rotationY:0}
+  ]};
+  assert.deepEqual(validateWorldForPublishing(valid),{valid:true,errors:[],warnings:["No checkpoints found. Longer worlds may be harder to replay."]});
+  const missing=validateWorldForPublishing({...valid,name:" ",objects:[{...valid.objects[0],type:"box"}]});
+  assert.equal(missing.valid,false);
+  assert.ok(missing.errors.some(error=>error.includes("world name")));
+  assert.ok(missing.errors.some(error=>error.includes("spawn point")));
+  assert.ok(missing.errors.some(error=>error.includes("goal")));
+});
+test("pre-publish validation rejects duplicate IDs, invalid transforms and oversized scenes", () => {
+  const objects=[{id:"same",type:"spawn",x:0,y:1,z:0,scale:1,rotationY:0},{id:"same",type:"goal",x:NaN,y:1,z:0,scale:1,rotationY:0}];
+  const result=validateWorldForPublishing({name:"Test",description:"",genre:"Adventure",objects});
+  assert.equal(result.valid,false);
+  assert.ok(result.errors.some(error=>error.includes("duplicate ID")));
+  assert.ok(result.errors.some(error=>error.includes("invalid transform")));
+  assert.equal(validateWorldForPublishing(null).valid,false);
+  const tooMany=Array.from({length:121},(_,i)=>({id:"item-"+i,type:"box",x:0,y:1,z:0,scale:1,rotationY:0}));
+  assert.ok(validateWorldForPublishing({name:"Big",description:"",genre:"Other",objects:tooMany}).errors.some(error=>error.includes("120")));
 });

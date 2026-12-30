@@ -8,6 +8,7 @@ import { traceTerrainCells, expandTerrainBrushCells, sculptTerrainHeights, compu
 import { normalizeAtmosphere } from './creator-atmosphere.js';
 import { createOperationGate } from './creator-operations.js';
 import { filterCreatorWorlds, summarizeCreatorWorlds, removeCreatorWorld } from './creator-worlds.js';
+import { validateWorldForPublishing } from './creator-publish-checks.js';
 
 const PROJECTS_KEY='quanta_creator_projects_v1';
 const SHOWCASE_KEY='quanta_creator_showcase_v1';
@@ -52,6 +53,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  const showcaseCard=$('#qsShowcaseList').parentElement;
  const apiField=document.createElement('div');apiField.className='qs-field';const apiLabel=document.createElement('label');apiLabel.textContent='ACCOUNT SERVER ORIGIN';const apiInput=document.createElement('input');apiInput.type='url';apiInput.value=localStorage.getItem('quanta_account_api_v1')||'http://localhost:8787';apiInput.placeholder='https://your-quanta-server.example';apiField.append(apiLabel,apiInput);
  const onlineActions=document.createElement('div');onlineActions.className='qs-toolbar';const publishOnlineButton=document.createElement('button');publishOnlineButton.type='button';publishOnlineButton.textContent='PUBLISH ONLINE';publishOnlineButton.className='qs-primary';const refreshOnlineButton=document.createElement('button');refreshOnlineButton.type='button';refreshOnlineButton.textContent='REFRESH ONLINE';const myWorldsButton=document.createElement('button');myWorldsButton.type='button';myWorldsButton.textContent='MY WORLDS: 0/5';myWorldsButton.setAttribute('aria-pressed','false');const unpublishOnlineButton=document.createElement('button');unpublishOnlineButton.type='button';unpublishOnlineButton.textContent='UNPUBLISH';unpublishOnlineButton.className='qs-danger';unpublishOnlineButton.disabled=true;onlineActions.append(publishOnlineButton,refreshOnlineButton,myWorldsButton,unpublishOnlineButton);
+ const creatorPreflight=document.createElement('div');creatorPreflight.className='qs-status';creatorPreflight.setAttribute('aria-live','polite');creatorPreflight.textContent='PUBLISH CHECK · Validation runs before every online publication.';onlineActions.after(creatorPreflight);
  const creatorAnalytics=document.createElement('div');creatorAnalytics.className='qs-status';creatorAnalytics.setAttribute('aria-live','polite');creatorAnalytics.textContent='CREATOR SNAPSHOT · refresh the catalog to calculate your published-world summary.';const onlineCatalog=document.createElement('div');onlineCatalog.className='qs-object-list';onlineCatalog.style.maxHeight='150px';onlineCatalog.textContent='Connect a hosted server to browse public worlds.';showcaseCard.append(apiField,onlineActions,creatorAnalytics,onlineCatalog);
  const cloudCard=document.createElement('div');cloudCard.className='qs-card';cloudCard.innerHTML='<h3>PRIVATE CLOUD DRAFTS</h3><div class="qs-field"><label for="qsCloudProjects">YOUR SAVED DRAFTS</label><select id="qsCloudProjects"><option value="">Sign in to see cloud drafts</option></select></div><div class="qs-toolbar"><button type="button" id="qsCloudSave" class="qs-primary">SAVE CLOUD DRAFT</button><button type="button" id="qsCloudLoad">OPEN DRAFT</button><button type="button" id="qsCloudDelete" class="qs-danger">DELETE DRAFT</button></div><div class="qs-status" id="qsCloudStatus">Private to your QUANTA account · up to 30 drafts.</div>';panel.querySelector('.qs-side').append(cloudCard);
  const cloudProjectSelect=cloudCard.querySelector('#qsCloudProjects'),cloudStatus=cloudCard.querySelector('#qsCloudStatus'),cloudSaveButton=cloudCard.querySelector('#qsCloudSave'),cloudLoadButton=cloudCard.querySelector('#qsCloudLoad'),cloudDeleteButton=cloudCard.querySelector('#qsCloudDelete');
@@ -481,6 +483,9 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
    try{
     localStorage.setItem('quanta_account_api_v1',base);
     const current=snapshot();
+    const validation=validateWorldForPublishing(current);
+    creatorPreflight.textContent=(validation.valid?'PUBLISH CHECK · READY':'PUBLISH CHECK · FIX '+validation.errors.length+' ISSUE(S)')+(validation.errors.length?' · '+validation.errors.join(' · '):'')+(validation.warnings.length?' · WARNING: '+validation.warnings.join(' · '):'');
+    if(!validation.valid){setStatus('Publishing blocked: fix the pre-publish checklist first.');return}
     const project={id:publishedWorldId||undefined,revision:publishedWorldId?publishedWorldRevision:undefined,name:current.name,description:current.description,genre:current.genre,thumbnail:captureThumbnail(),atmosphere:current.atmosphere,objects:current.objects};
     const result=await requestApi('/api/worlds',{method:'POST',base,body:{project}});
     if(!isAccountContextCurrent(session,base))return;
