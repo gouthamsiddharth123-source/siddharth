@@ -6,6 +6,7 @@ import { dirname } from "node:path";
 import { WebSocket, WebSocketServer } from "ws";
 import { BUILD_BLOCK_ID_PATTERN, MAX_PLAYERS_PER_ROOM, OBJECTIVE_KEY_PATTERN, QUICK_CHAT_MESSAGES, ROOM_ID_PATTERN, normalizeDisplayName, parseClientMessage } from "./protocol.js";
 import { AuthError, createAuthStore } from "./auth-store.js";
+import { sendSocketMessage } from "./socket-send.js";
 
 const MAX_ROOMS = 500;
 const MAX_CONNECTED_CLIENTS = 500;
@@ -21,7 +22,7 @@ const MAX_PERSISTED_ROOMS = 500;
 const MAX_ROOM_STATE_FILE_BYTES = 8 * 1024 * 1024;
 
 function send(socket, message) {
-  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+  return sendSocketMessage(socket, message, WebSocket.OPEN);
 }
 
 export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"], authFilePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", roomDataFilePath = process.env.QUANTA_ROOM_DATA_FILE || "./data/rooms.json", heartbeatIntervalMs = 30000, sessionTtlMs, maxRoomStateFileBytes = MAX_ROOM_STATE_FILE_BYTES, maxDatabaseFileBytes } = {}) {
