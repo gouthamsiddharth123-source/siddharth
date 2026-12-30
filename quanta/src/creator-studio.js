@@ -321,6 +321,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
      try{
       await requestApi('/api/worlds',{method:'DELETE',base,body:{id:world.id}});
       if(!isAccountContextCurrent(activeSession,base))return;
+      onlineCatalogRequestVersion++;
       onlineCatalogWorlds=removeCreatorWorld(onlineCatalogWorlds,world.id,activeSession.username);
       if(publishedWorldId===world.id){publishedWorldId=null;publishedWorldRevision=null;unpublishOnlineButton.disabled=true}
       renderOnlineCatalog();
