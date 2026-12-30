@@ -2371,3 +2371,49 @@ test("logging out an authenticated multiplayer session removes its room identity
   assert.equal(client.accountId, null);
   assert.equal(client.sessionToken, null);
 });
+
+test("expired account sessions are downgraded and removed from multiplayer rooms", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-session-expiry-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const service = createMultiplayerServer({
+    authFilePath: join(directory, "accounts.json"),
+    heartbeatIntervalMs: 10,
+    sessionTtlMs: 40
+  });
+  const address = await service.listen();
+  t.after(() => service.close());
+
+  const registration = await fetch(`http://127.0.0.1:${address.port}/api/register`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "ExpiryPilot", password: "a-long-session-password-456" })
+  });
+  assert.equal(registration.status, 201);
+  const { token } = await registration.json();
+
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "expiry-room", token }));
+  const welcome = await joined;
+  const client = [...service.clients].find((entry) => entry.id === welcome.selfId);
+  assert.ok(client);
+  assert.equal(client.accountId !== null, true);
+
+  const expired = waitForMessage(socket, (message) => message.type === "error" && message.code === "session_expired");
+  const left = waitForMessage(socket, (message) => message.type === "left");
+  await Promise.all([expired, left]);
+
+  assert.equal(client.sessionToken, null);
+  assert.equal(client.accountId, null);
+  assert.equal(client.name, "Explorer");
+  assert.equal(client.room, null);
+  assert.equal(service.rooms.has("expiry-room"), false);
+
+  const guestJoined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "expiry-room", name: "Guest After Expiry" }));
+  await guestJoined;
+  assert.equal(client.name, "Guest After Expiry");
+  assert.equal(client.accountId, null);
+  assert.equal(client.sessionToken, null);
+});
