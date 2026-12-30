@@ -133,7 +133,9 @@ export function sculptTerrainHeights(tiles, center, radius = 1, mode = "raise", 
   const lookup = new Map();
   for (const tile of tiles) {
     if (!tile || ![tile.x, tile.z, tile.y].every(Number.isFinite)) continue;
-    lookup.set(Math.round(tile.x) + "," + Math.round(tile.z), tile);
+    const key = Math.round(tile.x) + "," + Math.round(tile.z);
+    if (!lookup.has(key)) lookup.set(key, []);
+    lookup.get(key).push(tile);
   }
   const cx = Math.round(center.x);
   const cz = Math.round(center.z);
@@ -142,9 +144,10 @@ export function sculptTerrainHeights(tiles, center, radius = 1, mode = "raise", 
     for (let dz = -radius; dz <= radius; dz++) {
       const distance = Math.hypot(dx, dz);
       if (distance > radius) continue;
-      const tile = lookup.get((cx + dx) + "," + (cz + dz));
-      if (!tile) continue;
+      const stack = lookup.get((cx + dx) + "," + (cz + dz));
+      if (!stack) continue;
       const falloff = Math.max(0, 1 - distance / (radius + 0.5));
+      for (const tile of stack) {
       let nextY = tile.y;
       if (mode === "raise") nextY += strength * falloff;
       else if (mode === "lower") nextY -= strength * falloff;
@@ -152,13 +155,20 @@ export function sculptTerrainHeights(tiles, center, radius = 1, mode = "raise", 
         let total = 0;
         let count = 0;
         for (let nx = -1; nx <= 1; nx++) for (let nz = -1; nz <= 1; nz++) {
-          const neighbour = lookup.get((cx + dx + nx) + "," + (cz + dz + nz));
-          if (neighbour) { total += neighbour.y; count++; }
+          const neighbours = lookup.get((cx + dx + nx) + "," + (cz + dz + nz));
+          if (neighbours) {
+            const nearest = neighbours.reduce((best, candidate) =>
+              Math.abs(candidate.y - tile.y) < Math.abs(best.y - tile.y) ? candidate : best
+            );
+            total += nearest.y;
+            count++;
+          }
         }
         if (count) nextY += (total / count - tile.y) * Math.min(1, strength * falloff);
       }
       nextY = Math.max(minHeight, Math.min(maxHeight, nextY));
-      if (Math.abs(nextY - tile.y) > 0.0001) changes.push({ x: tile.x, z: tile.z, y: nextY });
+      if (Math.abs(nextY - tile.y) > 0.0001) changes.push({ x: tile.x, z: tile.z, fromY: tile.y, y: nextY });
+      }
     }
   }
   return changes;
