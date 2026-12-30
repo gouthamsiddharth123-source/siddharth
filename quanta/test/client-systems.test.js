@@ -226,6 +226,28 @@ test("Creator Studio paste clamps copied objects to editor bounds and handles lo
   assert.equal(pasted.id, "pasted");
 });
 
+test("Creator Studio paste applies custom bounds consistently to all source axes", () => {
+  const source = { type: "box", color: "#ffffff", x: 8, y: 9, z: -10, scale: 1 };
+  const pasted = createPastedDescriptor(source, {
+    createId: () => "bounded-copy",
+    offset: 5,
+    bounds: 10
+  });
+  assert.equal(pasted.x, 10);
+  assert.equal(pasted.y, 9);
+  assert.equal(pasted.z, -10);
+  assert.equal(createPastedDescriptor({ ...source, y: 11 }, { bounds: 10 }), null);
+  assert.equal(createPastedDescriptor({ ...source, z: 11 }, { bounds: 10 }), null);
+  assert.equal(createPastedDescriptor({ ...source, x: 11 }, { bounds: 10 }), null);
+  const larger = createPastedDescriptor({ ...source, x: 60, z: 70 }, {
+    createId: () => "large-bounds-copy",
+    offset: 1,
+    bounds: 80
+  });
+  assert.equal(larger.x, 61);
+  assert.equal(larger.z, 70);
+});
+
 test("Creator Studio copy and paste rejects invalid descriptors or options", () => {
   assert.equal(createPastedDescriptor(null), null);
   assert.equal(createPastedDescriptor([]), null);
