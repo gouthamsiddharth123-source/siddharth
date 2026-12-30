@@ -1,6 +1,6 @@
 import { getRemoteInterpolationAlpha } from "./remote-interpolation.js";
 import { normalizeRemotePosition } from "./remote-position.js";
-import { normalizeRemoteActor } from "./remote-actor.js";
+import { normalizeRemoteActor, normalizeRemoteActors } from "./remote-actor.js";
 import { getReconnectDelay } from "./connection-retry.js";
 import { normalizeMultiplayerAddress } from "./multiplayer-address.js";
 import { sendMultiplayerMessage } from "./multiplayer-send.js";
@@ -296,8 +296,8 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
           reconnectAttempts = 0;
           joinedRoomName = message.room;
           selfId = message.selfId;
-          for (const player of Array.isArray(message.players) ? message.players : []) addRemote(player);
-          for (const racer of Array.isArray(message.racePlayers) ? message.racePlayers : []) addRemoteRacer(racer);
+          for (const player of normalizeRemoteActors(message.players, "Guest", selfId)) addRemote(player);
+          for (const racer of normalizeRemoteActors(message.racePlayers, "Pilot", selfId)) addRemoteRacer(racer);
           onObjectiveSnapshot(Array.isArray(message.objectives) ? message.objectives.filter((key) => typeof key === "string") : []);
           onBuildSnapshot(Array.isArray(message.buildBlocks) ? message.buildBlocks : []);
           status.textContent = "ONLINE · " + message.room;
