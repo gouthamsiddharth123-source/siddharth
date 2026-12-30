@@ -10,6 +10,7 @@ import { sendSocketMessage } from "./socket-send.js";
 import { consumeActionRateLimit } from "./action-rate-limit.js";
 import { isMovementWithinAllowance } from "./movement-validation.js";
 import { isRaceStateAllowed } from "./race-validation.js";
+import { isObjectiveAllowedInRoom } from "./objective-validation.js";
 import { removeClientFromRoom } from "./room-membership.js";
 import { cleanupDisconnectedClient } from "./connection-cleanup.js";
 import { getRoomJoinRejection } from "./room-join-policy.js";
@@ -484,6 +485,10 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         if (!consumeActionRateLimit(client, now)) { send(socket, { type: "error", code: "world_action_rate_limited" }); return; }
         if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
         const roomName = client.room;
+        if (!isObjectiveAllowedInRoom(message.key, roomName)) {
+          send(socket, { type: "error", code: "objective_world_mismatch" });
+          return;
+        }
         await serializeRoomMutation(async () => {
           const room = rooms.get(roomName);
           if (!room || client.room !== roomName) return;
