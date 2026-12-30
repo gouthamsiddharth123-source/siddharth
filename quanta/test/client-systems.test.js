@@ -7,7 +7,7 @@ import { normalizePlaytestStats, updatePlaytestStats } from "../src/creator-prog
 import { createHistory } from "../src/creator-history.js";
 import { createPastedDescriptor } from "../src/creator-clipboard.js";
 import { clampGroupTranslation } from "../src/creator-selection.js";
-import { traceTerrainCells, expandTerrainBrushCells } from "../src/terrain-brush.js";
+import { traceTerrainCells, expandTerrainBrushCells, sculptTerrainHeights } from "../src/terrain-brush.js";
 import { normalizeAtmosphere, ATMOSPHERE_PRESETS } from "../src/creator-atmosphere.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
@@ -310,6 +310,33 @@ test("terrain brush radius respects world bounds, output limits, and invalid siz
   assert.equal(expandTerrainBrushCells([{ x: 0, z: 0 }], 3, { maxCells: 4 }).length, 4);
   assert.deepEqual(expandTerrainBrushCells([{ x: 0, z: 0 }], 7), []);
   assert.deepEqual(expandTerrainBrushCells(null, 1), []);
+});
+
+test("terrain sculpt raises and lowers with soft radial falloff", () => {
+  const tiles = [{ x: 0, z: 0, y: 1 }, { x: 1, z: 0, y: 1 }, { x: 2, z: 0, y: 1 }];
+  const raised = sculptTerrainHeights(tiles, { x: 0, z: 0 }, 2, "raise", 0.4);
+  assert.equal(raised.length, 3);
+  assert.ok(raised[0].y > raised[1].y);
+  assert.ok(raised[1].y > raised[2].y);
+  const lowered = sculptTerrainHeights(tiles, { x: 0, z: 0 }, 2, "lower", 0.4);
+  assert.ok(lowered[0].y < 1);
+  assert.ok(lowered[0].y >= 0.5);
+});
+
+test("terrain sculpt smooths toward neighbouring heights and respects limits", () => {
+  const tiles = [{ x: 0, z: 0, y: 3 }, { x: 1, z: 0, y: 1 }, { x: 0, z: 1, y: 1 }];
+  const smoothed = sculptTerrainHeights(tiles, { x: 0, z: 0 }, 1, "smooth", 0.5);
+  const center = smoothed.find(tile => tile.x === 0 && tile.z === 0);
+  assert.ok(center.y < 3);
+  const bounded = sculptTerrainHeights([{ x: 0, z: 0, y: 4.4 }], { x: 0, z: 0 }, 1, "raise", 2);
+  assert.equal(bounded[0].y, 4.5);
+});
+
+test("terrain sculpt rejects invalid modes, radius and tile data", () => {
+  assert.deepEqual(sculptTerrainHeights([], { x: 0, z: 0 }, 1, "raise"), []);
+  assert.deepEqual(sculptTerrainHeights([{ x: 0, z: 0, y: 1 }], { x: 0, z: 0 }, 0, "raise"), []);
+  assert.deepEqual(sculptTerrainHeights([{ x: 0, z: 0, y: 1 }], { x: 0, z: 0 }, 1, "delete"), []);
+  assert.deepEqual(sculptTerrainHeights(null, null), []);
 });
 
 test("world atmosphere validates presets, fog, and custom sun controls", () => {
