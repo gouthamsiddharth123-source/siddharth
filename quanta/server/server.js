@@ -10,6 +10,7 @@ import { sendSocketMessage } from "./socket-send.js";
 import { consumeActionRateLimit } from "./action-rate-limit.js";
 import { isMovementWithinAllowance } from "./movement-validation.js";
 import { isRaceStateAllowed } from "./race-validation.js";
+import { removeClientFromRoom } from "./room-membership.js";
 
 const MAX_ROOMS = 500;
 const MAX_CONNECTED_CLIENTS = 500;
@@ -312,15 +313,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD_BYTES, perMessageDeflate: false });
 
   function leaveRoom(client) {
-    if (!client.room) return;
-    const room = rooms.get(client.room);
-    if (room) {
-      room.delete(client.id);
-      room.racers?.delete(client.id);
-      for (const peer of room.values()) send(peer.socket, { type: "player-left", id: client.id });
-      if (room.size === 0) rooms.delete(client.room);
-    }
-    client.room = null;
+    removeClientFromRoom(rooms, client, (peer, message) => send(peer.socket, message));
   }
 
   httpServer.on("upgrade", (request, socket, head) => {
