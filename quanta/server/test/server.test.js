@@ -2074,7 +2074,7 @@ test("reconnecting to a live room restores its Build Lab snapshot", async (t) =>
   assert.equal(welcome.players.length, 1);
 });
 
-test("room objectives and Build Lab blocks survive a server restart", async (t) => {
+test("Build Lab blocks survive a server restart", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-room-state-"));
   const roomDataFilePath = join(directory, "rooms.json");
   const authFilePath = join(directory, "accounts.json");
