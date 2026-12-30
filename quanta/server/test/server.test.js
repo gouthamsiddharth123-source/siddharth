@@ -1891,3 +1891,30 @@ test("a WebSocket processes rapid room changes in receive order", async (t) => {
   assert.equal(service.rooms.get("ordered-room-two").size, 1);
   assert.equal([...service.clients][0].room, "ordered-room-two");
 });
+
+test("a full destination room does not evict a player from their current room", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = "ws://127.0.0.1:" + address.port + "/multiplayer";
+  const sockets = await Promise.all(Array.from({ length: 17 }, () => connect(url)));
+  t.after(() => sockets.forEach((socket) => socket.close()));
+
+  const sourceJoined = waitForMessage(sockets[0], (message) => message.type === "joined");
+  sockets[0].send(JSON.stringify({ type: "join", room: "source-room", name: "Returning Player" }));
+  await sourceJoined;
+
+  for (let index = 1; index < sockets.length; index += 1) {
+    const joined = waitForMessage(sockets[index], (message) => message.type === "joined");
+    sockets[index].send(JSON.stringify({ type: "join", room: "destination-full-room", name: "Guest " + index }));
+    await joined;
+  }
+
+  const rejected = waitForMessage(sockets[0], (message) => message.type === "error" && message.code === "room_full");
+  sockets[0].send(JSON.stringify({ type: "join", room: "destination-full-room", name: "Returning Player" }));
+  await rejected;
+
+  assert.equal(service.rooms.get("source-room").size, 1);
+  assert.equal(service.rooms.get("destination-full-room").size, 16);
+  assert.equal([...service.clients].find((client) => client.socket === sockets[0]).room, "source-room");
+});
