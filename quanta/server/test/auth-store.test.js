@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AuthError, createAuthStore } from "../auth-store.js";
@@ -43,6 +43,23 @@ test("cloud profile writes require a live session and enforce a size limit", asy
   await assert.rejects(store.saveProfile(account.token, {}), (error) => error.code === "unauthorized");
 });
 
+
+test("failed friend-request persistence removes the unsaved request from memory", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-friend-rollback-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+  const sender = await store.register("FriendSender", "a-long-sender-password-123");
+  await store.register("FriendTarget", "a-long-target-password-123");
+
+  await rename(filePath, filePath + ".backup");
+  await mkdir(filePath);
+
+  await assert.rejects(store.requestFriend(sender.token, "FriendTarget"));
+  const friends = await store.listFriends(sender.token);
+  assert.deepEqual(friends.outgoing, []);
+  assert.deepEqual(friends.incoming, []);
+});
 
 test("account database loading rejects files above its configured size limit", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-auth-oversize-"));
