@@ -331,6 +331,36 @@ test("server rejects implausible race speed and lane changes", async (t) => {
   assert.equal(savedState.speed, 0);
 });
 
+test("race validation uses the injected server clock", async (t) => {
+  let currentTime = 5000;
+  const service = createMultiplayerServer({ clock: () => currentTime });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const player = await connect(url);
+  const observer = await connect(url);
+  t.after(() => { player.close(); observer.close(); });
+
+  const playerJoined = waitForMessage(player, (message) => message.type === "joined");
+  player.send(JSON.stringify({ type: "join", room: "race-clock", name: "Clock Racer" }));
+  const welcome = await playerJoined;
+  const observerJoined = waitForMessage(observer, (message) => message.type === "joined");
+  observer.send(JSON.stringify({ type: "join", room: "race-clock", name: "Observer" }));
+  await observerJoined;
+
+  const firstBroadcast = waitForMessage(observer, (message) => message.type === "race-state");
+  player.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0, lane: 0, speed: 0, laps: 0 }));
+  await firstBroadcast;
+  const racers = service.rooms.get("race-clock").racers;
+  assert.equal(racers.get(welcome.selfId).updatedAt, 5000);
+
+  currentTime = 6000;
+  const secondBroadcast = waitForMessage(observer, (message) => message.type === "race-state");
+  player.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.1, lane: 0, speed: 0, laps: 0 }));
+  await secondBroadcast;
+  assert.equal(racers.get(welcome.selfId).updatedAt, 6000);
+});
+
 test("server rejects implausible player movement jumps", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
