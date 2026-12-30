@@ -1544,6 +1544,60 @@ test("explicitly leaving a room removes race state and notifies observers", asyn
   assert.equal(service.rooms.get("race-explicit-leave").racers.has(racerWelcome.selfId), false);
 });
 
+
+
+test("abrupt transport loss cleans multiplayer membership before reconnect", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const racer = await connect(url);
+  const observer = await connect(url);
+  t.after(() => { racer.close(); observer.close(); });
+
+  const racerJoin = waitForMessage(racer, (message) => message.type === "joined");
+  racer.send(JSON.stringify({ type: "join", room: "abrupt-reconnect", name: "Racer" }));
+  const racerWelcome = await racerJoin;
+  const observerJoin = waitForMessage(observer, (message) => message.type === "joined");
+  observer.send(JSON.stringify({ type: "join", room: "abrupt-reconnect", name: "Observer" }));
+  await observerJoin;
+
+  const raceState = waitForMessage(observer, (message) => message.type === "race-state");
+  racer.send(JSON.stringify({
+    type: "race",
+    position: { x: 0, y: 0, z: 0, yaw: 0 },
+    progress: 0,
+    lane: 0,
+    speed: 0,
+    laps: 0
+  }));
+  await raceState;
+
+  const left = waitForMessage(observer, (message) => message.type === "player-left" && message.id === racerWelcome.selfId);
+  racer.terminate();
+  await left;
+
+  const cleanupDeadline = Date.now() + 1000;
+  while (service.clients.size !== 1 && Date.now() < cleanupDeadline) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(service.clients.size, 1);
+  assert.equal(service.rooms.get("abrupt-reconnect").size, 1);
+  assert.equal(service.rooms.get("abrupt-reconnect").racers.has(racerWelcome.selfId), false);
+
+  const reconnect = await connect(url);
+  t.after(() => reconnect.close());
+  const observerSeesReconnect = waitForMessage(observer, (message) => message.type === "player-joined" && message.player.name === "Racer");
+  const reconnectJoin = waitForMessage(reconnect, (message) => message.type === "joined");
+  reconnect.send(JSON.stringify({ type: "join", room: "abrupt-reconnect", name: "Racer" }));
+  const reconnectWelcome = await reconnectJoin;
+  await observerSeesReconnect;
+
+  assert.notEqual(reconnectWelcome.selfId, racerWelcome.selfId);
+  assert.deepEqual(reconnectWelcome.racePlayers, []);
+  assert.equal(service.rooms.get("abrupt-reconnect").size, 2);
+});
+
 test("disconnecting a racer removes it from live and late-join room state", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
