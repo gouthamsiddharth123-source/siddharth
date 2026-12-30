@@ -109,6 +109,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
               await rename(recoveryTemp, filePath);
             } catch {
               await import("node:fs/promises").then(({ unlink }) => unlink(recoveryTemp).catch(() => {}));
+              throw new Error("account_store_recovery_failed");
             }
           } catch (backupError) {
             if (backupError.code === "unsupported_store_version") throw backupError;
