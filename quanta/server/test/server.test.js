@@ -515,22 +515,43 @@ test("collected objectives are shared once and restored to later room members", 
   const third = await connect(url);
   t.after(() => { first.close(); second.close(); third.close(); });
   const joinFirst = waitForMessage(first, (m) => m.type === "joined");
-  first.send(JSON.stringify({ type: "join", room: "objective-room", name: "First" }));
+  first.send(JSON.stringify({ type: "join", room: "objective-room-w0", name: "First" }));
   await joinFirst;
   const joinSecond = waitForMessage(second, (m) => m.type === "joined");
-  second.send(JSON.stringify({ type: "join", room: "objective-room", name: "Second" }));
+  second.send(JSON.stringify({ type: "join", room: "objective-room-w0", name: "Second" }));
   await joinSecond;
   const firstUpdate = waitForMessage(first, (m) => m.type === "objective-collected");
   const secondUpdate = waitForMessage(second, (m) => m.type === "objective-collected");
   first.send(JSON.stringify({ type: "objective", action: "collect", key: "world0:crystal:1" }));
   assert.equal((await firstUpdate).key, "world0:crystal:1");
-  assert.equal((await secondUpdate).collectorId, (await service.rooms.get("objective-room").values().next().value.id));
+  assert.equal((await secondUpdate).collectorId, (await service.rooms.get("objective-room-w0").values().next().value.id));
   const duplicate = waitForMessage(first, (m) => m.type === "objective-already-collected");
   first.send(JSON.stringify({ type: "objective", action: "collect", key: "world0:crystal:1" }));
   assert.equal((await duplicate).key, "world0:crystal:1");
   const joinThird = waitForMessage(third, (m) => m.type === "joined");
-  third.send(JSON.stringify({ type: "join", room: "objective-room", name: "Third" }));
+  third.send(JSON.stringify({ type: "join", room: "objective-room-w0", name: "Third" }));
   assert.deepEqual((await joinThird).objectives, ["world0:crystal:1"]);
+});
+
+test("objective collection is restricted to the room's selected world", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "world-check-w1", name: "Pilot" }));
+  await joined;
+
+  const rejected = waitForMessage(socket, (message) => message.type === "error");
+  socket.send(JSON.stringify({ type: "objective", action: "collect", key: "world0:crystal:0" }));
+  assert.equal((await rejected).code, "objective_world_mismatch");
+  assert.equal(service.rooms.get("world-check-w1").objectives.size, 0);
+
+  const accepted = waitForMessage(socket, (message) => message.type === "objective-collected");
+  socket.send(JSON.stringify({ type: "objective", action: "collect", key: "world1:shard:0" }));
+  assert.equal((await accepted).key, "world1:shard:0");
 });
 
 test("objective keys are validated and cannot mutate another room", async (t) => {
