@@ -99,6 +99,15 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     await writeQueue;
   }
 
+  async function persistWithRollback(rollback) {
+    try {
+      await persist();
+    } catch (error) {
+      rollback();
+      throw error;
+    }
+  }
+
   async function issueSession(account) {
     const token = randomBytes(32).toString("base64url");
     sessions.set(token, { accountId: account.id, expiresAt: Date.now() + sessionTtlMs });
@@ -256,7 +265,9 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (db.friendRequests.length >= MAX_PENDING_FRIEND_REQUESTS_TOTAL) throw new AuthError("friend_request_storage_full", 503);
       const request = { id: randomUUID(), fromId: account.id, toId: target.id, createdAt: new Date().toISOString() };
       db.friendRequests.push(request);
-      await persist();
+      await persistWithRollback(() => {
+        db.friendRequests = db.friendRequests.filter((item) => item.id !== request.id);
+      });
       return { id: request.id, to: { id: target.id, username: target.username }, createdAt: request.createdAt };
     },
     async respondFriendRequest(token, requestId, accept) {
@@ -278,12 +289,18 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
           throw new AuthError("friend_list_full", 409);
         }
       }
+      const previousAccountFriends = [...(account.friends || [])];
+      const previousSenderFriends = sender ? [...(sender.friends || [])] : null;
       db.friendRequests.splice(index, 1);
       if (accept && sender) {
         if (!account.friends.includes(sender.id)) account.friends.push(sender.id);
         if (!sender.friends.includes(account.id)) sender.friends.push(account.id);
       }
-      await persist();
+      await persistWithRollback(() => {
+        db.friendRequests.splice(index, 0, request);
+        account.friends = previousAccountFriends;
+        if (sender) sender.friends = previousSenderFriends;
+      });
       return { accepted: accept, username: sender?.username || null };
     },
     async cancelFriendRequest(token, requestId) {
@@ -293,8 +310,10 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const db = await load();
       const index = db.friendRequests.findIndex((item) => item.id === requestId && item.fromId === session.accountId);
       if (index < 0) throw new AuthError("friend_request_not_found", 404);
-      db.friendRequests.splice(index, 1);
-      await persist();
+      const [request] = db.friendRequests.splice(index, 1);
+      await persistWithRollback(() => {
+        db.friendRequests.splice(index, 0, request);
+      });
       return { cancelled: true };
     },
     async createRoomInvite(token, friendId, room) {
