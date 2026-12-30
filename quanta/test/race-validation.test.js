@@ -12,9 +12,9 @@ test("race validation accepts a valid start state and rejects forged starts", ()
 });
 
 test("race validation accepts plausible progress and rejects excessive progress", () => {
-  const previous = { ...initial, updatedAt: 1000 };
-  assert.equal(isRaceStateAllowed(previous, { ...initial, progress: 0.03 }, 1200), true);
-  assert.equal(isRaceStateAllowed(previous, { ...initial, progress: 0.5 }, 1200), false);
+  const previous = { ...initial, speed: 20, updatedAt: 1000 };
+  assert.equal(isRaceStateAllowed(previous, { ...initial, speed: 20, progress: 0.015 }, 1200), true);
+  assert.equal(isRaceStateAllowed(previous, { ...initial, speed: 20, progress: 0.5 }, 1200), false);
 });
 
 test("race validation rejects lap rollback, skipped laps and excessive lane changes", () => {
@@ -45,4 +45,12 @@ test("race validation fails closed when a prior position is missing or malformed
   const previous = { progress: 0, lane: 0, speed: 0, laps: 0, updatedAt: 1000 };
   assert.equal(isRaceStateAllowed(previous, initial, 1100), false);
   assert.equal(isRaceStateAllowed({ ...previous, position: { x: 0, y: NaN, z: 0 } }, initial, 1100), false);
+});
+
+test("race progress is limited by accepted vehicle speed", () => {
+  const stopped = { ...initial, updatedAt: 1000 };
+  assert.equal(isRaceStateAllowed(stopped, { ...initial, progress: 0.01 }, 2000), false);
+  assert.equal(isRaceStateAllowed(stopped, { ...initial, speed: 20, progress: 0.1 }, 2000), true);
+  const moving = { ...initial, speed: 10, updatedAt: 1000 };
+  assert.equal(isRaceStateAllowed(moving, { ...initial, speed: 10, progress: 0.04 }, 1200), false);
 });
