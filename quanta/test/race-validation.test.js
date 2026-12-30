@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { isRaceStateAllowed } from "../server/race-validation.js";
+
+const initial = { progress: 0, lane: 0, speed: 0, laps: 0 };
+
+test("race validation accepts a valid start state and rejects forged starts", () => {
+  assert.equal(isRaceStateAllowed(null, initial, 1000), true);
+  assert.equal(isRaceStateAllowed(null, { ...initial, progress: 0.5 }, 1000), false);
+  assert.equal(isRaceStateAllowed(null, { ...initial, laps: 1 }, 1000), false);
+  assert.equal(isRaceStateAllowed(null, { ...initial, speed: 8 }, 1000), false);
+});
+
+test("race validation accepts plausible progress and rejects excessive progress", () => {
+  const previous = { ...initial, updatedAt: 1000 };
+  assert.equal(isRaceStateAllowed(previous, { ...initial, progress: 0.03 }, 1200), true);
+  assert.equal(isRaceStateAllowed(previous, { ...initial, progress: 0.5 }, 1200), false);
+});
+
+test("race validation rejects lap rollback, skipped laps and excessive lane changes", () => {
+  const previous = { progress: 0.9, lane: 0, speed: 10, laps: 2, updatedAt: 1000 };
+  assert.equal(isRaceStateAllowed(previous, { ...previous, progress: 0.01, laps: 1 }, 1500), false);
+  assert.equal(isRaceStateAllowed(previous, { ...previous, progress: 0.01, laps: 4 }, 1500), false);
+  assert.equal(isRaceStateAllowed(previous, { ...previous, progress: 0.91, lane: 3 }, 1100), false);
+});
+
+test("race validation permits a single plausible lap wrap", () => {
+  const previous = { progress: 0.99, lane: 0, speed: 10, laps: 0, updatedAt: 1000 };
+  assert.equal(isRaceStateAllowed(previous, { ...previous, progress: 0.005, laps: 1 }, 1400), true);
+});
+
+test("race validation fails closed on malformed state", () => {
+  assert.equal(isRaceStateAllowed({ progress: 0, lane: 0, speed: 0, laps: 0, updatedAt: NaN }, initial, 1000), false);
+  assert.equal(isRaceStateAllowed(null, { ...initial, speed: Infinity }, 1000), false);
+  assert.equal(isRaceStateAllowed(null, initial, Infinity), false);
+});
