@@ -5,6 +5,7 @@ import { normalizeGameSettings, DEFAULT_GAME_SETTINGS } from "../src/game-settin
 import { AVATAR_IDS, normalizeAvatar, isKnownAvatar, pickRandomAvatar } from "../src/avatar-catalog.js";
 import { normalizePlaytestStats, updatePlaytestStats } from "../src/creator-progress.js";
 import { createHistory } from "../src/creator-history.js";
+import { createPastedDescriptor } from "../src/creator-clipboard.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
   const platforms = [
@@ -194,4 +195,38 @@ test("Creator Studio undo and redo preserve world name, description, and genre e
   history.record(before);
   assert.deepEqual(history.undo(after), before);
   assert.deepEqual(history.redo(before), after);
+});
+
+
+test("Creator Studio copy and paste makes a new object without mutating the source", () => {
+  const source = {
+    id: "source-1", type: "box", name: "Bridge", x: 4, y: 2, z: -3,
+    scale: 2, rotationY: 45, color: "#67dfff"
+  };
+  const pasted = createPastedDescriptor(source, { createId: () => "copy-1" });
+  assert.deepEqual(pasted, {
+    id: "copy-1", type: "box", name: "Bridge Copy", x: 5.5, y: 2, z: -3,
+    scale: 2, rotationY: 45, color: "#67dfff"
+  });
+  assert.equal(source.id, "source-1");
+  assert.equal(source.name, "Bridge");
+  assert.equal(source.x, 4);
+});
+
+test("Creator Studio paste clamps copied objects to editor bounds and handles long names", () => {
+  const pasted = createPastedDescriptor({
+    id: "source", type: "key", name: "An Extremely Long Object Name", x: 40, y: 1,
+    z: 0, scale: 1, color: "#ffe36b"
+  }, { createId: () => "pasted", offset: 5 });
+  assert.equal(pasted.x, 40);
+  assert.equal(pasted.name.length, 28);
+  assert.equal(pasted.id, "pasted");
+});
+
+test("Creator Studio copy and paste rejects invalid descriptors or options", () => {
+  assert.equal(createPastedDescriptor(null), null);
+  assert.equal(createPastedDescriptor([]), null);
+  assert.equal(createPastedDescriptor({ type: "box", color: "#fff", x: 0, y: 0, z: 0, scale: 1 }), null);
+  assert.equal(createPastedDescriptor({ type: "box", color: "#ffffff", x: Number.NaN, y: 0, z: 0, scale: 1 }), null);
+  assert.equal(createPastedDescriptor({ type: "box", color: "#ffffff", x: 0, y: 0, z: 0, scale: 1 }, { offset: Number.NaN }), null);
 });
