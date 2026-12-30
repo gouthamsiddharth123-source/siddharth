@@ -17,6 +17,24 @@ export const QUICK_CHAT_MESSAGES = Object.freeze({
   nice: "Nice work!"
 });
 
+const OBJECTIVE_INDEX_LIMITS = Object.freeze({
+  "0:crystal": 8,
+  "1:shard": 10,
+  "3:crate": 8,
+  "4:rune": 5,
+  "5:pearl": 8,
+  "6:core": 6
+});
+
+export function isSupportedObjectiveKey(key) {
+  if (typeof key !== "string" || !OBJECTIVE_KEY_PATTERN.test(key)) return false;
+  const match = /^world(0|1|3|4|5|6):(crystal|shard|crate|rune|pearl|core):(\\d+)$/.exec(key);
+  if (!match) return false;
+  const limit = OBJECTIVE_INDEX_LIMITS[`${match[1]}:${match[2]}`];
+  const index = Number(match[3]);
+  return Number.isSafeInteger(index) && index >= 0 && index < limit;
+}
+
 export function normalizeRoomId(value) {
   if (typeof value !== "string") return null;
   const room = value.trim().toLowerCase();
@@ -74,7 +92,7 @@ export function parseClientMessage(raw) {
       return { type: "race", position, progress, lane, speed, laps };
     }
     if (message.type === "objective") {
-      if (message.action !== "collect" || typeof message.key !== "string" || !OBJECTIVE_KEY_PATTERN.test(message.key)) return null;
+      if (message.action !== "collect" || typeof message.key !== "string" || !isSupportedObjectiveKey(message.key)) return null;
       return { type: "objective", action: "collect", key: message.key };
     }
     if (message.type === "build") {
