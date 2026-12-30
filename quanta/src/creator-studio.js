@@ -6,6 +6,7 @@ import { createPastedDescriptor } from './creator-clipboard.js';
 import { clampGroupTranslation } from './creator-selection.js';
 import { traceTerrainCells, expandTerrainBrushCells, sculptTerrainHeights, computeTerrainCornerHeights } from './terrain-brush.js';
 import { normalizeAtmosphere } from './creator-atmosphere.js';
+import { createOperationGate } from './creator-operations.js';
 
 const PROJECTS_KEY='quanta_creator_projects_v1';
 const SHOWCASE_KEY='quanta_creator_showcase_v1';
@@ -46,6 +47,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  const $=s=>panel.querySelector(s),stage=$('#qsStage'),status=$('#qsStatus'),projectInfo=$('#qsProjectInfo'),nameInput=$('#qsProjectName'),descriptionInput=$('#qsDescription'),genreInput=$('#qsGenre'),projectSelect=$('#qsSavedProjects'),objectList=$('#qsObjectList'),objectCount=$('#qsObjectCount');
  const inspectorInputs=[$('#qsObjectName'),$('#qsX'),$('#qsY'),$('#qsZ'),$('#qsScale'),$('#qsRotationY')];
  let publishedWorldId=null,cloudProjectId=null,cloudDraftRefreshVersion=0;
+ const cloudOperationGate=createOperationGate(),onlineMutationGate=createOperationGate();
  const showcaseCard=$('#qsShowcaseList').parentElement;
  const apiField=document.createElement('div');apiField.className='qs-field';const apiLabel=document.createElement('label');apiLabel.textContent='ACCOUNT SERVER ORIGIN';const apiInput=document.createElement('input');apiInput.type='url';apiInput.value=localStorage.getItem('quanta_account_api_v1')||'http://localhost:8787';apiInput.placeholder='https://your-quanta-server.example';apiField.append(apiLabel,apiInput);
  const onlineActions=document.createElement('div');onlineActions.className='qs-toolbar';const publishOnlineButton=document.createElement('button');publishOnlineButton.type='button';publishOnlineButton.textContent='PUBLISH ONLINE';publishOnlineButton.className='qs-primary';const refreshOnlineButton=document.createElement('button');refreshOnlineButton.type='button';refreshOnlineButton.textContent='REFRESH ONLINE';const unpublishOnlineButton=document.createElement('button');unpublishOnlineButton.type='button';unpublishOnlineButton.textContent='UNPUBLISH';unpublishOnlineButton.className='qs-danger';unpublishOnlineButton.disabled=true;onlineActions.append(publishOnlineButton,refreshOnlineButton,unpublishOnlineButton);
@@ -311,59 +313,88 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
    cloudStatus.textContent=projects.length+' private draft'+(projects.length===1?'':'s')+' saved to your account.';
   }catch(error){if(!isCurrent())return;const option=document.createElement('option');option.value='';option.textContent='Cloud drafts unavailable';cloudProjectSelect.append(option);cloudStatus.textContent=error.message||'Could not load cloud drafts.'}
  }
- async function saveCloudDraft(){
-  const session=getSession();
-  if(!session||typeof session.token!=='string'){cloudStatus.textContent='Sign in from Avatar Studio before saving cloud drafts.';return}
-  try{
-   const current=snapshot(),project={id:cloudProjectId||undefined,name:current.name,description:current.description,genre:current.genre,thumbnail:captureThumbnail(),atmosphere:current.atmosphere,objects:current.objects};
-   const result=await requestApi('/api/creator-projects',{method:'PUT',base:apiInput.value.trim(),body:{project}});
-   cloudProjectId=result.project.id;
-   saveProject();
-   cloudStatus.textContent='Private cloud draft saved · '+result.project.objectCount+' objects · '+result.project.name;
-   await refreshCloudDrafts();
-  }catch(error){cloudStatus.textContent=error.message||'Could not save your cloud draft.'}
- }
- async function openCloudDraft(){
-  const id=cloudProjectSelect.value;
-  if(!id){cloudStatus.textContent='Choose a cloud draft first.';return}
-  try{
-   const result=await requestApi('/api/creator-projects/'+encodeURIComponent(id),{method:'GET',base:apiInput.value.trim()});
-   loadProject(result.project,false);
-   activeProjectId=null;cloudProjectId=result.project.id;publishedWorldId=null;unpublishOnlineButton.disabled=true;
-   projectInfo.textContent='Opened private cloud draft · '+result.project.objects.length+' scene objects.';
-   cloudStatus.textContent='Draft opened. Save cloud draft again to update your account copy.';
-  }catch(error){cloudStatus.textContent=error.message||'Could not open the selected cloud draft.'}
- }
- async function deleteCloudDraft(){
-  const id=cloudProjectSelect.value;
-  if(!id){cloudStatus.textContent='Choose a cloud draft first.';return}
-  if(!window.confirm('Delete this private cloud draft from your account?'))return;
-  try{
-   await requestApi('/api/creator-projects',{method:'DELETE',base:apiInput.value.trim(),body:{id}});
-   if(cloudProjectId===id)cloudProjectId=null;
-   saveProject();cloudStatus.textContent='Private cloud draft deleted.';await refreshCloudDrafts();
-  }catch(error){cloudStatus.textContent=error.message||'Could not delete the selected cloud draft.'}
- }
- async function publishOnline(){
-  const session=getSession();
-  if(!session||typeof session.token!=='string'){setStatus('Sign in from the Avatar tab before publishing online.');return}
-  try{
-   const base=apiInput.value.trim();localStorage.setItem('quanta_account_api_v1',base);
-   const current=snapshot();
-   const project={id:publishedWorldId||undefined,name:current.name,description:current.description,genre:current.genre,thumbnail:captureThumbnail(),atmosphere:current.atmosphere,objects:current.objects};
-   const result=await requestApi('/api/worlds',{method:'POST',base,body:{project}});
-   publishedWorldId=result.world.id;unpublishOnlineButton.disabled=false;saveProject();
-   projectInfo.textContent='Public online world · '+result.world.objectCount+' objects · owner '+result.world.ownerName;
-   setStatus('Published online as "'+result.world.name+'".');
-   await refreshOnlineCatalog();
-  }catch(error){setStatus(error.message||'Online publishing failed.')}
- }
- async function unpublishOnline(){
-  if(!publishedWorldId){setStatus('This project has no online publication.');return}
-  if(!window.confirm('Remove this world from the public QUANTA catalog? Your local project will remain.'))return;
-  try{const base=apiInput.value.trim();await requestApi('/api/worlds',{method:'DELETE',base,body:{id:publishedWorldId}});publishedWorldId=null;unpublishOnlineButton.disabled=true;saveProject();setStatus('World unpublished. Your local project is still saved.');await refreshOnlineCatalog()}
-  catch(error){setStatus(error.message||'Could not unpublish this world.')}
- }
+  function isAccountContextCurrent(session,base){return getSession()?.token===session.token&&apiInput.value.trim()===base}
+  function setCloudActionsBusy(busy){cloudSaveButton.disabled=busy;cloudLoadButton.disabled=busy;cloudDeleteButton.disabled=busy}
+  function setOnlineMutationBusy(busy){publishOnlineButton.disabled=busy;unpublishOnlineButton.disabled=busy||!publishedWorldId}
+  async function saveCloudDraft(){
+   const session=getSession();
+   if(!session||typeof session.token!=='string'){cloudStatus.textContent='Sign in from Avatar Studio before saving cloud drafts.';return}
+   if(!cloudOperationGate.acquire())return;
+   const base=apiInput.value.trim();setCloudActionsBusy(true);
+   try{
+    const current=snapshot(),project={id:cloudProjectId||undefined,name:current.name,description:current.description,genre:current.genre,thumbnail:captureThumbnail(),atmosphere:current.atmosphere,objects:current.objects};
+    const result=await requestApi('/api/creator-projects',{method:'PUT',base,body:{project}});
+    if(!isAccountContextCurrent(session,base))return;
+    cloudProjectId=result.project.id;saveProject();
+    cloudStatus.textContent='Private cloud draft saved · '+result.project.objectCount+' objects · '+result.project.name;
+    await refreshCloudDrafts();
+   }catch(error){if(isAccountContextCurrent(session,base))cloudStatus.textContent=error.message||'Could not save your cloud draft.'}
+   finally{setCloudActionsBusy(false);cloudOperationGate.release()}
+  }
+  async function openCloudDraft(){
+   const session=getSession();
+   if(!session||typeof session.token!=='string'){cloudStatus.textContent='Sign in from Avatar Studio before opening cloud drafts.';return}
+   const id=cloudProjectSelect.value;
+   if(!id){cloudStatus.textContent='Choose a cloud draft first.';return}
+   if(!cloudOperationGate.acquire())return;
+   const base=apiInput.value.trim();setCloudActionsBusy(true);
+   try{
+    const result=await requestApi('/api/creator-projects/'+encodeURIComponent(id),{method:'GET',base});
+    if(!isAccountContextCurrent(session,base))return;
+    loadProject(result.project,false);
+    activeProjectId=null;cloudProjectId=result.project.id;publishedWorldId=null;unpublishOnlineButton.disabled=true;
+    projectInfo.textContent='Opened private cloud draft · '+result.project.objects.length+' scene objects.';
+    cloudStatus.textContent='Draft opened. Save cloud draft again to update your account copy.';
+   }catch(error){if(isAccountContextCurrent(session,base))cloudStatus.textContent=error.message||'Could not open the selected cloud draft.'}
+   finally{setCloudActionsBusy(false);cloudOperationGate.release()}
+  }
+  async function deleteCloudDraft(){
+   const session=getSession();
+   if(!session||typeof session.token!=='string'){cloudStatus.textContent='Sign in from Avatar Studio before deleting cloud drafts.';return}
+   const id=cloudProjectSelect.value;
+   if(!id){cloudStatus.textContent='Choose a cloud draft first.';return}
+   if(!window.confirm('Delete this private cloud draft from your account?'))return;
+   if(!cloudOperationGate.acquire())return;
+   const base=apiInput.value.trim();setCloudActionsBusy(true);
+   try{
+    await requestApi('/api/creator-projects',{method:'DELETE',base,body:{id}});
+    if(!isAccountContextCurrent(session,base))return;
+    if(cloudProjectId===id)cloudProjectId=null;
+    saveProject();cloudStatus.textContent='Private cloud draft deleted.';await refreshCloudDrafts();
+   }catch(error){if(isAccountContextCurrent(session,base))cloudStatus.textContent=error.message||'Could not delete the selected cloud draft.'}
+   finally{setCloudActionsBusy(false);cloudOperationGate.release()}
+  }
+  async function publishOnline(){
+   const session=getSession();
+   if(!session||typeof session.token!=='string'){setStatus('Sign in from the Avatar tab before publishing online.');return}
+   if(!onlineMutationGate.acquire())return;
+   const base=apiInput.value.trim();setOnlineMutationBusy(true);
+   try{
+    localStorage.setItem('quanta_account_api_v1',base);
+    const current=snapshot();
+    const project={id:publishedWorldId||undefined,name:current.name,description:current.description,genre:current.genre,thumbnail:captureThumbnail(),atmosphere:current.atmosphere,objects:current.objects};
+    const result=await requestApi('/api/worlds',{method:'POST',base,body:{project}});
+    if(!isAccountContextCurrent(session,base))return;
+    publishedWorldId=result.world.id;saveProject();
+    projectInfo.textContent='Public online world · '+result.world.objectCount+' objects · owner '+result.world.ownerName;
+    setStatus('Published online as "'+result.world.name+'".');await refreshOnlineCatalog();
+   }catch(error){if(isAccountContextCurrent(session,base))setStatus(error.message||'Online publishing failed.')}
+   finally{setOnlineMutationBusy(false);onlineMutationGate.release()}
+  }
+  async function unpublishOnline(){
+   if(!publishedWorldId){setStatus('This project has no online publication.');return}
+   if(!window.confirm('Remove this world from the public QUANTA catalog? Your local project will remain.'))return;
+   const session=getSession();
+   if(!session||typeof session.token!=='string'){setStatus('Sign in from the Avatar tab before unpublishing online.');return}
+   if(!onlineMutationGate.acquire())return;
+   const id=publishedWorldId,base=apiInput.value.trim();setOnlineMutationBusy(true);
+   try{
+    await requestApi('/api/worlds',{method:'DELETE',base,body:{id}});
+    if(!isAccountContextCurrent(session,base)||publishedWorldId!==id)return;
+    publishedWorldId=null;saveProject();setStatus('World unpublished. Your local project is still saved.');await refreshOnlineCatalog();
+   }catch(error){if(isAccountContextCurrent(session,base))setStatus(error.message||'Could not unpublish this world.')}
+   finally{setOnlineMutationBusy(false);onlineMutationGate.release()}
+  }
  function updateCamera(){const c=Math.cos(pitch);camera.position.set(distance*c*Math.sin(yaw),1+distance*Math.sin(pitch),distance*c*Math.cos(yaw));camera.lookAt(center)}
  function collidesAt(x,z,y){const radius=.36,height=1.82;for(const mesh of objects){if(!mesh.visible||markerTypes.has(mesh.userData.type))continue;const box=new THREE.Box3().setFromObject(mesh);if(y+height>box.min.y&&y<box.max.y&&x+radius>box.min.x&&x-radius<box.max.x&&z+radius>box.min.z&&z-radius<box.max.z)return true}return false}
  function findSurfaceHeightAt(x,z,markerY){const platforms=[];for(const mesh of objects){if(!mesh.visible||markerTypes.has(mesh.userData.type))continue;const bounds=new THREE.Box3().setFromObject(mesh);platforms.push({minX:bounds.min.x,maxX:bounds.max.x,minZ:bounds.min.z,maxZ:bounds.max.z,top:bounds.max.y})}return findSpawnHeight(x,z,markerY,platforms)}

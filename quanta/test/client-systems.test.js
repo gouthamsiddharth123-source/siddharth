@@ -9,6 +9,7 @@ import { createPastedDescriptor } from "../src/creator-clipboard.js";
 import { clampGroupTranslation } from "../src/creator-selection.js";
 import { traceTerrainCells, expandTerrainBrushCells, sculptTerrainHeights, computeTerrainCornerHeights } from "../src/terrain-brush.js";
 import { normalizeAtmosphere, ATMOSPHERE_PRESETS } from "../src/creator-atmosphere.js";
+import { createOperationGate } from "../src/creator-operations.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
   const platforms = [
@@ -507,4 +508,17 @@ test("world atmosphere validates presets, fog, and custom sun controls", () => {
     preset: "day", fog: true, sunIntensity: 3, sunAzimuth: 315, sunElevation: 55
   });
   assert.deepEqual(ATMOSPHERE_PRESETS, ["day", "sunset", "night", "mist"]);
+});
+
+
+test("Creator Studio operation gates prevent overlapping cloud and publish mutations", () => {
+  const gate = createOperationGate();
+  assert.equal(gate.isActive, false);
+  assert.equal(gate.acquire(), true);
+  assert.equal(gate.isActive, true);
+  assert.equal(gate.acquire(), false);
+  gate.release();
+  assert.equal(gate.isActive, false);
+  assert.equal(gate.acquire(), true);
+  gate.release();
 });
