@@ -29,6 +29,7 @@ test("corrupt account database recovers from its last verified backup", async (t
   const created = await store.register("BackupPilot", "a-long-backup-password-123");
   const profile = { displayName: "Backup Pilot", xp: 245, worldsCleared: [1, 3] };
   await store.saveProfile(created.token, profile);
+  await store.saveProfile(created.token, { ...profile, xp: 246 });
 
   const backup = await readFile(filePath + ".bak", "utf8");
   assert.ok(JSON.parse(backup).accounts);
