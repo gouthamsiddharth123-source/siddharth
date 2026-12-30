@@ -841,3 +841,14 @@ test("multiplayer reconnect delays are capped and reject invalid attempts", () =
   assert.equal(getReconnectDelay(0), null);
   assert.equal(getReconnectDelay(Number.NaN), null);
 });
+
+import { createJoinSyncMessage } from "../src/join-sync.js";
+
+test("multiplayer join immediately synchronizes the active player state", () => {
+  assert.deepEqual(createJoinSyncMessage({ active: true, world: 0, player: { position: { x: 4, y: 2, z: -7 } }, yaw: Math.PI * 3 }), { type: "move", position: { x: 4, y: 2, z: -7, yaw: Math.PI } });
+  const raceState = { position: { x: 1, y: 2, z: 3, yaw: 0 }, progress: 0.4, lane: 1, speed: 20, laps: 2 };
+  assert.deepEqual(createJoinSyncMessage({ active: true, world: 2, raceState }), { type: "race", ...raceState });
+  assert.equal(createJoinSyncMessage({ active: false, world: 0, player: { position: { x: 0, y: 0, z: 0 } }, yaw: 0 }), null);
+  assert.equal(createJoinSyncMessage({ active: true, world: 0, player: { position: { x: Infinity, y: 0, z: 0 } }, yaw: 0 }), null);
+  assert.equal(createJoinSyncMessage({ active: true, world: 2, raceState: null }), null);
+});

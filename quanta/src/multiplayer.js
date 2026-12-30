@@ -1,6 +1,7 @@
 import { getRemoteInterpolationAlpha } from "./remote-interpolation.js";
 import { normalizeRemotePosition } from "./remote-position.js";
 import { getReconnectDelay } from "./connection-retry.js";
+import { createJoinSyncMessage } from "./join-sync.js";
 
 export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, getWorld, getActive, getName, getRaceState = () => null, getAccountSession = () => null, getAccountApiBase = () => "", requestAccountApi = async () => ({}), onWorldChange = () => true, onObjectiveSnapshot = () => {}, onObjectiveCollected = () => {}, onBuildSnapshot = () => {}, onBuildEvent = () => {} }) {
   let socket = null;
@@ -269,6 +270,8 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
           onObjectiveSnapshot(Array.isArray(message.objectives) ? message.objectives.filter((key) => typeof key === "string") : []);
           onBuildSnapshot(Array.isArray(message.buildBlocks) ? message.buildBlocks : []);
           status.textContent = "ONLINE · " + message.room;
+          const syncMessage = createJoinSyncMessage({ active: getActive(), world: getWorld(), player: getPlayer(), yaw: getYaw(), raceState: getRaceState() });
+          if (syncMessage && socket === connection && connection.readyState === WebSocket.OPEN) connection.send(JSON.stringify(syncMessage));
           updateRoster();
         } else if (message.type === "race-state" && message.racer) { addRemoteRacer(message.racer);
         } else if (message.type === "player-joined") {
