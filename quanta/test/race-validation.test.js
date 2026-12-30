@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { isRaceStateAllowed } from "../server/race-validation.js";
 
-const initial = { progress: 0, lane: 0, speed: 0, laps: 0 };
+const initial = { position: { x: 0, y: 0, z: 0 }, progress: 0, lane: 0, speed: 0, laps: 0 };
 
 test("race validation accepts a valid start state and rejects forged starts", () => {
   assert.equal(isRaceStateAllowed(null, initial, 1000), true);
@@ -33,4 +33,16 @@ test("race validation fails closed on malformed state", () => {
   assert.equal(isRaceStateAllowed({ progress: 0, lane: 0, speed: 0, laps: 0, updatedAt: NaN }, initial, 1000), false);
   assert.equal(isRaceStateAllowed(null, { ...initial, speed: Infinity }, 1000), false);
   assert.equal(isRaceStateAllowed(null, initial, Infinity), false);
+});
+
+test("race validation rejects position teleports between otherwise plausible updates", () => {
+  const previous = { ...initial, updatedAt: 1000 };
+  assert.equal(isRaceStateAllowed(previous, { ...initial, position: { x: 6, y: 0, z: 0 }, progress: 0.01 }, 1100), true);
+  assert.equal(isRaceStateAllowed(previous, { ...initial, position: { x: 100, y: 0, z: 0 }, progress: 0.01 }, 1100), false);
+});
+
+test("race validation fails closed when a prior position is missing or malformed", () => {
+  const previous = { progress: 0, lane: 0, speed: 0, laps: 0, updatedAt: 1000 };
+  assert.equal(isRaceStateAllowed(previous, initial, 1100), false);
+  assert.equal(isRaceStateAllowed({ ...previous, position: { x: 0, y: NaN, z: 0 } }, initial, 1100), false);
 });
