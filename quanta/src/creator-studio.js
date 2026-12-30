@@ -60,6 +60,16 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  const creatorAnalytics=document.createElement('div');creatorAnalytics.className='qs-status';creatorAnalytics.setAttribute('aria-live','polite');creatorAnalytics.textContent='CREATOR SNAPSHOT · refresh the catalog to calculate your published-world summary.';const onlineCatalog=document.createElement('div');onlineCatalog.className='qs-object-list';onlineCatalog.style.maxHeight='150px';onlineCatalog.textContent='Connect a hosted server to browse public worlds.';showcaseCard.append(apiField,onlineActions,creatorAnalytics,onlineCatalog);
  const cloudCard=document.createElement('div');cloudCard.className='qs-card';cloudCard.innerHTML='<h3>PRIVATE CLOUD DRAFTS</h3><div class="qs-field"><label for="qsCloudProjects">YOUR SAVED DRAFTS</label><select id="qsCloudProjects"><option value="">Sign in to see cloud drafts</option></select></div><div class="qs-toolbar"><button type="button" id="qsCloudSave" class="qs-primary">SAVE CLOUD DRAFT</button><button type="button" id="qsCloudLoad">OPEN DRAFT</button><button type="button" id="qsCloudDelete" class="qs-danger">DELETE DRAFT</button></div><div class="qs-status" id="qsCloudStatus">Private to your QUANTA account · up to 30 drafts.</div>';panel.querySelector('.qs-side').append(cloudCard);
  const cloudProjectSelect=cloudCard.querySelector('#qsCloudProjects'),cloudStatus=cloudCard.querySelector('#qsCloudStatus'),cloudSaveButton=cloudCard.querySelector('#qsCloudSave'),cloudLoadButton=cloudCard.querySelector('#qsCloudLoad'),cloudDeleteButton=cloudCard.querySelector('#qsCloudDelete');
+ const cloudConflictPanel=document.createElement('section');cloudConflictPanel.className='qs-card';cloudConflictPanel.hidden=true;cloudConflictPanel.setAttribute('aria-live','polite');cloudConflictPanel.setAttribute('aria-atomic','true');cloudConflictPanel.innerHTML='<h3>SAVE CONFLICT COMPARISON</h3><div class="qs-status">Your local work and the latest cloud draft are shown separately. Neither copy is changed by this comparison.</div><div class="qs-row" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:9px"><div class="qs-card"><h3>LOCAL COPY</h3><div class="qs-status" data-conflict-local></div></div><div class="qs-card"><h3>CLOUD COPY</h3><div class="qs-status" data-conflict-cloud></div></div></div><div class="qs-status" style="margin-top:8px">Choose OPEN DRAFT only when you intend to replace the editor with the cloud copy. Your local project remains available in this editor until then.</div>';
+ cloudCard.append(cloudConflictPanel);
+ const cloudConflictLocal=cloudConflictPanel.querySelector('[data-conflict-local]'),cloudConflictCloud=cloudConflictPanel.querySelector('[data-conflict-cloud]');
+ function showCloudConflictComparison(local,cloud){
+  cloudConflictLocal.textContent=[local.name,local.description||'No description',local.genre||'Other',(Array.isArray(local.objects)?local.objects.length:0)+' scene objects','Local editor copy'].join('\\n');
+  cloudConflictCloud.textContent=[cloud.name,cloud.description||'No description',cloud.genre||'Other',cloud.objects.length+' scene objects','Cloud revision '+cloud.revision].join('\\n');
+  cloudConflictLocal.style.whiteSpace='pre-line';cloudConflictCloud.style.whiteSpace='pre-line';cloudConflictPanel.hidden=false;
+ }
+ function hideCloudConflictComparison(){cloudConflictPanel.hidden=true;cloudConflictLocal.textContent='';cloudConflictCloud.textContent=''}
+
  const playtestRecordCard=document.createElement('div');playtestRecordCard.className='qs-card';playtestRecordCard.innerHTML='<h3>PLAYTEST RECORD</h3><div class="qs-status" id="qsPlaytestRecord" role="status">Save or playtest a project to build a record.</div>';panel.querySelector('.qs-side').append(playtestRecordCard);
  const playtestRecordStatus=playtestRecordCard.querySelector('#qsPlaytestRecord');
  const performanceCard=document.createElement('div');performanceCard.className='qs-card';performanceCard.innerHTML='<h3>WORLD OPTIMISATION</h3><div class="qs-status" id="qsPerformanceAnalysis" role="status" aria-live="polite">Scene analysis will appear as you build.</div>';panel.querySelector('.qs-side').append(performanceCard);
@@ -450,6 +460,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
     if(!result?.project||typeof result.project.id!=='string'||!Number.isInteger(result.project.revision)||result.project.revision<1||!Number.isInteger(result.project.objectCount)||result.project.objectCount<0||result.project.objectCount>MAX_OBJECTS||typeof result.project.name!=='string'){throw new Error('Cloud save returned an invalid confirmation.');}
     cloudProjectId=result.project.id;cloudProjectRevision=result.project.revision;saveProject();
     cloudStatus.textContent='Private cloud draft saved · '+result.project.objectCount+' objects · '+result.project.name;
+    hideCloudConflictComparison();
     await refreshCloudDrafts();
    }catch(error){if(isAccountContextCurrent(session,base)){if(error.message==='creator_draft_conflict'){
      const local=snapshot();
@@ -463,6 +474,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
       const cloudCount=latest.objects.length;
       const localSummary='Local copy: '+local.name+' · '+localCount+' objects.';
       const cloudSummary='Cloud copy: '+latest.name+' · '+cloudCount+' objects · v'+latest.revision+'.';
+      showCloudConflictComparison(local,latest);
       cloudStatus.textContent='Save conflict — neither copy was changed. '+localSummary+' '+cloudSummary+' Your local work is still open. Use OPEN CLOUD DRAFT only if you want to replace the editor with the cloud copy.';
      }catch(compareError){
       if(isAccountContextCurrent(session,base))cloudStatus.textContent='Save conflict — your local work is still open and unchanged. Could not compare the latest cloud copy: '+(compareError.message||'unknown error')+'. Refresh drafts before retrying.';
@@ -485,6 +497,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
     activeProjectId=null;cloudProjectId=result.project.id;cloudProjectRevision=result.project.revision;publishedWorldId=null;unpublishOnlineButton.disabled=true;
     projectInfo.textContent='Opened private cloud draft · '+result.project.objects.length+' scene objects.';
     cloudStatus.textContent='Draft opened. Save cloud draft again to update your account copy.';
+    hideCloudConflictComparison();
    }catch(error){if(isAccountContextCurrent(session,base))cloudStatus.textContent=error.message||'Could not open the selected cloud draft.'}
    finally{setCloudActionsBusy(false);cloudOperationGate.release()}
   }
