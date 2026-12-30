@@ -3642,3 +3642,23 @@ test("Sky Racers rooms reject standard movement packets", async (t) => {
   assert.equal([...service.clients][0].position.x, 0);
   assert.equal(service.rooms.get("movement-guard-w2").get(welcome.selfId).position.x, 0);
 });
+
+test("Sky Racers rejects track progress from a stationary racer", async (t) => {
+  let currentTime = 1000;
+  const service = createMultiplayerServer({ clock: () => currentTime });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "race-stationary-guard-w2", name: "Stopped Racer" }));
+  await joined;
+  const initial = waitForMessage(socket, (message) => message.type === "race-state");
+  socket.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0, lane: 0, speed: 0, laps: 0 }));
+  await initial;
+  currentTime = 2000;
+  const rejected = waitForMessage(socket, (message) => message.type === "error" && message.code === "race_state_rejected");
+  socket.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.01, lane: 0, speed: 0, laps: 0 }));
+  assert.equal((await rejected).code, "race_state_rejected");
+  assert.equal([...service.rooms.get("race-stationary-guard-w2").racers.values()][0].progress, 0);
+});
