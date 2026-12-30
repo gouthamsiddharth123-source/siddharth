@@ -118,7 +118,9 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
               await copyFile(backupFilePath, recoveryTemp);
               await chmod(recoveryTemp, 0o600);
               await rename(recoveryTemp, filePath);
-              await syncDatabaseDirectory();
+              // The rename is already visible. A directory-sync failure must not
+              // report recovery as failed after the primary has been restored.
+              await syncDatabaseDirectory().catch(() => {});
             } catch {
               await import("node:fs/promises").then(({ unlink }) => unlink(recoveryTemp).catch(() => {}));
               throw new Error("account_store_recovery_failed");
@@ -181,7 +183,9 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
           await temporaryFile.close();
         }
         await rename(temporary, filePath);
-        await syncDatabaseDirectory();
+        // Once the primary rename succeeds, the new snapshot is committed in
+        // this process. Do not roll memory back because directory fsync failed.
+        await syncDatabaseDirectory().catch(() => {});
       } catch (error) {
         await Promise.all([
           unlink(temporary).catch(() => {}),
