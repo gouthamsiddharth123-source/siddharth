@@ -501,6 +501,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         return;
       }
       if (message.type === "move") {
+        if (!consumeActionRateLimit(client, now, 30, 1000)) { send(socket, { type: "error", code: "movement_rate_limited" }); return; }
         if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
         const room = rooms.get(client.room);
         if (!room) return;
