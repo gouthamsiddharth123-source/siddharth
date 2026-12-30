@@ -79,6 +79,41 @@ export function expandTerrainBrushCells(path, radius = 0, {
   return cells;
 }
 
+/**
+ * Resolve the four shared top-corner heights for each terrain tile.
+ * Each corner averages the tile centers that meet at that grid corner,
+ * producing matching heights on adjacent tiles without changing tile data.
+ */
+export function computeTerrainCornerHeights(tiles) {
+  if (!Array.isArray(tiles)) return [];
+  const lookup = new Map();
+  for (const tile of tiles) {
+    if (!tile || ![tile.x, tile.z, tile.y].every(Number.isFinite)) continue;
+    lookup.set(Math.round(tile.x) + "," + Math.round(tile.z), tile);
+  }
+  const averageAt = cells => {
+    const heights = cells.map(([x, z]) => lookup.get(x + "," + z))
+      .filter(Boolean).map(tile => tile.y + 0.5);
+    return heights.length ? heights.reduce((sum, height) => sum + height, 0) / heights.length : null;
+  };
+  return [...lookup.values()].map(tile => {
+    const x = Math.round(tile.x);
+    const z = Math.round(tile.z);
+    const centerHeight = tile.y + 0.5;
+    const corner = (sx, sz) => averageAt([
+      [x, z], [x + sx, z], [x, z + sz], [x + sx, z + sz]
+    ]) ?? centerHeight;
+    return {
+      x: tile.x,
+      z: tile.z,
+      negativeXNegativeZ: corner(-1, -1),
+      positiveXNegativeZ: corner(1, -1),
+      negativeXPositiveZ: corner(-1, 1),
+      positiveXPositiveZ: corner(1, 1)
+    };
+  });
+}
+
 
 /**
  * Calculate bounded sculpt edits for existing terrain tiles.
