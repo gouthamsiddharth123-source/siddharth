@@ -210,7 +210,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     const base = roomInput.value.trim().toLowerCase();
     if (!/^[a-z0-9][a-z0-9-]{2,15}$/.test(base)) {
       status.textContent = "Room code must be 3–16 letters, numbers or hyphens.";
-      return;
+      return false;
     }
     const room = privateRoomName || (base + "-w" + getWorld());
     clearRemotes();
@@ -224,6 +224,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     socket.send(JSON.stringify({ type: "join", room, name: getName(), ...(accountToken?{token:accountToken}:{}) }));
     status.textContent = "Joining " + room + "…";
     lastWorld = getWorld();
+    return true;
   }
   function disconnect(clearPrivateRoom = true) {
     reconnectEnabled = false;
@@ -262,7 +263,8 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         if (socket !== connection) return;
         if (connectionTimeout) { clearTimeout(connectionTimeout); connectionTimeout = null; }
         status.textContent = "CONNECTED · joining room";
-        sendJoin();
+        const joinSent = sendJoin();
+        if (!joinSent) return;
         if (joinTimeout) clearTimeout(joinTimeout);
         joinTimeout = setTimeout(() => {
           joinTimeout = null;
@@ -312,6 +314,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         } else if (message.type === "player-left") {
           removeRemote(message.id);
         } else if (message.type === "error") {
+          if (joinTimeout) { clearTimeout(joinTimeout); joinTimeout = null; }
           const code=String(message.code||"unknown");
           status.textContent=code==="private_room_invite_required"?"PRIVATE ROOM · Accept the invitation in Avatar Studio first.":code==="private_room_access_revoked"?"PRIVATE ROOM · Access ended because the friendship was removed.":code==="session_signed_out"?"SIGNED OUT · Your multiplayer session has ended. Sign in again to rejoin private rooms.":code==="quick_chat_cooldown"?"QUICK CHAT · Wait a moment before sending another phrase.":"ROOM ERROR · "+code;
         } else if (message.type === "left") {
