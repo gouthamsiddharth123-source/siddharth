@@ -69,3 +69,8 @@ test("race validation rejects updates while the server clock is behind the accep
   assert.equal(isRaceStateAllowed(previous, { ...initial, progress: 0 }, 5000), true);
   assert.equal(isRaceStateAllowed(previous, { ...initial, progress: 0 }, 5001), true);
 });
+
+test("race validation rejects server clock rollback", () => {
+  const previous = { ...initial, speed: 10, updatedAt: 2000 };
+  assert.equal(isRaceStateAllowed(previous, { ...initial, speed: 10, progress: 0.001 }, 1000), false);
+});
