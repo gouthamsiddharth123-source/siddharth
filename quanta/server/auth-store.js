@@ -70,15 +70,17 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (parsed[collectionName] === undefined) parsed[collectionName] = [];
       else if (!Array.isArray(parsed[collectionName])) throw new Error("invalid_store");
     }
+    const accountIds = new Set();
     for (const [key, account] of Object.entries(parsed.accounts)) {
       if (!account || typeof account !== "object" || Array.isArray(account) ||
           typeof account.id !== "string" || !account.id ||
           typeof account.username !== "string" || !USERNAME_PATTERN.test(account.username) ||
           typeof account.salt !== "string" || !/^[a-f0-9]{32}$/i.test(account.salt) ||
           typeof account.passwordHash !== "string" || !/^[a-f0-9]{128}$/i.test(account.passwordHash) ||
-          key !== account.username.toLowerCase()) {
+          key !== account.username.toLowerCase() || accountIds.has(account.id)) {
         throw new Error("invalid_store");
       }
+      accountIds.add(account.id);
       if (account.friends === undefined) account.friends = [];
       else if (!Array.isArray(account.friends)) throw new Error("invalid_store");
     }
