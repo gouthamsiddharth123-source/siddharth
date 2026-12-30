@@ -5,6 +5,7 @@ import { getReconnectDelay } from "./connection-retry.js";
 import { normalizeMultiplayerAddress } from "./multiplayer-address.js";
 import { sendMultiplayerMessage } from "./multiplayer-send.js";
 import { createJoinSyncMessage } from "./join-sync.js";
+import { normalizeObjectiveSnapshot, normalizeBuildSnapshot } from "./room-snapshot.js";
 import { getMultiplayerErrorStatus, isTerminalMultiplayerError } from "./multiplayer-status.js";
 
 export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, getWorld, getActive, getName, getRaceState = () => null, getAccountSession = () => null, getAccountApiBase = () => "", requestAccountApi = async () => ({}), onWorldChange = () => true, onObjectiveSnapshot = () => {}, onObjectiveCollected = () => {}, onBuildSnapshot = () => {}, onBuildEvent = () => {} }) {
@@ -301,8 +302,8 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
           selfId = message.selfId;
           for (const player of normalizeRemoteActors(message.players, "Guest", selfId)) addRemote(player);
           for (const racer of normalizeRemoteActors(message.racePlayers, "Pilot", selfId)) addRemoteRacer(racer);
-          onObjectiveSnapshot(Array.isArray(message.objectives) ? message.objectives.filter((key) => typeof key === "string") : []);
-          onBuildSnapshot(Array.isArray(message.buildBlocks) ? message.buildBlocks : []);
+          onObjectiveSnapshot(normalizeObjectiveSnapshot(message.objectives));
+          onBuildSnapshot(normalizeBuildSnapshot(message.buildBlocks));
           status.textContent = "ONLINE · " + message.room;
           const syncMessage = createJoinSyncMessage({ active: getActive(), world: getWorld(), player: getPlayer(), yaw: getYaw(), raceState: getRaceState() });
           if (syncMessage && socket === connection) sendMultiplayerMessage(connection, syncMessage);
