@@ -38,3 +38,26 @@ export function serializeCreatorProject(project) {
     return null;
   }
 }
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function validateCreatorDraftList(value) {
+  if (!Array.isArray(value) || value.length > 30) return null;
+  const seen = new Set();
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.id !== "string" || !UUID_PATTERN.test(item.id) ||
+        seen.has(item.id) || typeof item.name !== "string" || item.name.length > 36 ||
+        !Number.isInteger(item.objectCount) || item.objectCount < 0 || item.objectCount > MAX_OBJECTS ||
+        !Number.isInteger(item.revision) || item.revision < 1 ||
+        typeof item.updatedAt !== "string" || !Number.isFinite(Date.parse(item.updatedAt))) return null;
+    seen.add(item.id);
+  }
+  return value;
+}
+
+export function validateCreatorCloudDraft(value) {
+  if (!isRecord(value) || typeof value.id !== "string" || !UUID_PATTERN.test(value.id) ||
+      !Number.isInteger(value.revision) || value.revision < 1 ||
+      !validateCreatorImport({ format: "quanta-creator-project", version: 1, project: value })) return null;
+  return value;
+}
