@@ -342,13 +342,13 @@ test("server rejects implausible race speed and lane changes", async (t) => {
   const savedState = service.rooms.get("race-validation-w2").racers.get(racer.id);
   savedState.updatedAt = Date.now();
   const rejectedLane = waitForMessage(player, (message) => message.type === "error");
-  player.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0, 0), progress: 0.001, lane: 3.3, speed: 0, laps: 0 }));
+  player.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0.001, 3.3), progress: 0.001, lane: 3.3, speed: 0, laps: 0 }));
   assert.equal((await rejectedLane).code, "race_state_rejected");
   assert.equal(savedState.lane, 0);
 
   savedState.updatedAt = Date.now();
   const rejectedSpeed = waitForMessage(player, (message) => message.type === "error");
-  player.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0, 0), progress: 0.001, lane: 0, speed: 40, laps: 0 }));
+  player.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0.001, 0), progress: 0.001, lane: 0, speed: 40, laps: 0 }));
   assert.equal((await rejectedSpeed).code, "race_state_rejected");
   assert.equal(savedState.speed, 0);
 });
@@ -2003,12 +2003,12 @@ test("Sky Racers rejects impossible progress jumps and lap rollback", async (t) 
   assert.equal((await plausible).racer.progress, 0.15);
 
   const jumpRejected = waitForMessage(first, (m) => m.type === "error" && m.code === "race_state_rejected");
-  first.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0, 0), progress: 0.8, lane: 0, speed: 20, laps: 0 }));
+  first.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0.8, 0), progress: 0.8, lane: 0, speed: 20, laps: 0 }));
   assert.equal((await jumpRejected).code, "race_state_rejected");
   assert.equal(service.rooms.get("race-sanity-w2").racers.get([...service.rooms.get("race-sanity-w2").keys()][0]).progress, 0.15);
 
   const rollbackRejected = waitForMessage(first, (m) => m.type === "error" && m.code === "race_state_rejected");
-  first.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0, 0), progress: 0.1, lane: 0, speed: 20, laps: 0 }));
+  first.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0.1, 0), progress: 0.1, lane: 0, speed: 20, laps: 0 }));
   assert.equal((await rollbackRejected).code, "race_state_rejected");
 });
 
