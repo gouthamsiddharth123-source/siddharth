@@ -24,7 +24,7 @@ function send(socket, message) {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
 }
 
-export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"], authFilePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", roomDataFilePath = process.env.QUANTA_ROOM_DATA_FILE || "./data/rooms.json", heartbeatIntervalMs = 30000 } = {}) {
+export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"], authFilePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", roomDataFilePath = process.env.QUANTA_ROOM_DATA_FILE || "./data/rooms.json", heartbeatIntervalMs = 30000, sessionTtlMs } = {}) {
   if (!Number.isInteger(heartbeatIntervalMs) || heartbeatIntervalMs < 10) {
     throw new RangeError("heartbeatIntervalMs must be an integer of at least 10");
   }
@@ -90,7 +90,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     roomStateWrite = operation;
     await operation;
   }
-  const authStore = createAuthStore({ filePath: authFilePath });
+  const authStore = createAuthStore({ filePath: authFilePath, ...(sessionTtlMs === undefined ? {} : { sessionTtlMs }) });
   const authAttempts = new Map();
   const clients = new Set();
   const allowed = new Set(allowedOrigins);
@@ -516,12 +516,28 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     socket.on("error", () => { client.connected = false; leaveRoom(client); clients.delete(client); });
   });
 
+  let heartbeatWork = Promise.resolve();
   const heartbeat = setInterval(() => {
-    for (const client of clients) {
-      if (!client.alive) { client.socket.terminate(); continue; }
-      client.alive = false;
-      client.socket.ping();
-    }
+    heartbeatWork = heartbeatWork.catch(() => {}).then(async () => {
+      for (const client of clients) {
+        if (client.sessionToken) {
+          let account = null;
+          try { account = await authStore.getAccount(client.sessionToken); }
+          catch { continue; }
+          if (!account) {
+            leaveRoom(client);
+            client.sessionToken = null;
+            client.accountId = null;
+            client.name = "Explorer";
+            send(client.socket, { type: "error", code: "session_expired" });
+            send(client.socket, { type: "left" });
+          }
+        }
+        if (!client.alive) { client.socket.terminate(); continue; }
+        client.alive = false;
+        if (client.socket.readyState === WebSocket.OPEN) client.socket.ping();
+      }
+    });
   }, heartbeatIntervalMs);
   heartbeat.unref();
 
