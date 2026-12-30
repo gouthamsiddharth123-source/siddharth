@@ -53,6 +53,24 @@ test("account registration validates usernames and passwords and prevents duplic
   await assert.rejects(store.login("Pilot", "wrong-password"), (error) => error instanceof AuthError && error.code === "invalid_credentials");
 });
 
+
+
+test("login uses a generic credential failure for unknown users and bounds password input", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-login-hardening-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  await store.register("KnownPilot", "a-long-known-password-123");
+  await assert.rejects(store.login("MissingPilot", "a-long-known-password-123"), (error) =>
+    error instanceof AuthError && error.code === "invalid_credentials" && error.status === 401
+  );
+  await assert.rejects(store.login("KnownPilot", "x".repeat(129)), (error) =>
+    error instanceof AuthError && error.code === "invalid_credentials" && error.status === 401
+  );
+  await assert.rejects(store.login("KnownPilot", ""), (error) =>
+    error instanceof AuthError && error.code === "invalid_credentials" && error.status === 401
+  );
+});
+
 test("cloud profile writes require a live session and enforce a size limit", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-auth-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
