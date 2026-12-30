@@ -53,7 +53,6 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
   let database = null;
   let databaseLoadPromise = null;
   let writeQueue = Promise.resolve();
-  let profileWriteQueue = Promise.resolve();
   let accountMutationQueue = Promise.resolve();
   const pendingUsernames = new Set();
 
@@ -285,7 +284,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       return account ? account.profile : null;
     },
     async saveProfile(token, profile) {
-      const save = profileWriteQueue.catch(() => {}).then(async () => {
+      return serializeAccountMutation(async () => {
         const session = sessions.get(token);
         if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
         if (!profile || typeof profile !== "object" || Array.isArray(profile)) throw new AuthError("invalid_profile");
@@ -309,8 +308,6 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         }
         return account.profile;
       });
-      profileWriteQueue = save;
-      return save;
     },
     async listFriends(token) {
       const session = sessions.get(token);
