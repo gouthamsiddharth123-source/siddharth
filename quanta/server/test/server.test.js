@@ -1963,6 +1963,45 @@ test("WebSocket clients are disconnected and cleaned up after exceeding the mess
 });
 
 
+
+
+test("room-state recovery enforces objective and build-block snapshot limits", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-boundaries-"));
+  const roomDataFilePath = join(directory, "rooms.json");
+  const authFilePath = join(directory, "accounts.json");
+  const objectives = Array.from({ length: 130 }, (_, index) => "objective:" + String(index).padStart(3, "0"));
+  const buildBlocks = Array.from({ length: 50 }, (_, index) => ({
+    id: "block_" + String(index).padStart(4, "0"),
+    x: index % 30,
+    y: 0.45,
+    z: -(index % 30),
+    shape: index % 3,
+    colour: index % 5
+  }));
+  await writeFile(roomDataFilePath, JSON.stringify({
+    version: 1,
+    rooms: {
+      "boundary-room": { objectives, buildBlocks },
+      "array-state": [],
+      "null-state": null
+    }
+  }), "utf8");
+
+  const service = createMultiplayerServer({ roomDataFilePath, authFilePath });
+  const address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const restored = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "boundary-room", name: "Boundary Tester" }));
+  const welcome = await restored;
+
+  assert.deepEqual(welcome.objectives, objectives.slice(0, 128));
+  assert.deepEqual(welcome.buildBlocks, buildBlocks.slice(0, 48));
+  assert.equal(service.rooms.has("array-state"), false);
+  assert.equal(service.rooms.has("null-state"), false);
+});
+
 test("room-state recovery filters invalid entries and keeps the latest valid block per id", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-room-recovery-"));
   const roomDataFilePath = join(directory, "rooms.json");
