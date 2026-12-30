@@ -10,6 +10,7 @@ import { sendSocketMessage } from "./socket-send.js";
 import { consumeActionRateLimit } from "./action-rate-limit.js";
 import { isMovementWithinAllowance } from "./movement-validation.js";
 import { isRaceStateAllowed } from "./race-validation.js";
+import { isRacePositionOnTrack } from "./race-track.js";
 import { isObjectiveAllowedInRoom } from "./objective-validation.js";
 import { isRaceAllowedInRoom } from "./race-room-validation.js";
 import { isBuildAllowedInRoom } from "./build-room-validation.js";
@@ -549,7 +550,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         const room = rooms.get(client.room);
         if (!room) return;
         const previous = room.racers.get(client.id);
-        if (!isRaceStateAllowed(previous, message, now)) {
+        if (!isRaceStateAllowed(previous, message, now) || !isRacePositionOnTrack(message.position, message.progress, message.lane)) {
           send(socket, { type: "error", code: "race_state_rejected" });
           return;
         }
