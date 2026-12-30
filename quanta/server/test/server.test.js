@@ -1550,6 +1550,27 @@ test("account database recovers from an oversized primary using a size-valid bac
   assert.equal(await readFile(backupPath, "utf8"), verifiedBackup);
 });
 
+test("account database rejects a directory at the primary path and recovers from its backup", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-account-directory-primary-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const initialStore = createAuthStore({ filePath });
+  const account = await initialStore.register("DirectoryRecoveryPilot", "a-long-password-for-directory-recovery");
+  const backupPath = filePath + ".bak";
+  const backupBefore = await readFile(backupPath, "utf8");
+
+  await rm(filePath);
+  await mkdir(filePath);
+  const recovered = await createAuthStore({ filePath }).login(
+    account.username,
+    "a-long-password-for-directory-recovery"
+  );
+  assert.equal(recovered.username, account.username);
+  assert.equal((await stat(filePath)).isFile(), true);
+  assert.equal(await readFile(filePath, "utf8"), backupBefore);
+  assert.equal(await readFile(backupPath, "utf8"), backupBefore);
+});
+
 test("account database reports recovery failure when the restored primary cannot be replaced", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-account-restore-failure-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
