@@ -45,6 +45,15 @@ test("game settings normalize unknown values without mutating the defaults", () 
   assert.deepEqual(DEFAULT_GAME_SETTINGS, { cameraSensitivity: 1, quality: "high", sound: true });
 });
 
+test("game settings use the default sensitivity for blank and non-numeric values", () => {
+  for (const cameraSensitivity of [null, "", "   ", true, false, {}, []]) {
+    assert.equal(
+      normalizeGameSettings({ cameraSensitivity }).cameraSensitivity,
+      DEFAULT_GAME_SETTINGS.cameraSensitivity
+    );
+  }
+});
+
 test("game settings clamp sensitivity and validate quality and sound", () => {
   assert.deepEqual(normalizeGameSettings({ cameraSensitivity: 9, quality: "performance", sound: false }), {
     cameraSensitivity: 1.8, quality: "performance", sound: false
