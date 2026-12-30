@@ -71,6 +71,8 @@ For online publishing, run this same account server and sign in from Avatar Stud
 - `GET /api/worlds` lists up to 100 public world descriptors; login is not required.
 - `GET /api/worlds/:id` returns the validated primitive scene for a public world.
 - `POST /api/worlds/:id/report` with `Authorization: Bearer <token>` and JSON `{"reason":"broken","note":"Optional details"}` submits a private report. Reasons are `inappropriate`, `harassment`, `misleading`, `broken` and `other`; notes are optional and limited to 240 characters. A user can report a given world once and submit at most 10 reports per rolling 24 hours. Creators cannot report their own worlds. Reports are kept in the private database for up to 180 days and removed when their world is unpublished.
+- `GET /api/worlds/:id/revisions` with the bearer token lists the owner's saved published-world revisions (up to 10 previous versions plus the current version).
+- `POST /api/worlds/:id/restore` with JSON `{"revision":1,"expectedRevision":3}` restores an owner's earlier revision as a new revision. The expected revision prevents a stale editor from overwriting a newer publish; stale updates/restores return `409 world_publish_conflict`.
 - `POST /api/worlds` with `Authorization: Bearer <token>` and JSON `{"project":{"name":"Crystal Garden","description":"A sample world","objects":[{"type":"box","name":"Starter Cube","x":0,"y":1,"z":0,"scale":1,"color":"#67dfff"}]}}` publishes a world or updates a world owned by that account.
 - `DELETE /api/worlds` with the bearer token and JSON `{"id":"<world-id>"}` unpublishes a world owned by the account.
 
