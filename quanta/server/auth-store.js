@@ -523,6 +523,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       };
     },
     async saveCreatorProject(token, projectData) {
+      return serializeAccountMutation(async () => {
       const { db, account } = await authenticatedAccount(token);
       const cleanProject = normalizeCreatorProject(projectData);
       if (!Array.isArray(db.creatorProjects)) db.creatorProjects = [];
@@ -556,15 +557,22 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         id: draft.id, name: draft.name, description: draft.description, genre: draft.genre,
         objectCount: draft.objects.length, thumbnail: draft.thumbnail || "", revision: draft.revision, updatedAt: draft.updatedAt
       };
+    
+      });
     },
     async deleteCreatorProject(token, projectId) {
+      return serializeAccountMutation(async () => {
       const { db, account } = await authenticatedAccount(token);
       if (typeof projectId !== "string") throw new AuthError("creator_project_not_found", 404);
       const index = (db.creatorProjects || []).findIndex((item) => item.id === projectId && item.ownerId === account.id);
       if (index < 0) throw new AuthError("creator_project_not_found", 404);
-      db.creatorProjects.splice(index, 1);
-      await persist();
+      const [deletedDraft] = db.creatorProjects.splice(index, 1);
+      await persistWithRollback(() => {
+        db.creatorProjects.splice(Math.min(index, db.creatorProjects.length), 0, deletedDraft);
+      });
       return { deleted: true };
+    
+      });
     },
     async listPublishedWorlds() {
       const db = await load();
@@ -609,6 +617,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         .map((version) => summarizePublishedWorldRevision(version, currentRevision));
     },
     async restorePublishedWorldRevision(token, worldId, targetRevision, expectedRevision) {
+      return serializeAccountMutation(async () => {
       const { db, account } = await authenticatedAccount(token);
       if (typeof worldId !== "string" || !/^[0-9a-f-]{36}$/i.test(worldId)) throw new AuthError("world_not_found", 404);
       if (!Number.isInteger(targetRevision) || targetRevision < 1 || !Number.isInteger(expectedRevision) || expectedRevision < 1) {
@@ -623,6 +632,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const target = history.find((version) => version && version.revision === targetRevision);
       if (!target) throw new AuthError("world_revision_not_found", 404);
 
+      const previousWorld = JSON.parse(JSON.stringify(world));
       const now = new Date().toISOString();
       const nextHistory = [snapshotPublishedWorld(world), ...history]
         .filter((version, index, list) => list.findIndex((item) => item.revision === version.revision) === index)
@@ -640,12 +650,16 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         revision: currentRevision + 1,
         updatedAt: now
       });
-      await persist();
+      await persistWithRollback(() => {
+        Object.assign(world, previousWorld);
+      });
       return {
         id: world.id, name: world.name, description: world.description, ownerName: world.ownerName,
         genre: world.genre || "Other", objectCount: world.objects.length, thumbnail: world.thumbnail || "",
         revision: world.revision, publishedAt: world.publishedAt, updatedAt: world.updatedAt
       };
+    
+      });
     },
     async getPublishedWorld(worldId) {
       if (typeof worldId !== "string" || !/^[0-9a-f-]{36}$/i.test(worldId)) throw new AuthError("world_not_found", 404);
@@ -655,6 +669,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, genre: world.genre || "Other", objects: world.objects, thumbnail: world.thumbnail || "", atmosphere: normalizeAtmosphere(world.atmosphere), revision: Number.isInteger(world.revision) && world.revision > 0 ? world.revision : 1, publishedAt: world.publishedAt, updatedAt: world.updatedAt };
     },
     async publishWorld(token, project) {
+      return serializeAccountMutation(async () => {
       const session = sessions.get(token);
       if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       const db = await load();
@@ -692,8 +707,11 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         }
       });
       return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, genre: world.genre || "Other", objectCount: world.objects.length, thumbnail: world.thumbnail || "", revision: Number.isInteger(world.revision) && world.revision > 0 ? world.revision : 1, publishedAt: world.publishedAt, updatedAt: world.updatedAt };
+    
+      });
     },
     async reportPublishedWorld(token, worldId, reason, note = "") {
+      return serializeAccountMutation(async () => {
       const session = sessions.get(token);
       if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof worldId !== "string" || !/^[0-9a-f-]{36}$/i.test(worldId)) throw new AuthError("world_not_found", 404);
@@ -730,18 +748,27 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         db.worldReports = db.worldReports.filter((item) => item.id !== report.id);
       });
       return { id: report.id, worldId, worldName: world.name, status: "received", createdAt: report.createdAt };
+    
+      });
     },
     async unpublishWorld(token, worldId) {
+      return serializeAccountMutation(async () => {
       const session = sessions.get(token);
       if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof worldId !== "string") throw new AuthError("world_not_found", 404);
       const db = await load();
       const index = (db.publishedWorlds || []).findIndex((item) => item.id === worldId && item.ownerId === session.accountId);
       if (index < 0) throw new AuthError("world_not_found", 404);
-      db.publishedWorlds.splice(index, 1);
+      const [removedWorld] = db.publishedWorlds.splice(index, 1);
+      const previousReports = Array.isArray(db.worldReports) ? db.worldReports : null;
       if (Array.isArray(db.worldReports)) db.worldReports = db.worldReports.filter((report) => report.worldId !== worldId);
-      await persist();
+      await persistWithRollback(() => {
+        db.publishedWorlds.splice(Math.min(index, db.publishedWorlds.length), 0, removedWorld);
+        if (previousReports) db.worldReports = previousReports;
+      });
       return { unpublished: true };
+    
+      });
     },
     logout(token) { sessions.delete(token); }
   };
