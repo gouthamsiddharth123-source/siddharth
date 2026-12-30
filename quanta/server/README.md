@@ -101,3 +101,5 @@ Sky Racers updates are checked against both race progress and the previous world
 Sky Racers messages are accepted only in rooms whose world suffix is `-w2`. A client connected to another world cannot publish race state into that room; the server returns `race_world_mismatch` before changing racer state.
 
 Build Lab block placement and removal are accepted only in rooms ending in `-w7`. The server returns `build_world_mismatch` for other worlds before changing or persisting the room's block state. The browser multiplayer client also avoids sending block edits unless World 7 is active.
+
+Standard third-person movement packets are disabled in rooms ending in `-w2`. Sky Racers clients use the dedicated race-state channel there; the server returns `movement_world_mismatch` without changing the player's standard movement position if a normal movement packet is sent into a race room.
