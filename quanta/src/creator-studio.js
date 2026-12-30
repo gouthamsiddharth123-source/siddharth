@@ -89,11 +89,11 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  const refreshTerrainGeometry=()=>{
   const tiles=objects.filter(mesh=>mesh.userData.terrainTile);
   const corners=computeTerrainCornerHeights(tiles.map(mesh=>({x:mesh.position.x,z:mesh.position.z,y:mesh.position.y})));
-  const byCell=new Map(corners.map(tile=>[Math.round(tile.x)+','+Math.round(tile.z),tile]));
+  const byCell=new Map(corners.map(tile=>[Math.round(tile.x)+','+Math.round(tile.z)+','+tile.y.toFixed(3),tile]));
   for(const mesh of tiles){
    const geometry=new THREE.BoxGeometry(1.25,1.25,1.25);
    const position=geometry.attributes.position;
-   const corner=byCell.get(Math.round(mesh.position.x)+','+Math.round(mesh.position.z));
+   const corner=byCell.get(Math.round(mesh.position.x)+','+Math.round(mesh.position.z)+','+mesh.position.y.toFixed(3));
    if(corner){
     for(let i=0;i<position.count;i++){
      if(position.getY(i)<.62)continue;
