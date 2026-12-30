@@ -451,14 +451,14 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     },
     async createRoomInvite(token, friendId, room) {
       return serializeAccountMutation(async () => {
+      const now = clock();
       const session = sessions.get(token);
-      if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (!session || session.expiresAt <= now) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof friendId !== "string" || typeof room !== "string" || !/^[a-z0-9][a-z0-9-]{2,23}$/.test(room)) throw new AuthError("invalid_room_invite");
       const db = await load();
       const sender = Object.values(db.accounts).find((item) => item.id === session.accountId);
       const recipient = Object.values(db.accounts).find((item) => item.id === friendId);
       if (!sender || !recipient || !sender.friends?.includes(recipient.id) || !recipient.friends?.includes(sender.id)) throw new AuthError("friend_not_found", 404);
-      const now = clock();
       const roomInvites = db.roomInvites.filter((item) => item.room === room);
       if (roomInvites.length && roomInvites.some((item) => item.fromId !== sender.id)) throw new AuthError("room_unavailable", 409);
       const duplicate = db.roomInvites.find((item) => item.room === room && item.fromId === sender.id && item.toId === recipient.id && !item.revokedAt && (!!item.acceptedAt || Number(item.expiresAt) > now));
