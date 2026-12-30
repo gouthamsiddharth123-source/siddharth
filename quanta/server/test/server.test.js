@@ -2419,3 +2419,55 @@ test("expired account sessions are downgraded and removed from multiplayer rooms
   assert.equal(client.accountId, null);
   assert.equal(client.sessionToken, null);
 });
+
+test("logging out revokes every multiplayer connection using the same account session", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-multi-device-logout-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json") });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const base = `http://127.0.0.1:${address.port}`;
+
+  const registration = await fetch(base + "/api/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "MultiDevice", password: "a-long-session-password-789" })
+  });
+  assert.equal(registration.status, 201);
+  const { token } = await registration.json();
+
+  const sockets = await Promise.all([
+    connect(`ws://127.0.0.1:${address.port}/multiplayer`),
+    connect(`ws://127.0.0.1:${address.port}/multiplayer`)
+  ]);
+  t.after(() => Promise.all(sockets.map((socket) => socket.close())));
+
+  const joined = sockets.map((socket) => waitForMessage(socket, (message) => message.type === "joined"));
+  sockets.forEach((socket, index) => socket.send(JSON.stringify({
+    type: "join",
+    room: "multi-device-logout-" + index,
+    token
+  })));
+  const welcomes = await Promise.all(joined);
+  const clients = welcomes.map((welcome) => [...service.clients].find((client) => client.id === welcome.selfId));
+  assert.equal(clients.length, 2);
+  assert.ok(clients.every((client) => client?.sessionToken === token && client.accountId));
+
+  const signedOut = sockets.map((socket) => waitForMessage(socket, (message) => message.type === "error" && message.code === "session_signed_out"));
+  const left = sockets.map((socket) => waitForMessage(socket, (message) => message.type === "left"));
+  const logout = await fetch(base + "/api/logout", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + token },
+    body: "{}"
+  });
+  assert.equal(logout.status, 200);
+  await Promise.all([...signedOut, ...left]);
+
+  for (const client of clients) {
+    assert.equal(client.sessionToken, null);
+    assert.equal(client.accountId, null);
+    assert.equal(client.room, null);
+    assert.equal(client.name, "Explorer");
+  }
+  assert.equal(service.rooms.size, 0);
+});
