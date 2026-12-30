@@ -33,6 +33,38 @@ test("client messages are schema checked", () => {
 });
 
 
+test("objective messages accept only real collectible IDs and in-range indexes", () => {
+  for (const key of [
+    "world0:crystal:0",
+    "world0:crystal:7",
+    "world1:shard:9",
+    "world3:crate:7",
+    "world4:rune:4",
+    "world5:pearl:7",
+    "world6:core:5"
+  ]) {
+    assert.deepEqual(
+      parseClientMessage(JSON.stringify({ type: "objective", action: "collect", key })),
+      { type: "objective", action: "collect", key }
+    );
+  }
+
+  for (const key of [
+    "world0:crystal:8",
+    "world1:shard:10",
+    "world2:crystal:0",
+    "world3:crate:8",
+    "world4:rune:5",
+    "world5:pearl:8",
+    "world6:core:6",
+    "world0:shard:0",
+    "world6:core:-1",
+    "world6:core:999999999999999999999999"
+  ]) {
+    assert.equal(parseClientMessage(JSON.stringify({ type: "objective", action: "collect", key })), null, key);
+  }
+});
+
 test("quick chat only accepts approved preset message keys", () => {
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: "quick-chat", key: "hello" })), { type: "quick-chat", key: "hello" });
   assert.deepEqual(parseClientMessage(JSON.stringify({ type: "quick-chat", key: "build" })), { type: "quick-chat", key: "build" });
