@@ -13,7 +13,7 @@ import { createOperationGate } from "../src/creator-operations.js";
 import { filterCreatorWorlds, summarizeCreatorWorlds, removeCreatorWorld } from "../src/creator-worlds.js";
 import { validateWorldForPublishing, validatePlaytestEvidence } from "../src/creator-publish-checks.js";
 import { analyzeWorldPerformance } from "../src/creator-performance.js";
-import { validateCreatorImport, serializeCreatorProject } from "../src/creator-import.js";
+import { validateCreatorImport, serializeCreatorProject, validateCreatorDraftList, validateCreatorCloudDraft } from "../src/creator-import.js";
 import { getDeviceRenderProfile } from "../src/device-performance.js";
 import { getJoystickDirections } from "../src/mobile-joystick.js";
 import { getCameraDragDelta } from "../src/mobile-camera.js";
@@ -597,6 +597,26 @@ test("removing a creator world only removes the matching world owned by that cre
   assert.deepEqual(removeCreatorWorld(worlds, "two", "Builder"), worlds);
   assert.deepEqual(removeCreatorWorld(worlds, "", "Builder"), worlds);
   assert.deepEqual(removeCreatorWorld(null, "one", "Builder"), []);
+});
+
+test("Creator Studio cloud draft responses require valid identities and bounded metadata", () => {
+  const id = "123e4567-e89b-42d3-a456-426614174000";
+  const project = {
+    id, revision: 2, name: "Cloud World", description: "Saved draft", genre: "Adventure",
+    atmosphere: { preset: "day", fog: false, sunIntensity: 1, sunAzimuth: 0, sunElevation: 45 },
+    objects: [{ type: "spawn", x: 0, y: 1, z: 0, scale: 1, rotationY: 0, color: "#67dfff" }]
+  };
+  assert.deepEqual(validateCreatorCloudDraft(project), project);
+  assert.equal(validateCreatorCloudDraft({ ...project, revision: 0 }), null);
+  assert.equal(validateCreatorCloudDraft({ ...project, id: "not-a-uuid" }), null);
+  assert.equal(validateCreatorCloudDraft({ ...project, objects: [{ ...project.objects[0], x: 41 }] }), null);
+
+  const list = [{ id, name: "Cloud World", objectCount: 1, revision: 2, updatedAt: "2026-12-30T10:00:00.000Z" }];
+  assert.deepEqual(validateCreatorDraftList(list), list);
+  assert.equal(validateCreatorDraftList({ projects: list }), null);
+  assert.equal(validateCreatorDraftList([{ ...list[0], objectCount: 121 }]), null);
+  assert.equal(validateCreatorDraftList([{ ...list[0], id: "bad-id" }]), null);
+  assert.equal(validateCreatorDraftList([list[0], list[0]]), null);
 });
 
 test("Creator Studio exports validated portable projects within the import size limit", () => {
