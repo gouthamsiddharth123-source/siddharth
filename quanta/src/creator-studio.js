@@ -425,8 +425,8 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
     for(const center of path){
      const changes=sculptTerrainHeights(tiles,center,Math.max(1,radius),mode,Number($('#qsTerrainStrength').value)||.22);
      for(const change of changes){
-      const mesh=objects.find(item=>item.userData.terrainTile&&Math.abs(item.position.x-change.x)<.001&&Math.abs(item.position.z-change.z)<.001);
-      if(mesh&&Math.abs(mesh.position.y-change.y)>.0001){mesh.position.y=change.y;terrainStrokeChanged=true;const tile=tiles.find(item=>item.x===change.x&&item.z===change.z);if(tile)tile.y=change.y;}
+      const mesh=objects.find(item=>item.userData.terrainTile&&Math.abs(item.position.x-change.x)<.001&&Math.abs(item.position.z-change.z)<.001&&Math.abs(item.position.y-change.fromY)<.001);
+      if(mesh&&Math.abs(mesh.position.y-change.y)>.0001){mesh.position.y=change.y;terrainStrokeChanged=true;const tile=tiles.find(item=>item.x===change.x&&item.z===change.z&&Math.abs(item.y-change.fromY)<.001);if(tile)tile.y=change.y;}
      }
     }
    }
