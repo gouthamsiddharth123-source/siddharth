@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
 import { dirname } from "node:path";
 import { WebSocket, WebSocketServer } from "ws";
 import { BUILD_BLOCK_ID_PATTERN, MAX_PLAYERS_PER_ROOM, OBJECTIVE_KEY_PATTERN, QUICK_CHAT_MESSAGES, ROOM_ID_PATTERN, normalizeDisplayName, parseClientMessage } from "./protocol.js";
@@ -80,10 +80,16 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     }
     await mkdir(dirname(roomDataFilePath), { recursive: true });
     const temporaryPath = roomDataFilePath + "." + process.pid + "." + randomUUID() + ".tmp";
+    let temporaryFile;
     try {
-      await writeFile(temporaryPath, snapshot, { encoding: "utf8", mode: 0o600 });
+      temporaryFile = await open(temporaryPath, "wx", 0o600);
+      await temporaryFile.writeFile(snapshot, "utf8");
+      await temporaryFile.sync();
+      await temporaryFile.close();
+      temporaryFile = null;
       await rename(temporaryPath, roomDataFilePath);
     } catch (error) {
+      await temporaryFile?.close().catch(() => {});
       await unlink(temporaryPath).catch(() => {});
       throw error;
     }
