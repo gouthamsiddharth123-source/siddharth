@@ -31,3 +31,18 @@ test("remote actor names are bounded, stripped and given a safe fallback", () =>
   assert.equal(normalizeRemoteActor({ id: "c", name: "   ", position }).name, "Guest");
   assert.equal(normalizeRemoteActor({ id: "d", position }, "Pilot").name, "Pilot");
 });
+
+test("remote actor collections reject non-arrays, self entries and duplicate IDs, with a hard cap", async () => {
+  const { normalizeRemoteActors } = await import("../src/remote-actor.js");
+  const position = { x: 0, y: 0, z: 0, yaw: 0 };
+  assert.deepEqual(normalizeRemoteActors(null), []);
+  const actors = [
+    { id: "self", position },
+    { id: "one", name: "One", position },
+    { id: "one", name: "Duplicate", position },
+    { id: "two", name: "Two", position },
+    { id: "three", name: "Three", position }
+  ];
+  assert.deepEqual(normalizeRemoteActors(actors, "Guest", "self", 2).map((actor) => actor.id), ["one", "two"]);
+  assert.equal(normalizeRemoteActors(actors, "Guest", null, 99).length, 3);
+});
