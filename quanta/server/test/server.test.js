@@ -2075,6 +2075,20 @@ test("room-state storage rejects more than 500 saved room entries", async () => 
   await rm(directory, { recursive: true, force: true });
 });
 
+test("room-state storage rejects a directory at the configured file path", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-directory-path-"));
+  const roomDataFilePath = join(directory, "rooms.json");
+  await mkdir(roomDataFilePath);
+  const service = createMultiplayerServer({
+    roomDataFilePath,
+    authFilePath: join(directory, "accounts.json")
+  });
+  await assert.rejects(service.listen(), /Invalid QUANTA room-state file type/);
+  assert.equal((await stat(roomDataFilePath)).isDirectory(), true);
+  await rm(directory, { recursive: true, force: true });
+  t.after(() => service.close());
+});
+
 test("corrupt room-state files fail startup instead of silently overwriting saved data", async () => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-room-corrupt-"));
   const roomDataFilePath = join(directory, "rooms.json");
