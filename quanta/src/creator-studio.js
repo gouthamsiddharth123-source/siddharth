@@ -332,6 +332,57 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
      }finally{setOnlineMutationBusy(false);onlineMutationGate.release()}
     });
     row.append(removeButton);
+    const historyDetails=document.createElement('details');historyDetails.style.flexBasis='100%';
+    const historySummary=document.createElement('summary');historySummary.textContent='PUBLISHED REVISION HISTORY';historySummary.style.cursor='pointer';
+    const historyList=document.createElement('div');historyList.style.display='grid';historyList.style.gap='6px';historyList.style.padding='8px 0';
+    historyDetails.append(historySummary,historyList);
+    let historyLoaded=false;
+    historyDetails.addEventListener('toggle',async()=>{
+     if(!historyDetails.open||historyLoaded)return;
+     const activeSession=getSession(),base=apiInput.value.trim();
+     if(!activeSession?.token||activeSession.username?.toLowerCase()!==world.ownerName?.toLowerCase()){historyList.textContent='Sign in as the world owner to view revisions.';return}
+     historyList.textContent='Loading published revisions…';
+     try{
+      const result=await requestApi('/api/worlds/'+encodeURIComponent(world.id)+'/revisions',{method:'GET',base});
+      if(!isAccountContextCurrent(activeSession,base)||!historyDetails.isConnected)return;
+      const versions=Array.isArray(result.revisions)?result.revisions:[];
+      historyList.replaceChildren();historyLoaded=true;
+      if(!versions.length){historyList.textContent='No saved revisions are available.';return}
+      if(versions.every(version=>version.isCurrent)){historyList.textContent='No earlier published revisions yet.';return}
+      versions.forEach(version=>{
+       const versionRow=document.createElement('div');versionRow.style.display='flex';versionRow.style.alignItems='center';versionRow.style.gap='8px';versionRow.style.flexWrap='wrap';
+       const label=document.createElement('span');label.style.flex='1';label.textContent='v'+version.revision+' · '+version.name+' · '+version.genre+' · '+version.objectCount+' objects · '+(version.updatedAt?new Date(version.updatedAt).toLocaleString():'date unavailable')+(version.isCurrent?' · CURRENT':'');
+       versionRow.append(label);
+       if(!version.isCurrent){
+        const restoreButton=document.createElement('button');restoreButton.type='button';restoreButton.className='qs-object';restoreButton.textContent='RESTORE AS NEW REVISION';
+        restoreButton.addEventListener('click',async()=>{
+         const restoreSession=getSession(),restoreBase=apiInput.value.trim();
+         if(!restoreSession?.token||restoreSession.username?.toLowerCase()!==world.ownerName?.toLowerCase()){setStatus('Sign in as the world owner to restore a revision.');return}
+         if(!window.confirm('Restore revision v'+version.revision+'? This publishes its contents as a new revision and keeps the current version in history.'))return;
+         if(!onlineMutationGate.acquire())return;
+         restoreButton.disabled=true;setOnlineMutationBusy(true);
+         try{
+          const restored=await requestApi('/api/worlds/'+encodeURIComponent(world.id)+'/restore',{method:'POST',base:restoreBase,body:{revision:version.revision,expectedRevision:world.revision}});
+          if(!isAccountContextCurrent(restoreSession,restoreBase))return;
+          const updatedWorld=restored.world;
+          onlineCatalogRequestVersion++;
+          onlineCreatorWorlds=onlineCreatorWorlds.map(item=>item.id===world.id?updatedWorld:item);
+          onlineCatalogWorlds=onlineCatalogWorlds.map(item=>item.id===world.id?updatedWorld:item);
+          renderOnlineCatalog();
+          setStatus('Restored v'+version.revision+' as new revision v'+updatedWorld.revision+'.');
+         }catch(error){
+          if(isAccountContextCurrent(restoreSession,restoreBase)){restoreButton.disabled=false;setStatus(error.message||'Could not restore this revision. Refresh the catalog and try again.')}
+         }finally{setOnlineMutationBusy(false);onlineMutationGate.release()}
+        });
+        versionRow.append(restoreButton);
+       }
+       historyList.append(versionRow);
+      });
+     }catch(error){
+      if(isAccountContextCurrent(activeSession,base)){historyLoaded=false;historyList.textContent=error.message||'Could not load revision history.'}
+     }
+    });
+    row.append(historyDetails);
    }
    onlineCatalog.append(row);
   });

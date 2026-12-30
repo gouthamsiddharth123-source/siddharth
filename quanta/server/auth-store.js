@@ -17,6 +17,34 @@ export class AuthError extends Error {
   constructor(code, status = 400) { super(code); this.name = "AuthError"; this.code = code; this.status = status; }
 }
 
+const MAX_PUBLISHED_WORLD_REVISIONS = 10;
+
+function snapshotPublishedWorld(world) {
+  return {
+    revision: Number.isInteger(world.revision) && world.revision > 0 ? world.revision : 1,
+    name: world.name,
+    description: world.description || "",
+    genre: world.genre || "Other",
+    thumbnail: world.thumbnail || "",
+    atmosphere: normalizeAtmosphere(world.atmosphere),
+    objects: JSON.parse(JSON.stringify(Array.isArray(world.objects) ? world.objects : [])),
+    updatedAt: world.updatedAt || world.publishedAt || new Date().toISOString()
+  };
+}
+
+function summarizePublishedWorldRevision(version, currentRevision) {
+  return {
+    revision: version.revision,
+    name: version.name,
+    description: version.description || "",
+    genre: version.genre || "Other",
+    objectCount: Array.isArray(version.objects) ? version.objects.length : 0,
+    thumbnail: version.thumbnail || "",
+    updatedAt: version.updatedAt || null,
+    isCurrent: version.revision === currentRevision
+  };
+}
+
 export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json" } = {}) {
   const sessions = new Map();
   let database = null;
@@ -414,6 +442,61 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
           publishedAt: world.publishedAt, updatedAt: world.updatedAt
         }));
     },
+    async listPublishedWorldRevisions(token, worldId) {
+      const { db, account } = await authenticatedAccount(token);
+      if (typeof worldId !== "string" || !/^[0-9a-f-]{36}$/i.test(worldId)) throw new AuthError("world_not_found", 404);
+      const world = (db.publishedWorlds || []).find((item) => item.id === worldId && item.ownerId === account.id);
+      if (!world) throw new AuthError("world_not_found", 404);
+      const currentRevision = Number.isInteger(world.revision) && world.revision > 0 ? world.revision : 1;
+      const versions = [
+        snapshotPublishedWorld(world),
+        ...(Array.isArray(world.revisionHistory) ? world.revisionHistory : [])
+      ];
+      return versions
+        .filter((version) => version && Number.isInteger(version.revision) && version.revision > 0)
+        .sort((a, b) => b.revision - a.revision)
+        .slice(0, MAX_PUBLISHED_WORLD_REVISIONS + 1)
+        .map((version) => summarizePublishedWorldRevision(version, currentRevision));
+    },
+    async restorePublishedWorldRevision(token, worldId, targetRevision, expectedRevision) {
+      const { db, account } = await authenticatedAccount(token);
+      if (typeof worldId !== "string" || !/^[0-9a-f-]{36}$/i.test(worldId)) throw new AuthError("world_not_found", 404);
+      if (!Number.isInteger(targetRevision) || targetRevision < 1 || !Number.isInteger(expectedRevision) || expectedRevision < 1) {
+        throw new AuthError("invalid_world_revision");
+      }
+      const world = (db.publishedWorlds || []).find((item) => item.id === worldId && item.ownerId === account.id);
+      if (!world) throw new AuthError("world_not_found", 404);
+      const currentRevision = Number.isInteger(world.revision) && world.revision > 0 ? world.revision : 1;
+      if (expectedRevision !== currentRevision) throw new AuthError("world_publish_conflict", 409);
+      if (targetRevision === currentRevision) throw new AuthError("world_revision_current", 409);
+      const history = Array.isArray(world.revisionHistory) ? world.revisionHistory : [];
+      const target = history.find((version) => version && version.revision === targetRevision);
+      if (!target) throw new AuthError("world_revision_not_found", 404);
+
+      const now = new Date().toISOString();
+      const nextHistory = [snapshotPublishedWorld(world), ...history]
+        .filter((version, index, list) => list.findIndex((item) => item.revision === version.revision) === index)
+        .sort((a, b) => b.revision - a.revision)
+        .slice(0, MAX_PUBLISHED_WORLD_REVISIONS);
+      world.revisionHistory = nextHistory;
+      Object.assign(world, {
+        name: target.name,
+        description: target.description || "",
+        genre: target.genre || "Other",
+        thumbnail: target.thumbnail || "",
+        atmosphere: normalizeAtmosphere(target.atmosphere),
+        objects: JSON.parse(JSON.stringify(Array.isArray(target.objects) ? target.objects : [])),
+        ownerName: account.username,
+        revision: currentRevision + 1,
+        updatedAt: now
+      });
+      await persist();
+      return {
+        id: world.id, name: world.name, description: world.description, ownerName: world.ownerName,
+        genre: world.genre || "Other", objectCount: world.objects.length, thumbnail: world.thumbnail || "",
+        revision: world.revision, publishedAt: world.publishedAt, updatedAt: world.updatedAt
+      };
+    },
     async getPublishedWorld(worldId) {
       if (typeof worldId !== "string" || !/^[0-9a-f-]{36}$/i.test(worldId)) throw new AuthError("world_not_found", 404);
       const db = await load();
@@ -438,6 +521,13 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const now = new Date().toISOString();
       const world = existing || { id: randomUUID(), ownerId: account.id, ownerName: account.username, publishedAt: now };
       const revision = existing ? currentRevision + 1 : 1;
+      if (existing) {
+        const history = Array.isArray(existing.revisionHistory) ? existing.revisionHistory : [];
+        existing.revisionHistory = [snapshotPublishedWorld(existing), ...history]
+          .filter((version, index, list) => list.findIndex((item) => item.revision === version.revision) === index)
+          .sort((a, b) => b.revision - a.revision)
+          .slice(0, MAX_PUBLISHED_WORLD_REVISIONS);
+      }
       Object.assign(world, { name, description, genre, thumbnail, atmosphere, objects, ownerName: account.username, revision, updatedAt: now });
       if (!existing) db.publishedWorlds.push(world);
       await persist();

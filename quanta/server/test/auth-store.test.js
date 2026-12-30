@@ -150,6 +150,77 @@ test("creator published-world listing is authenticated, owner-scoped, and not li
   assert.ok(mine.every((world) => Number.isInteger(world.objectCount) && world.objectCount === 0));
 });
 
+
+test("published world history retains prior versions and restores as a new revision", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-published-history-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const owner = await store.register("HistoryOwner", "a-long-history-password-789");
+  const other = await store.register("HistoryGuest", "a-long-guest-password-789");
+
+  const first = await store.publishWorld(owner.token, {
+    name: "Original Build", description: "First version", genre: "Obby", objects: []
+  });
+  const second = await store.publishWorld(owner.token, {
+    id: first.id, revision: first.revision, name: "Updated Build",
+    description: "Second version", genre: "Racing", objects: []
+  });
+  const third = await store.publishWorld(owner.token, {
+    id: first.id, revision: second.revision, name: "Current Build",
+    description: "Third version", genre: "Adventure", objects: []
+  });
+
+  await assert.rejects(
+    store.listPublishedWorldRevisions(other.token, first.id),
+    (error) => error instanceof AuthError && error.code === "world_not_found" && error.status === 404
+  );
+  await assert.rejects(
+    store.restorePublishedWorldRevision(other.token, first.id, 1, third.revision),
+    (error) => error instanceof AuthError && error.code === "world_not_found" && error.status === 404
+  );
+
+  const history = await store.listPublishedWorldRevisions(owner.token, first.id);
+  assert.deepEqual(history.map((version) => version.revision), [3, 2, 1]);
+  assert.deepEqual(history.map((version) => version.name), ["Current Build", "Updated Build", "Original Build"]);
+  assert.equal(history[0].isCurrent, true);
+  assert.equal(history[1].isCurrent, false);
+
+  await assert.rejects(
+    store.restorePublishedWorldRevision(owner.token, first.id, 1, 2),
+    (error) => error instanceof AuthError && error.code === "world_publish_conflict" && error.status === 409
+  );
+
+  const restored = await store.restorePublishedWorldRevision(owner.token, first.id, 1, third.revision);
+  assert.equal(restored.revision, 4);
+  assert.equal(restored.name, "Original Build");
+  const active = await store.getPublishedWorld(first.id);
+  assert.equal(active.name, "Original Build");
+  assert.equal(active.revision, 4);
+  const afterRestore = await store.listPublishedWorldRevisions(owner.token, first.id);
+  assert.deepEqual(afterRestore.map((version) => version.revision), [4, 3, 2, 1]);
+  assert.equal(afterRestore[0].isCurrent, true);
+});
+
+test("published world history keeps only the latest ten prior revisions", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-published-history-cap-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const owner = await store.register("HistoryCap", "a-long-history-cap-password-789");
+  let world = await store.publishWorld(owner.token, {
+    name: "Version 1", description: "", genre: "Obby", objects: []
+  });
+  for (let revision = 2; revision <= 13; revision += 1) {
+    world = await store.publishWorld(owner.token, {
+      id: world.id, revision: world.revision, name: "Version " + revision,
+      description: "", genre: "Obby", objects: []
+    });
+  }
+  const history = await store.listPublishedWorldRevisions(owner.token, world.id);
+  assert.equal(history.length, 11);
+  assert.equal(history[0].revision, 13);
+  assert.equal(history.at(-1).revision, 3);
+});
+
 test("published world revisions reject stale devices and preserve the newest world", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-publish-revisions-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
