@@ -1656,7 +1656,14 @@ test("failed Build Lab block removal restores the live block and saved snapshot"
 
   assert.deepEqual([...service.rooms.get("remove-rollback").buildBlocks.values()], [block]);
   assert.deepEqual(JSON.parse(validSnapshot).rooms["remove-rollback"].buildBlocks, [block]);
-  assert.equal(await readFile(join(roomDataFilePath, "..", "rooms.json").replace("/rooms.json/../rooms.json", "/rooms.json"), "utf8").catch(() => null), null);
+
+  await rm(roomDataFilePath, { recursive: true, force: true });
+  const secondBlock = { id: "block_rollback02", x: -3, y: 0.45, z: 5, shape: 0, colour: 2 };
+  const savedAgain = waitForMessage(socket, (message) => message.type === "build-block-placed" && message.block.id === secondBlock.id);
+  socket.send(JSON.stringify({ type: "build", action: "place", block: secondBlock }));
+  await savedAgain;
+  const persisted = JSON.parse(await readFile(roomDataFilePath, "utf8"));
+  assert.deepEqual(persisted.rooms["remove-rollback"].buildBlocks, [block, secondBlock]);
 });
 
 test("room-state write queue recovers after a transient filesystem failure", async (t) => {
