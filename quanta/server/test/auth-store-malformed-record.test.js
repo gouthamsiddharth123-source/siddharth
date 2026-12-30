@@ -110,3 +110,29 @@ test("version-one database rejects non-array account friends without discarding 
   );
   assert.equal(await (await import("node:fs/promises")).readFile(filePath, "utf8"), original);
 });
+
+test("version-one database rejects duplicate account identifiers", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-duplicate-account-id-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const base = {
+    id: "duplicate-account-id",
+    salt: "a".repeat(32),
+    passwordHash: "b".repeat(128)
+  };
+  const original = JSON.stringify({
+    version: 1,
+    accounts: {
+      first_user: { ...base, username: "first_user" },
+      second_user: { ...base, username: "second_user" }
+    }
+  });
+  await writeFile(filePath, original, "utf8");
+
+  const store = createAuthStore({ filePath });
+  await assert.rejects(
+    store.login("first_user", "a-long-test-password-123"),
+    (error) => error.message === "invalid_store"
+  );
+  assert.equal(await (await import("node:fs/promises")).readFile(filePath, "utf8"), original);
+});
