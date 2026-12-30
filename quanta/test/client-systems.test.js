@@ -849,6 +849,16 @@ test("multiplayer reconnect delays use bounded jitter and reject invalid attempt
   assert.equal(getReconnectDelay(Number.NaN), null);
 });
 
+test("multiplayer reconnect jitter clamps injected random samples and skips invalid attempts", () => {
+  let calls = 0;
+  const random = (value) => () => { calls += 1; return value; };
+  assert.equal(getReconnectDelay(1, random(-10)), 800);
+  assert.equal(getReconnectDelay(1, random(10)), 1200);
+  const callsBeforeInvalidAttempt = calls;
+  assert.equal(getReconnectDelay(0, random(0.25)), null);
+  assert.equal(calls, callsBeforeInvalidAttempt);
+});
+
 import { createJoinSyncMessage } from "../src/join-sync.js";
 
 test("multiplayer join immediately synchronizes the active player state", () => {
