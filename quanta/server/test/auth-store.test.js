@@ -121,6 +121,33 @@ test("Creator Studio atmosphere settings are normalized on cloud writes", async 
 });
 
 
+test("failed creator draft updates restore the last persisted revision", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-draft-rollback-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath, maxDatabaseFileBytes: 1500 });
+  const account = await store.register("DraftRollback", "a-long-draft-rollback-password-123");
+  const original = { name: "Safe Draft", description: "Persisted version", genre: "Adventure", objects: [] };
+  const saved = await store.saveCreatorProject(account.token, original);
+  const before = await readFile(filePath, "utf8");
+
+  const oversizedObjects = Array.from({ length: 30 }, (_, index) => ({
+    type: "box", name: "Object " + index, x: 0, y: 1, z: 0, scale: 1, color: "#336699"
+  }));
+  await assert.rejects(
+    store.saveCreatorProject(account.token, {
+      ...original, id: saved.id, revision: saved.revision, name: "Unstored Draft", objects: oversizedObjects
+    }),
+    /account database exceeds the size limit/
+  );
+
+  const restored = await store.getCreatorProject(account.token, saved.id);
+  assert.equal(restored.name, "Safe Draft");
+  assert.equal(restored.revision, 1);
+  assert.deepEqual(restored.objects, []);
+  assert.equal(await readFile(filePath, "utf8"), before);
+});
+
 test("cloud draft revisions prevent stale devices from overwriting newer saves", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-draft-revisions-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
