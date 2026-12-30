@@ -451,7 +451,23 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
     cloudProjectId=result.project.id;cloudProjectRevision=result.project.revision;saveProject();
     cloudStatus.textContent='Private cloud draft saved · '+result.project.objectCount+' objects · '+result.project.name;
     await refreshCloudDrafts();
-   }catch(error){if(isAccountContextCurrent(session,base)){if(error.message==='creator_draft_conflict'){await refreshCloudDrafts();cloudStatus.textContent='This draft changed on another device. The latest version is now listed; open it before saving again.'}else cloudStatus.textContent=error.message||'Could not save your cloud draft.'}}
+   }catch(error){if(isAccountContextCurrent(session,base)){if(error.message==='creator_draft_conflict'){
+     const local=snapshot();
+     await refreshCloudDrafts();
+     try{
+      const latestResult=await requestApi('/api/creator-projects/'+encodeURIComponent(cloudProjectId),{method:'GET',base});
+      if(!isAccountContextCurrent(session,base))return;
+      const latest=validateCreatorCloudDraft(latestResult.project);
+      if(!latest)throw new Error('Latest cloud draft is invalid.');
+      const localCount=Array.isArray(local.objects)?local.objects.length:0;
+      const cloudCount=latest.objects.length;
+      const localSummary='Local copy: '+local.name+' · '+localCount+' objects.';
+      const cloudSummary='Cloud copy: '+latest.name+' · '+cloudCount+' objects · v'+latest.revision+'.';
+      cloudStatus.textContent='Save conflict — neither copy was changed. '+localSummary+' '+cloudSummary+' Your local work is still open. Use OPEN CLOUD DRAFT only if you want to replace the editor with the cloud copy.';
+     }catch(compareError){
+      if(isAccountContextCurrent(session,base))cloudStatus.textContent='Save conflict — your local work is still open and unchanged. Could not compare the latest cloud copy: '+(compareError.message||'unknown error')+'. Refresh drafts before retrying.';
+     }
+    }else cloudStatus.textContent=error.message||'Could not save your cloud draft.'}}
    finally{setCloudActionsBusy(false);cloudOperationGate.release()}
   }
   async function openCloudDraft(){
