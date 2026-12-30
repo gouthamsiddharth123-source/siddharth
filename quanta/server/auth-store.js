@@ -370,8 +370,9 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     },
     async requestFriend(token, username) {
       return serializeAccountMutation(async () => {
+      const now = clock();
       const session = sessions.get(token);
-      if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (!session || session.expiresAt <= now) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof username !== "string" || !USERNAME_PATTERN.test(username)) throw new AuthError("invalid_username");
       const db = await load();
       const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
@@ -388,7 +389,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const targetPending = db.friendRequests.filter((item) => item.fromId === target.id || item.toId === target.id).length;
       if (accountPending >= MAX_PENDING_FRIEND_REQUESTS_PER_ACCOUNT || targetPending >= MAX_PENDING_FRIEND_REQUESTS_PER_ACCOUNT) throw new AuthError("friend_request_limit", 429);
       if (db.friendRequests.length >= MAX_PENDING_FRIEND_REQUESTS_TOTAL) throw new AuthError("friend_request_storage_full", 503);
-      const request = { id: randomUUID(), fromId: account.id, toId: target.id, createdAt: new Date(clock()).toISOString() };
+      const request = { id: randomUUID(), fromId: account.id, toId: target.id, createdAt: new Date(now).toISOString() };
       db.friendRequests.push(request);
       await persistWithRollback(() => {
         db.friendRequests = db.friendRequests.filter((item) => item.id !== request.id);
