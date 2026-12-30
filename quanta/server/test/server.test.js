@@ -1931,5 +1931,9 @@ test("WebSocket clients are disconnected and cleaned up after exceeding the mess
   const [code, reason] = await closed;
   assert.equal(code, 1008);
   assert.equal(reason.toString(), "rate limit");
+  const cleanupDeadline = Date.now() + 1000;
+  while (service.clients.size !== 0 && Date.now() < cleanupDeadline) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
   assert.equal(service.clients.size, 0);
 });
