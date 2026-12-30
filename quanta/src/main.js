@@ -653,7 +653,7 @@ if(mobile){
 }
 /* QUANTA CAMERA ZOOM v1: desktop wheel and keyboard adjust third-person distance. */
 renderer.domElement.addEventListener('wheel',e=>{if(!active)return;e.preventDefault();cameraDistance=THREE.MathUtils.clamp(cameraDistance+Math.sign(e.deltaY)*.9,5,17)},{passive:false});
-document.querySelectorAll('[data-key]').forEach(b=>{let k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);if(k===' ')tryJump();else keys[k]=true});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>{if(k!==' ')keys[k]=false}))});
+document.querySelectorAll('[data-key]').forEach(b=>{let k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);if(k===' ')tryJump();else keys[k]=true});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
 const worldData=[['Crystal Islands','ADVENTURE'],['Neon City','ROLEPLAY'],['Sky Racers','RACING'],['Wild Frontier','SURVIVAL'],['Dungeon Run','ACTION'],['Ocean Quest','EXPLORATION'],['Star Arena','COMPETITIVE'],['Build Lab','CREATION']];
 const worlds=document.querySelector('#worlds'),playBtn=document.querySelector('#playBtn');
 /* QUANTA WORLD HISTORY v1: local play counts and a one-tap continue shortcut. */
