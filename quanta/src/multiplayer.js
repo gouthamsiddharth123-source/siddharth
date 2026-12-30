@@ -289,14 +289,15 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
       connection.addEventListener("message", (event) => { if (socket !== connection) return;
         let message;
         try { message = JSON.parse(event.data); } catch { return; }
+        if (!message || typeof message !== "object" || Array.isArray(message)) return;
         if (message.type === "joined") {
           if (joinTimeout) { clearTimeout(joinTimeout); joinTimeout = null; }
           joined = true;
           reconnectAttempts = 0;
           joinedRoomName = message.room;
           selfId = message.selfId;
-          for (const player of message.players || []) addRemote(player);
-          for (const racer of message.racePlayers || []) addRemoteRacer(racer);
+          for (const player of Array.isArray(message.players) ? message.players : []) addRemote(player);
+          for (const racer of Array.isArray(message.racePlayers) ? message.racePlayers : []) addRemoteRacer(racer);
           onObjectiveSnapshot(Array.isArray(message.objectives) ? message.objectives.filter((key) => typeof key === "string") : []);
           onBuildSnapshot(Array.isArray(message.buildBlocks) ? message.buildBlocks : []);
           status.textContent = "ONLINE · " + message.room;
