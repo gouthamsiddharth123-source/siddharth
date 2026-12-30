@@ -1703,6 +1703,60 @@ test("simultaneous room updates are serialized and both survive restart", async 
   assert.deepEqual(new Set(welcome.objectives), new Set([keyOne, keyTwo]));
 });
 
+test("concurrent Build Lab edits to the same block keep runtime and persisted state aligned", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-build-conflict-"));
+  const roomDataFilePath = join(directory, "rooms.json");
+  const authFilePath = join(directory, "accounts.json");
+  let service = createMultiplayerServer({ roomDataFilePath, authFilePath });
+  let address = await service.listen();
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const first = await connect(url);
+  const second = await connect(url);
+  t.after(async () => {
+    first.close();
+    second.close();
+    await service.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const joinFirst = waitForMessage(first, (message) => message.type === "joined");
+  first.send(JSON.stringify({ type: "join", room: "build-conflict", name: "Builder A" }));
+  await joinFirst;
+  const joinSecond = waitForMessage(second, (message) => message.type === "joined");
+  second.send(JSON.stringify({ type: "join", room: "build-conflict", name: "Builder B" }));
+  await joinSecond;
+
+  const blockA = { id: "block_shared01", x: 2, y: 0.45, z: 3, shape: 0, colour: 1 };
+  const blockB = { ...blockA, x: 8, z: -4, colour: 4 };
+  const firstSawBoth = Promise.all([
+    waitForMessage(first, (message) => message.type === "build-block-placed" && message.block?.x === blockA.x),
+    waitForMessage(first, (message) => message.type === "build-block-placed" && message.block?.x === blockB.x)
+  ]);
+  const secondSawBoth = Promise.all([
+    waitForMessage(second, (message) => message.type === "build-block-placed" && message.block?.x === blockA.x),
+    waitForMessage(second, (message) => message.type === "build-block-placed" && message.block?.x === blockB.x)
+  ]);
+  first.send(JSON.stringify({ type: "build", action: "place", block: blockA }));
+  second.send(JSON.stringify({ type: "build", action: "place", block: blockB }));
+  await Promise.all([firstSawBoth, secondSawBoth]);
+
+  const runtimeBlock = service.rooms.get("build-conflict").buildBlocks.get(blockA.id);
+  assert.ok(runtimeBlock);
+  const persisted = JSON.parse(await readFile(roomDataFilePath, "utf8"));
+  assert.deepEqual(persisted.rooms["build-conflict"].buildBlocks, [runtimeBlock]);
+
+  first.close();
+  second.close();
+  await service.close();
+  service = createMultiplayerServer({ roomDataFilePath, authFilePath });
+  address = await service.listen();
+  const returning = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => returning.close());
+  const restored = waitForMessage(returning, (message) => message.type === "joined");
+  returning.send(JSON.stringify({ type: "join", room: "build-conflict", name: "Returning Builder" }));
+  const welcome = await restored;
+  assert.deepEqual(welcome.buildBlocks, [runtimeBlock]);
+});
+
 test("explicitly leaving a room removes race state and notifies observers", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
