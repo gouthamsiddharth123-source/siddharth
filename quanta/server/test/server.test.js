@@ -1582,6 +1582,32 @@ test("room-state storage rejects files above its configured size limit", async (
   await rm(directory, { recursive: true, force: true });
 });
 
+test("room-state writes reject oversized snapshots without replacing the last valid save", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-write-limit-"));
+  const roomDataFilePath = join(directory, "rooms.json");
+  const authFilePath = join(directory, "accounts.json");
+  const objectives = Array.from({ length: 4 }, (_, index) => "objective:" + String(index) + "a".repeat(52));
+  const initial = JSON.stringify({ version: 1, rooms: { "bounded-room": { objectives, buildBlocks: [] } } });
+  assert.ok(Buffer.byteLength(initial, "utf8") < 360);
+  await writeFile(roomDataFilePath, initial, "utf8");
+
+  const service = createMultiplayerServer({ roomDataFilePath, authFilePath, maxRoomStateFileBytes: 360 });
+  const address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "bounded-room", name: "Size Tester" }));
+  await joined;
+
+  const rejected = waitForMessage(socket, (message) => message.type === "error" && message.code === "room_state_save_failed");
+  socket.send(JSON.stringify({ type: "objective", action: "collect", key: "objective:overflow" }));
+  await rejected;
+
+  assert.deepEqual([...service.rooms.get("bounded-room").objectives], objectives);
+  assert.equal(await readFile(roomDataFilePath, "utf8"), initial);
+});
+
 test("room-state storage rejects more than 500 saved room entries", async () => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-room-count-"));
   const roomDataFilePath = join(directory, "rooms.json");
