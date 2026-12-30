@@ -55,6 +55,28 @@ test("account registration validates usernames and passwords and prevents duplic
 
 
 
+
+
+test("auth store prunes expired sessions and enforces an active session limit", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-session-cap-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath, maxSessions: 1, sessionTtlMs: 25 });
+  const first = await store.register("SessionFirst", "a-long-first-session-password-123");
+  await assert.rejects(store.login("SessionFirst", "a-long-first-session-password-123"), (error) =>
+    error instanceof AuthError && error.code === "session_capacity" && error.status === 503
+  );
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  const renewed = await store.login("SessionFirst", "a-long-first-session-password-123");
+  assert.equal(renewed.username, first.username);
+  assert.notEqual(renewed.token, first.token);
+});
+
+test("auth store validates the configured active session limit", () => {
+  assert.throws(() => createAuthStore({ maxSessions: 0 }), RangeError);
+  assert.throws(() => createAuthStore({ maxSessions: 1.5 }), RangeError);
+});
+
 test("login uses a generic credential failure for unknown users and bounds password input", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-login-hardening-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
