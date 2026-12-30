@@ -1,7 +1,14 @@
 const DEFAULT_HISTORY_LIMIT = 50;
 
 function cloneState(state) {
-  return JSON.parse(JSON.stringify(state));
+  try {
+    const serialized = JSON.stringify(state);
+    if (typeof serialized !== "string") return null;
+    const copy = JSON.parse(serialized);
+    return copy && typeof copy === "object" && !Array.isArray(copy) ? copy : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -17,6 +24,7 @@ export function createHistory(limit = DEFAULT_HISTORY_LIMIT) {
   return {
     record(state) {
       const copy = cloneState(state);
+      if (!copy) return false;
       const previous = past[past.length - 1];
       if (previous && JSON.stringify(previous) === JSON.stringify(copy)) return false;
       past.push(copy);
@@ -26,12 +34,16 @@ export function createHistory(limit = DEFAULT_HISTORY_LIMIT) {
     },
     undo(currentState) {
       if (!past.length) return null;
-      future.push(cloneState(currentState));
+      const currentCopy = cloneState(currentState);
+      if (!currentCopy) return null;
+      future.push(currentCopy);
       return cloneState(past.pop());
     },
     redo(currentState) {
       if (!future.length) return null;
-      past.push(cloneState(currentState));
+      const currentCopy = cloneState(currentState);
+      if (!currentCopy) return null;
+      past.push(currentCopy);
       if (past.length > maxEntries) past.shift();
       return cloneState(future.pop());
     },
