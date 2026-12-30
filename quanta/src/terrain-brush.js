@@ -87,25 +87,31 @@ export function expandTerrainBrushCells(path, radius = 0, {
 export function computeTerrainCornerHeights(tiles) {
   if (!Array.isArray(tiles)) return [];
   const lookup = new Map();
-  for (const tile of tiles) {
-    if (!tile || ![tile.x, tile.z, tile.y].every(Number.isFinite)) continue;
-    lookup.set(Math.round(tile.x) + "," + Math.round(tile.z), tile);
+  const validTiles = tiles.filter(tile => tile && [tile.x, tile.z, tile.y].every(Number.isFinite));
+  for (const tile of validTiles) {
+    const key = Math.round(tile.x) + "," + Math.round(tile.z);
+    if (!lookup.has(key)) lookup.set(key, []);
+    lookup.get(key).push(tile);
   }
-  const averageAt = cells => {
+  const averageAt = (cells, referenceY) => {
     const heights = cells.map(([x, z]) => lookup.get(x + "," + z))
-      .filter(Boolean).map(tile => tile.y + 0.5);
+      .filter(Boolean)
+      .map(stack => stack.reduce((nearest, tile) =>
+        Math.abs(tile.y - referenceY) < Math.abs(nearest.y - referenceY) ? tile : nearest
+      ).y + 0.5);
     return heights.length ? heights.reduce((sum, height) => sum + height, 0) / heights.length : null;
   };
-  return [...lookup.values()].map(tile => {
+  return validTiles.map(tile => {
     const x = Math.round(tile.x);
     const z = Math.round(tile.z);
     const centerHeight = tile.y + 0.5;
     const corner = (sx, sz) => averageAt([
       [x, z], [x + sx, z], [x, z + sz], [x + sx, z + sz]
-    ]) ?? centerHeight;
+    ], tile.y) ?? centerHeight;
     return {
       x: tile.x,
       z: tile.z,
+      y: tile.y,
       negativeXNegativeZ: corner(-1, -1),
       positiveXNegativeZ: corner(1, -1),
       negativeXPositiveZ: corner(-1, 1),
@@ -113,7 +119,6 @@ export function computeTerrainCornerHeights(tiles) {
     };
   });
 }
-
 
 /**
  * Calculate bounded sculpt edits for existing terrain tiles.
