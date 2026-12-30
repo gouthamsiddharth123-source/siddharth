@@ -47,7 +47,7 @@ test("remote actor collections reject non-arrays, self entries and duplicate IDs
 });
 
 test("remote display names are sanitized consistently when they change in a live room", () => {
-  assert.equal(normalizeRemoteName("<Pilot>\\u0000"), "Pilot");
+  assert.equal(normalizeRemoteName("<Pilot>\u0000"), "Pilot");
   assert.equal(normalizeRemoteName("  "), "Guest");
   assert.equal(normalizeRemoteName("R".repeat(80)), "R".repeat(20));
   assert.equal(normalizeRemoteName(null, "Racer"), "Racer");
