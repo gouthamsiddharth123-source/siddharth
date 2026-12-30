@@ -30,6 +30,77 @@ async function connect(url) {
   return socket;
 }
 
+test("multiplayer heartbeat interval rejects invalid values", () => {
+  assert.throws(() => createMultiplayerServer({ heartbeatIntervalMs: 0 }), {
+    name: "RangeError",
+    message: "heartbeatIntervalMs must be an integer of at least 10"
+  });
+  assert.throws(() => createMultiplayerServer({ heartbeatIntervalMs: 9 }), RangeError);
+  assert.throws(() => createMultiplayerServer({ heartbeatIntervalMs: 10.5 }), RangeError);
+});
+
+test("multiplayer heartbeat keeps responsive clients connected", async (t) => {
+  const service = createMultiplayerServer({ heartbeatIntervalMs: 20 });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "heartbeat-responsive", name: "Responsive Client" }));
+  await joined;
+
+  const serverClient = [...service.clients][0];
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      serverClient.socket.off("pong", onPong);
+      reject(new Error("responsive client did not answer the heartbeat"));
+    }, 1000);
+    function onPong() {
+      clearTimeout(timeout);
+      resolve();
+    }
+    serverClient.socket.once("pong", onPong);
+  });
+
+  assert.equal(serverClient.alive, true);
+  assert.equal(service.clients.size, 1);
+  assert.equal(service.rooms.get("heartbeat-responsive").size, 1);
+});
+
+test("multiplayer heartbeat terminates stale clients and removes their room", async (t) => {
+  const service = createMultiplayerServer({ heartbeatIntervalMs: 20 });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "heartbeat-stale", name: "Unresponsive Client" }));
+  await joined;
+
+  const serverClient = [...service.clients][0];
+  serverClient.socket.ping = () => {};
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      socket.off("close", onClose);
+      reject(new Error("stale client was not terminated by the heartbeat"));
+    }, 1000);
+    function onClose() {
+      clearTimeout(timeout);
+      resolve();
+    }
+    socket.once("close", onClose);
+  });
+
+  const cleanupDeadline = Date.now() + 1000;
+  while (service.clients.size !== 0 && Date.now() < cleanupDeadline) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(service.clients.size, 0);
+  assert.equal(service.rooms.has("heartbeat-stale"), false);
+});
+
 test("health endpoint reports service state", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
