@@ -71,6 +71,8 @@ test("session issuance uses one consistent clock reading", async (t) => {
 
   const account = await store.register("ClockSample", "a-long-clock-sample-password-123");
   assert.equal(clockCalls, 1);
+  const persisted = JSON.parse(await readFile(join(directory, "accounts.json"), "utf8"));
+  assert.equal(persisted.accounts.clocksample.createdAt, new Date(1_800_000_000_100).toISOString());
   assert.equal((await store.getAccount(account.token)).username, "ClockSample");
   assert.equal(clockCalls, 2);
 });
