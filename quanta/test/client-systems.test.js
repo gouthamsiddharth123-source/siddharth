@@ -787,3 +787,17 @@ test("avatar accessory motion is distinct, subtle, and safe for invalid phases",
   assert.deepEqual(getAvatarAccessoryMotionPose(Number.NaN, "🐱"), { tailYaw: 0, tentacleSway: 0 });
   assert.ok(Number.isFinite(getAvatarAccessoryMotionPose(100000, "🦖").tailYaw));
 });
+
+
+import { getCameraOcclusionDistance } from "../src/camera-occlusion.js";
+
+test("camera occlusion retracts immediately and recovers smoothly", () => {
+  assert.equal(getCameraOcclusionDistance(9, 4, 1 / 60), 4);
+  const recovering = getCameraOcclusionDistance(4, 9, 1 / 60);
+  assert.ok(recovering > 4 && recovering < 9);
+  assert.equal(getCameraOcclusionDistance(4, 9, 0), 4);
+  assert.equal(getCameraOcclusionDistance(9, 4, 0.1), 4);
+  assert.ok(getCameraOcclusionDistance(4, 9, 1) < 9);
+  assert.equal(getCameraOcclusionDistance(Number.NaN, Number.NaN, Number.NaN), 1.35);
+  assert.equal(getCameraOcclusionDistance(4, 9, 0.1, Number.NaN), getCameraOcclusionDistance(4, 9, 0.1, 3.5));
+});

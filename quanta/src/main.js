@@ -8,6 +8,7 @@ import { getDeviceRenderProfile } from './device-performance.js';
 import { getJoystickDirections } from './mobile-joystick.js';
 import { getCameraDragDelta } from './mobile-camera.js';
 import { getFollowCameraBlend } from './camera-follow.js';
+import { getCameraOcclusionDistance } from './camera-occlusion.js';
 import { getAvatarMotionPose, getAvatarLandingPose, getAvatarMotionStyle, getAvatarIdlePose, getAvatarAirPose, getAvatarAccessoryMotionPose } from './avatar-motion.js';
 const root=document.querySelector('#world'), hero=document.querySelector('#hero'),bottom=document.querySelector('#bottom'),hud=document.querySelector('#hud'),mobile=document.querySelector('#mobileControls');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x8ab8d0);scene.fog=new THREE.FogExp2(0x9bc4d2,.009);
@@ -696,7 +697,7 @@ addEventListener('keydown',e=>{if(e.key.toLowerCase()==='m'&&!e.repeat&&!/input|
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;touchSprint=false});
 
 /* QUANTA CAMERA OCCLUSION v1: keep the follow camera outside nearby world geometry. */
-const cameraRaycaster=new THREE.Raycaster();let cameraProbeTimer=0,cameraSafeDistance=9;
+const cameraRaycaster=new THREE.Raycaster();let cameraProbeTimer=0,cameraSafeDistance=9,cameraResolvedDistance=9;
 function activeCameraWorld(){return [crystalWorld,neonWorld,racerWorld,frontierWorld,dungeonWorld,oceanWorld,arenaWorld,buildWorld][selectedWorld]||crystalWorld}
 function resolveCameraTarget(focus,desired,dt){
  const offset=desired.clone().sub(focus),distance=offset.length();
@@ -709,7 +710,8 @@ function resolveCameraTarget(focus,desired,dt){
   const hits=cameraRaycaster.intersectObject(activeCameraWorld(),true);
   cameraSafeDistance=hits.length?Math.max(1.35,hits[0].distance-.5):distance;
  }
- const safe=Math.min(distance,cameraSafeDistance);
+ cameraResolvedDistance=getCameraOcclusionDistance(cameraResolvedDistance,cameraSafeDistance,dt);
+ const safe=Math.min(distance,cameraResolvedDistance);
  return focus.clone().add(offset.normalize().multiplyScalar(safe));
 }
 camera.lookAt(0,2,-10);const clock=new THREE.Clock();
