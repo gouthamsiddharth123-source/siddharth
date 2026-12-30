@@ -45,7 +45,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  document.body.appendChild(panel);
  const $=s=>panel.querySelector(s),stage=$('#qsStage'),status=$('#qsStatus'),projectInfo=$('#qsProjectInfo'),nameInput=$('#qsProjectName'),descriptionInput=$('#qsDescription'),genreInput=$('#qsGenre'),projectSelect=$('#qsSavedProjects'),objectList=$('#qsObjectList'),objectCount=$('#qsObjectCount');
  const inspectorInputs=[$('#qsObjectName'),$('#qsX'),$('#qsY'),$('#qsZ'),$('#qsScale'),$('#qsRotationY')];
- let publishedWorldId=null,cloudProjectId=null;
+ let publishedWorldId=null,cloudProjectId=null,cloudDraftRefreshVersion=0;
  const showcaseCard=$('#qsShowcaseList').parentElement;
  const apiField=document.createElement('div');apiField.className='qs-field';const apiLabel=document.createElement('label');apiLabel.textContent='ACCOUNT SERVER ORIGIN';const apiInput=document.createElement('input');apiInput.type='url';apiInput.value=localStorage.getItem('quanta_account_api_v1')||'http://localhost:8787';apiInput.placeholder='https://your-quanta-server.example';apiField.append(apiLabel,apiInput);
  const onlineActions=document.createElement('div');onlineActions.className='qs-toolbar';const publishOnlineButton=document.createElement('button');publishOnlineButton.type='button';publishOnlineButton.textContent='PUBLISH ONLINE';publishOnlineButton.className='qs-primary';const refreshOnlineButton=document.createElement('button');refreshOnlineButton.type='button';refreshOnlineButton.textContent='REFRESH ONLINE';const unpublishOnlineButton=document.createElement('button');unpublishOnlineButton.type='button';unpublishOnlineButton.textContent='UNPUBLISH';unpublishOnlineButton.className='qs-danger';unpublishOnlineButton.disabled=true;onlineActions.append(publishOnlineButton,refreshOnlineButton,unpublishOnlineButton);
@@ -295,21 +295,21 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
     });
     onlineCatalog.append(b);
    });
-  }catch(error){onlineCatalog.textContent='Online catalog unavailable: '+(error.message||'check the server origin and CORS settings')}
- }
- async function refreshCloudDrafts(){
-  const session=getSession();
+  }catch(error){onlineCatalog.textContent='Online catalog unavailable: '+(error.message||'check the server orig async function refreshCloudDrafts(){
+  const session=getSession(),requestVersion=++cloudDraftRefreshVersion,base=apiInput.value.trim();
   cloudProjectSelect.replaceChildren();
   if(!session||typeof session.token!=='string'){const option=document.createElement('option');option.value='';option.textContent='Sign in to see cloud drafts';cloudProjectSelect.append(option);cloudStatus.textContent='Sign in from Avatar Studio to use private cloud drafts.';return}
   cloudStatus.textContent='Loading your private drafts…';
+  const isCurrent=()=>requestVersion===cloudDraftRefreshVersion&&getSession()?.token===session.token&&apiInput.value.trim()===base;
   try{
-   const result=await requestApi('/api/creator-projects',{method:'GET',base:apiInput.value.trim()});
+   const result=await requestApi('/api/creator-projects',{method:'GET',base});
+   if(!isCurrent())return;
    const projects=Array.isArray(result.projects)?result.projects:[];
    if(!projects.length){const option=document.createElement('option');option.value='';option.textContent='No cloud drafts yet';cloudProjectSelect.append(option)}
    else projects.forEach(project=>{const option=document.createElement('option');option.value=project.id;option.textContent=project.name+' · '+project.objectCount+' objects';cloudProjectSelect.append(option)});
    if(cloudProjectId&&projects.some(project=>project.id===cloudProjectId))cloudProjectSelect.value=cloudProjectId;
    cloudStatus.textContent=projects.length+' private draft'+(projects.length===1?'':'s')+' saved to your account.';
-  }catch(error){const option=document.createElement('option');option.value='';option.textContent='Cloud drafts unavailable';cloudProjectSelect.append(option);cloudStatus.textContent=error.message||'Could not load cloud drafts.'}
+  }catch(error){if(!isCurrent())return;const option=document.createElement('option');option.value='';option.textContent='Cloud drafts unavailable';cloudProjectSelect.append(option);cloudStatus.textContent=error.message||'Could not load cloud drafts.'}
  }
  async function saveCloudDraft(){
   const session=getSession();
