@@ -11,6 +11,7 @@ import { consumeActionRateLimit } from "./action-rate-limit.js";
 import { isMovementWithinAllowance } from "./movement-validation.js";
 import { isRaceStateAllowed } from "./race-validation.js";
 import { removeClientFromRoom } from "./room-membership.js";
+import { cleanupDisconnectedClient } from "./connection-cleanup.js";
 import { getRoomJoinRejection } from "./room-join-policy.js";
 import { getExistingRoomForRejoin } from "./room-rejoin.js";
 
@@ -500,8 +501,9 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       }
       }).catch(() => { if (client.connected) send(socket, { type: "error", code: "server_error" }); }).finally(() => { pendingMessages -= 1; });
     });
-    socket.on("close", () => { client.connected = false; leaveRoom(client); clients.delete(client); });
-    socket.on("error", () => { client.connected = false; leaveRoom(client); clients.delete(client); });
+    const cleanupConnection = () => cleanupDisconnectedClient(clients, rooms, client, (peer, message) => send(peer.socket, message));
+    socket.on("close", cleanupConnection);
+    socket.on("error", cleanupConnection);
   });
 
   let heartbeatWork = Promise.resolve();
