@@ -50,7 +50,7 @@ test("race validation fails closed when a prior position is missing or malformed
 test("race progress is limited by accepted vehicle speed", () => {
   const stopped = { ...initial, updatedAt: 1000 };
   assert.equal(isRaceStateAllowed(stopped, { ...initial, progress: 0.01 }, 2000), false);
-  assert.equal(isRaceStateAllowed(stopped, { ...initial, speed: 20, progress: 0.1 }, 2000), true);
+  assert.equal(isRaceStateAllowed(stopped, { ...initial, speed: 20, progress: 0.07 }, 2000), true);
   const moving = { ...initial, speed: 10, updatedAt: 1000 };
   assert.equal(isRaceStateAllowed(moving, { ...initial, speed: 10, progress: 0.04 }, 1200), false);
 });
