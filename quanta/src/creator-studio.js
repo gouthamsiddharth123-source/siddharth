@@ -77,7 +77,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  const playControls=document.createElement('div');playControls.className='qs-play-controls';playControls.innerHTML='<div class="qs-play-pad"><button type="button" data-play-key="w" aria-label="Move forward">▲</button><button type="button" data-play-key="a" aria-label="Move left">◀</button><button type="button" data-play-key="s" aria-label="Move backward">▼</button><button type="button" data-play-key="d" aria-label="Move right">▶</button></div><div class="qs-play-actions"><div class="qs-play-camera"><button type="button" class="qs-play-zoom" data-play-action="zoom-in" aria-label="Zoom camera in">+</button><button type="button" class="qs-play-zoom" data-play-action="zoom-out" aria-label="Zoom camera out">−</button></div><button type="button" class="qs-play-respawn" data-play-action="respawn">RESPAWN</button><button type="button" class="qs-play-jump" data-play-key="jump">JUMP</button></div>';
  stage.append(playControls);
  const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),center=new THREE.Vector3(0,1,0);
- let yaw=.72,pitch=.62,distance=18,open=false,frameRequest=0,activeProjectId=null,selected=null,selectedObjects=new Set(),pointerDown=null,moveState=null,snapEnabled=true,moveAxis='xz',playMode=false,playYaw=0,playPitch=.12,playCameraDistance=7,playVelocity=0,playGrounded=true,playCheckpoint={x:0,y:0,z:8},playCheckpointId='',playStarsCollected=0,playStarTotal=0,playKeysCollected=0,playKeyTotal=0,playDoorHintId='',playComplete=false,playGoalPrompted=false,playStartedAt=0,playProjectId='',playBestTime=null,lastPlayHudAt=0,playHazardCooldown=0,clipboardDescriptors=[],terrainMode=false,terrainLastCell=null,terrainStrokeBaseline=null,terrainStrokeAdded=0;
+ let yaw=.72,pitch=.62,distance=18,open=false,frameRequest=0,activeProjectId=null,selected=null,selectedObjects=new Set(),pointerDown=null,moveState=null,snapEnabled=true,moveAxis='xz',playMode=false,playYaw=0,playPitch=.12,playCameraDistance=7,playVelocity=0,playGrounded=true,playCheckpoint={x:0,y:0,z:8},playCheckpointId='',playStarsCollected=0,playStarTotal=0,playKeysCollected=0,playKeyTotal=0,playDoorHintId='',playComplete=false,playGoalPrompted=false,playStartedAt=0,playProjectId='',playBestTime=null,lastPlayHudAt=0,playHazardCooldown=0,clipboardDescriptors=[],terrainMode=false,terrainLastCell=null,terrainStrokeBaseline=null,terrainStrokeAdded=0,terrainStrokeChanged=false;
  const playKeys={},clock=new THREE.Clock();
  const markerTypes=new Set(['spawn','checkpoint','star','key','goal','hazard']);
  const playHint=stage.querySelector('.qs-stage-hint');
@@ -386,7 +386,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
    const exists=objects.some(mesh=>mesh.userData.terrainTile&&Math.abs(mesh.position.x-x)<.001&&Math.abs(mesh.position.z-z)<.001&&Math.abs(mesh.position.y-y)<.001);
    if(exists)return false;
    const item={id:makeId(),type:'box',name:'Terrain Tile',x,y,z,scale:.8,color:$('#qsTerrainMaterial').value};
-   const mesh=makeMesh(item);mesh.userData.terrainTile=true;objectsRoot.add(mesh);objects.push(mesh);terrainStrokeAdded++;return true;
+   const mesh=makeMesh(item);mesh.userData.terrainTile=true;objectsRoot.add(mesh);objects.push(mesh);terrainStrokeAdded++;terrainStrokeChanged=true;return true;
   };
   const paintTerrainAt=event=>{
    const point=groundHit(event,0);if(!point)return;
@@ -403,7 +403,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
      const changes=sculptTerrainHeights(tiles,center,Math.max(1,radius),mode,.22);
      for(const change of changes){
       const mesh=objects.find(item=>item.userData.terrainTile&&Math.abs(item.position.x-change.x)<.001&&Math.abs(item.position.z-change.z)<.001);
-      if(mesh){mesh.position.y=change.y;const tile=tiles.find(item=>item.x===change.x&&item.z===change.z);if(tile)tile.y=change.y;}
+      if(mesh&&Math.abs(mesh.position.y-change.y)>.0001){mesh.position.y=change.y;terrainStrokeChanged=true;const tile=tiles.find(item=>item.x===change.x&&item.z===change.z);if(tile)tile.y=change.y;}
      }
     }
    }
@@ -412,13 +412,13 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
   const terrainRadius=$('#qsTerrainRadius'),terrainRadiusValue=$('#qsTerrainRadiusValue');terrainRadius.addEventListener('input',()=>{terrainRadiusValue.textContent=terrainRadius.value;});
   const finishTerrainStroke=()=>{
    suppressHistory=false;
-   if(terrainStrokeBaseline&&(terrainStrokeAdded||$('#qsTerrainMode').value!=='paint')){recordHistoryState(terrainStrokeBaseline);renderInspector();setStatus($('#qsTerrainMode').value==='paint'?'Painted '+terrainStrokeAdded+' terrain tile'+(terrainStrokeAdded===1?'':'s')+'. Undo once to remove this brush stroke.':'Terrain '+$('#qsTerrainMode').value+' stroke complete. Undo once to reverse it.')}
-   terrainStrokeBaseline=null;terrainLastCell=null;terrainStrokeAdded=0;
+   if(terrainStrokeBaseline&&terrainStrokeChanged){recordHistoryState(terrainStrokeBaseline);renderInspector();setStatus($('#qsTerrainMode').value==='paint'?'Painted '+terrainStrokeAdded+' terrain tile'+(terrainStrokeAdded===1?'':'s')+'. Undo once to remove this brush stroke.':'Terrain '+$('#qsTerrainMode').value+' stroke complete. Undo once to reverse it.')}
+   terrainStrokeBaseline=null;terrainLastCell=null;terrainStrokeAdded=0;terrainStrokeChanged=false;
   };
   renderer.domElement.addEventListener('pointerdown',event=>{
    if(playMode){pointerDown={x:event.clientX,y:event.clientY,moved:false,mode:'playLook'};renderer.domElement.setPointerCapture(event.pointerId);return}
    if(terrainMode){
-    terrainStrokeBaseline=historySnapshot();terrainStrokeAdded=0;terrainLastCell=null;suppressHistory=true;
+    terrainStrokeBaseline=historySnapshot();terrainStrokeAdded=0;terrainStrokeChanged=false;terrainLastCell=null;suppressHistory=true;
     paintTerrainAt(event);pointerDown={x:event.clientX,y:event.clientY,moved:false,mode:'terrain'};
     renderer.domElement.setPointerCapture(event.pointerId);return;
    }
