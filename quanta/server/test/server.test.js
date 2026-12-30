@@ -150,6 +150,30 @@ test("API rate limiting caps repeated requests from one client address", async (
   assert.deepEqual(await lastResponse.json(), { error: "rate_limited" });
 });
 
+test("API rate-limit window resets at exactly 60 seconds", async (t) => {
+  let currentTime = 1000;
+  const service = createMultiplayerServer({ clock: () => currentTime });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `http://127.0.0.1:${address.port}/api/profile`;
+  const request = () => fetch(url, { headers: { connection: "close" } });
+
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const response = await request();
+    assert.equal(response.status, 401);
+    await response.body?.cancel();
+  }
+
+  currentTime = 60999;
+  const stillLimited = await request();
+  assert.equal(stillLimited.status, 429);
+  await stillLimited.body?.cancel();
+
+  currentTime = 61000;
+  const reset = await request();
+  assert.equal(reset.status, 401);
+});
+
 test("server rejects WebSocket upgrades from untrusted browser origins", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
