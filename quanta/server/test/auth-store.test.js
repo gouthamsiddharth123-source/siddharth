@@ -21,6 +21,26 @@ test("registered accounts can save and restore cloud profiles after a server res
   assert.equal(await restartedStore.getAccount(login.token).then((account) => account.username), "Pilot_One");
 });
 
+test("corrupt account database recovers from its last verified backup", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-auth-backup-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+  const created = await store.register("BackupPilot", "a-long-backup-password-123");
+  const profile = { displayName: "Backup Pilot", xp: 245, worldsCleared: [1, 3] };
+  await store.saveProfile(created.token, profile);
+
+  const backup = await readFile(filePath + ".bak", "utf8");
+  assert.ok(JSON.parse(backup).accounts);
+  await writeFile(filePath, "{corrupted primary database", "utf8");
+
+  const recoveredStore = createAuthStore({ filePath });
+  const login = await recoveredStore.login("backuppilot", "a-long-backup-password-123");
+  assert.equal(login.username, "BackupPilot");
+  assert.deepEqual(await recoveredStore.getProfile(login.token), profile);
+  assert.deepEqual(JSON.parse(await readFile(filePath, "utf8")).accounts, JSON.parse(backup).accounts);
+});
+
 test("account registration validates usernames and passwords and prevents duplicates", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-auth-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
