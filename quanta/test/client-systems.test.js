@@ -7,7 +7,7 @@ import { normalizePlaytestStats, updatePlaytestStats } from "../src/creator-prog
 import { createHistory } from "../src/creator-history.js";
 import { createPastedDescriptor } from "../src/creator-clipboard.js";
 import { clampGroupTranslation } from "../src/creator-selection.js";
-import { traceTerrainCells, expandTerrainBrushCells, sculptTerrainHeights } from "../src/terrain-brush.js";
+import { traceTerrainCells, expandTerrainBrushCells, sculptTerrainHeights, computeTerrainCornerHeights } from "../src/terrain-brush.js";
 import { normalizeAtmosphere, ATMOSPHERE_PRESETS } from "../src/creator-atmosphere.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
@@ -310,6 +310,33 @@ test("terrain brush radius respects world bounds, output limits, and invalid siz
   assert.equal(expandTerrainBrushCells([{ x: 0, z: 0 }], 3, { maxCells: 4 }).length, 4);
   assert.deepEqual(expandTerrainBrushCells([{ x: 0, z: 0 }], 7), []);
   assert.deepEqual(expandTerrainBrushCells(null, 1), []);
+});
+
+
+test("terrain corner blending shares matching heights across adjacent tiles", () => {
+  const corners = computeTerrainCornerHeights([
+    { x: 0, z: 0, y: 1 },
+    { x: 1, z: 0, y: 3 },
+    { x: 0, z: 1, y: 1 },
+    { x: 1, z: 1, y: 3 }
+  ]);
+  const first = corners.find(tile => tile.x === 0 && tile.z === 0);
+  const right = corners.find(tile => tile.x === 1 && tile.z === 0);
+  assert.equal(first.positiveXPositiveZ, 2.5);
+  assert.equal(right.negativeXPositiveZ, 2.5);
+  assert.equal(first.negativeXNegativeZ, 1.5);
+});
+
+test("terrain corner blending handles sparse edges and rejects malformed collections", () => {
+  const corners = computeTerrainCornerHeights([
+    { x: 4, z: -2, y: 2 },
+    null,
+    { x: Number.NaN, z: 0, y: 1 }
+  ]);
+  assert.equal(corners.length, 1);
+  assert.equal(corners[0].negativeXNegativeZ, 2.5);
+  assert.equal(corners[0].positiveXPositiveZ, 2.5);
+  assert.deepEqual(computeTerrainCornerHeights(null), []);
 });
 
 test("terrain sculpt raises and lowers with soft radial falloff", () => {
