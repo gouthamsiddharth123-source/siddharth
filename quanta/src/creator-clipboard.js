@@ -16,9 +16,13 @@ export function createPastedDescriptor(source, {
   bounds = DEFAULT_BOUNDS
 } = {}) {
   if (!source || typeof source !== "object" || Array.isArray(source)) return null;
-  if (typeof source.type !== "string" || typeof source.color !== "string") return null;
+  const allowedTypes = new Set(["box", "sphere", "cylinder", "cone", "torus", "spawn", "checkpoint", "star", "key", "door", "goal", "hazard"]);
+  if (!allowedTypes.has(source.type) || typeof source.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(source.color)) return null;
   if (![source.x, source.y, source.z, source.scale].every(Number.isFinite)) return null;
-  if (!Number.isFinite(offset) || !Number.isFinite(bounds) || bounds <= 0) return null;
+  if (Math.abs(source.x) > DEFAULT_BOUNDS || source.y < 0 || source.y > DEFAULT_BOUNDS ||
+      Math.abs(source.z) > DEFAULT_BOUNDS || source.scale < .25 || source.scale > 8 ||
+      source.rotationY !== undefined && (!Number.isFinite(source.rotationY) || Math.abs(source.rotationY) > 360)) return null;
+  if (!Number.isFinite(offset) || Math.abs(offset) > bounds || !Number.isFinite(bounds) || bounds <= 0) return null;
   if (typeof createId !== "function") return null;
 
   const id = createId();
