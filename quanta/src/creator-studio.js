@@ -7,6 +7,7 @@ import { clampGroupTranslation } from './creator-selection.js';
 import { traceTerrainCells, expandTerrainBrushCells, sculptTerrainHeights, computeTerrainCornerHeights } from './terrain-brush.js';
 import { normalizeAtmosphere } from './creator-atmosphere.js';
 import { createOperationGate } from './creator-operations.js';
+import { filterCreatorWorlds } from './creator-worlds.js';
 
 const PROJECTS_KEY='quanta_creator_projects_v1';
 const SHOWCASE_KEY='quanta_creator_showcase_v1';
@@ -46,11 +47,11 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  document.body.appendChild(panel);
  const $=s=>panel.querySelector(s),stage=$('#qsStage'),status=$('#qsStatus'),projectInfo=$('#qsProjectInfo'),nameInput=$('#qsProjectName'),descriptionInput=$('#qsDescription'),genreInput=$('#qsGenre'),projectSelect=$('#qsSavedProjects'),objectList=$('#qsObjectList'),objectCount=$('#qsObjectCount');
  const inspectorInputs=[$('#qsObjectName'),$('#qsX'),$('#qsY'),$('#qsZ'),$('#qsScale'),$('#qsRotationY')];
- let publishedWorldId=null,publishedWorldRevision=null,cloudProjectId=null,cloudProjectRevision=null,cloudDraftRefreshVersion=0;
+ let publishedWorldId=null,publishedWorldRevision=null,cloudProjectId=null,cloudProjectRevision=null,cloudDraftRefreshVersion=0,onlineCatalogRequestVersion=0,onlineCatalogWorlds=[],showingMyWorldsOnly=false;
  const cloudOperationGate=createOperationGate(),onlineMutationGate=createOperationGate();
  const showcaseCard=$('#qsShowcaseList').parentElement;
  const apiField=document.createElement('div');apiField.className='qs-field';const apiLabel=document.createElement('label');apiLabel.textContent='ACCOUNT SERVER ORIGIN';const apiInput=document.createElement('input');apiInput.type='url';apiInput.value=localStorage.getItem('quanta_account_api_v1')||'http://localhost:8787';apiInput.placeholder='https://your-quanta-server.example';apiField.append(apiLabel,apiInput);
- const onlineActions=document.createElement('div');onlineActions.className='qs-toolbar';const publishOnlineButton=document.createElement('button');publishOnlineButton.type='button';publishOnlineButton.textContent='PUBLISH ONLINE';publishOnlineButton.className='qs-primary';const refreshOnlineButton=document.createElement('button');refreshOnlineButton.type='button';refreshOnlineButton.textContent='REFRESH ONLINE';const unpublishOnlineButton=document.createElement('button');unpublishOnlineButton.type='button';unpublishOnlineButton.textContent='UNPUBLISH';unpublishOnlineButton.className='qs-danger';unpublishOnlineButton.disabled=true;onlineActions.append(publishOnlineButton,refreshOnlineButton,unpublishOnlineButton);
+ const onlineActions=document.createElement('div');onlineActions.className='qs-toolbar';const publishOnlineButton=document.createElement('button');publishOnlineButton.type='button';publishOnlineButton.textContent='PUBLISH ONLINE';publishOnlineButton.className='qs-primary';const refreshOnlineButton=document.createElement('button');refreshOnlineButton.type='button';refreshOnlineButton.textContent='REFRESH ONLINE';const myWorldsButton=document.createElement('button');myWorldsButton.type='button';myWorldsButton.textContent='MY WORLDS: 0/5';myWorldsButton.setAttribute('aria-pressed','false');const unpublishOnlineButton=document.createElement('button');unpublishOnlineButton.type='button';unpublishOnlineButton.textContent='UNPUBLISH';unpublishOnlineButton.className='qs-danger';unpublishOnlineButton.disabled=true;onlineActions.append(publishOnlineButton,refreshOnlineButton,myWorldsButton,unpublishOnlineButton);
  const onlineCatalog=document.createElement('div');onlineCatalog.className='qs-object-list';onlineCatalog.style.maxHeight='150px';onlineCatalog.textContent='Connect a hosted server to browse public worlds.';showcaseCard.append(apiField,onlineActions,onlineCatalog);
  const cloudCard=document.createElement('div');cloudCard.className='qs-card';cloudCard.innerHTML='<h3>PRIVATE CLOUD DRAFTS</h3><div class="qs-field"><label for="qsCloudProjects">YOUR SAVED DRAFTS</label><select id="qsCloudProjects"><option value="">Sign in to see cloud drafts</option></select></div><div class="qs-toolbar"><button type="button" id="qsCloudSave" class="qs-primary">SAVE CLOUD DRAFT</button><button type="button" id="qsCloudLoad">OPEN DRAFT</button><button type="button" id="qsCloudDelete" class="qs-danger">DELETE DRAFT</button></div><div class="qs-status" id="qsCloudStatus">Private to your QUANTA account · up to 30 drafts.</div>';panel.querySelector('.qs-side').append(cloudCard);
  const cloudProjectSelect=cloudCard.querySelector('#qsCloudProjects'),cloudStatus=cloudCard.querySelector('#qsCloudStatus'),cloudSaveButton=cloudCard.querySelector('#qsCloudSave'),cloudLoadButton=cloudCard.querySelector('#qsCloudLoad'),cloudDeleteButton=cloudCard.querySelector('#qsCloudDelete');
@@ -281,23 +282,47 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  const importInput=document.createElement('input');importInput.type='file';importInput.accept='.json,application/json';importInput.hidden=true;
  importInput.addEventListener('change',()=>{const file=importInput.files&&importInput.files[0];importInput.value='';if(!file)return;if(file.size>200000){setStatus('Import rejected: file exceeds 200 KB.');return}const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(String(reader.result||''));if(data.format!=='quanta-creator-project'||data.version!==1)throw new Error('Unknown format');loadProject(data.project,false);activeProjectId=null;publishedWorldId=null;publishedWorldRevision=null;cloudProjectId=null;cloudProjectRevision=null;unpublishOnlineButton.disabled=true;setStatus('Imported. Save this project to add it to your local library.')}catch{setStatus('Import rejected: file is invalid or unsupported.')}};reader.onerror=()=>setStatus('Could not read the selected file.');reader.readAsText(file)});
  panel.append(importInput);
+ async function renderOnlineCatalog(){
+  const session=getSession(),ownedWorlds=filterCreatorWorlds(onlineCatalogWorlds,session?.username);
+  myWorldsButton.textContent='MY WORLDS: '+ownedWorlds.length+'/5';
+  myWorldsButton.setAttribute('aria-pressed',String(showingMyWorldsOnly));
+  onlineCatalog.replaceChildren();
+  if(showingMyWorldsOnly&&(!session||typeof session.token!=='string')){onlineCatalog.textContent='Sign in from Avatar Studio to manage your published worlds.';return}
+  const worlds=showingMyWorldsOnly?ownedWorlds:onlineCatalogWorlds;
+  if(!worlds.length){onlineCatalog.textContent=showingMyWorldsOnly?'You have no public worlds yet.':'No public worlds yet. Be the first creator!';return}
+  worlds.forEach(world=>{
+   const b=document.createElement('button');b.type='button';b.className='qs-object';b.textContent=world.name+' · '+world.ownerName+' · '+world.objectCount+' objects · v'+(Number.isInteger(world.revision)?world.revision:1);
+   b.addEventListener('click',async()=>{
+    const activeSession=getSession(),sessionToken=activeSession?.token??null,base=apiInput.value.trim(),requestVersion=onlineCatalogRequestVersion;
+    try{
+     const detail=await requestApi('/api/worlds/'+encodeURIComponent(world.id),{method:'GET',base});
+     if(requestVersion!==onlineCatalogRequestVersion||getSession()?.token!==(sessionToken??undefined)||apiInput.value.trim()!==base)return;
+     loadProject(detail.world,false);
+     const currentSession=getSession();
+     if(currentSession?.username?.toLowerCase()===detail.world.ownerName?.toLowerCase()){publishedWorldId=detail.world.id;publishedWorldRevision=detail.world.revision;unpublishOnlineButton.disabled=false}
+     else{publishedWorldId=null;publishedWorldRevision=null;unpublishOnlineButton.disabled=true}
+     setStatus('Online world copied into the editor. Save it to your local projects before making changes.');
+    }catch(error){if(requestVersion===onlineCatalogRequestVersion&&apiInput.value.trim()===base)setStatus(error.message||'Could not load this world.')}
+   });
+   onlineCatalog.append(b);
+  });
+ }
  async function refreshOnlineCatalog(){
+  const sessionToken=getSession()?.token??null,requestVersion=++onlineCatalogRequestVersion,base=apiInput.value.trim();
   onlineCatalog.textContent='Loading public worlds…';
   try{
-   const base=apiInput.value.trim();localStorage.setItem('quanta_account_api_v1',base);
+   localStorage.setItem('quanta_account_api_v1',base);
    const result=await requestApi('/api/worlds',{method:'GET',base});
-   onlineCatalog.replaceChildren();
-   const worlds=Array.isArray(result.worlds)?result.worlds:[];
-   if(!worlds.length){onlineCatalog.textContent='No public worlds yet. Be the first creator!';return}
-   worlds.forEach(world=>{
-    const b=document.createElement('button');b.type='button';b.className='qs-object';b.textContent=world.name+' · '+world.ownerName+' · '+world.objectCount+' objects · v'+(Number.isInteger(world.revision)?world.revision:1);
-    b.addEventListener('click',async()=>{
-     try{const detail=await requestApi('/api/worlds/'+encodeURIComponent(world.id),{method:'GET',base});loadProject(detail.world,false);const session=getSession();if(session?.username===detail.world.ownerName){publishedWorldId=detail.world.id;publishedWorldRevision=detail.world.revision;unpublishOnlineButton.disabled=false}else{publishedWorldId=null;publishedWorldRevision=null;unpublishOnlineButton.disabled=true}setStatus('Online world copied into the editor. Save it to your local projects before making changes.')}
-     catch(error){setStatus(error.message||'Could not load this world.')}
-    });
-    onlineCatalog.append(b);
-   });
-  }catch(error){onlineCatalog.textContent='Online catalog unavailable: '+(error.message||'check the server orig async function refreshCloudDrafts(){
+   if(requestVersion!==onlineCatalogRequestVersion||getSession()?.token!==(sessionToken??undefined)||apiInput.value.trim()!==base)return;
+   onlineCatalogWorlds=Array.isArray(result.worlds)?result.worlds:[];
+   renderOnlineCatalog();
+  }catch(error){
+   if(requestVersion!==onlineCatalogRequestVersion||getSession()?.token!==(sessionToken??undefined)||apiInput.value.trim()!==base)return;
+   onlineCatalogWorlds=[];onlineCatalog.textContent='Online catalog unavailable: '+(error.message||'check the server origin and CORS settings.');
+  }
+ }
+ myWorldsButton.addEventListener('click',()=>{showingMyWorldsOnly=!showingMyWorldsOnly;renderOnlineCatalog()});
+ async function refreshCloudDrafts(){
   const session=getSession(),requestVersion=++cloudDraftRefreshVersion,base=apiInput.value.trim();
   cloudProjectSelect.replaceChildren();
   if(!session||typeof session.token!=='string'){const option=document.createElement('option');option.value='';option.textContent='Sign in to see cloud drafts';cloudProjectSelect.append(option);cloudStatus.textContent='Sign in from Avatar Studio to use private cloud drafts.';return}
@@ -424,7 +449,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  function newProject(){if(objects.length&&!window.confirm('Start a new world? Save your current project first to keep it.'))return;recordCurrentEdit();clearObjects();activeProjectId=null;publishedWorldId=null;publishedWorldRevision=null;cloudProjectId=null;cloudProjectRevision=null;unpublishOnlineButton.disabled=true;nameInput.value='My First World';descriptionInput.value='';genreInput.value='Adventure';projectInfo.textContent='New unsaved project.';renderPlaytestRecord();setStatus('New project created.')}
  function openSaved(){const p=readProjects().find(x=>x.id===projectSelect.value);if(!p){setStatus('Choose a saved project first.');return}loadProject(p)}
  function toggleTestView(){if(playMode){stopPlaytest();setStatus('Playtest stopped. Back in Creator Studio.')}else startPlaytest()}
- publishOnlineButton.addEventListener('click',publishOnline);refreshOnlineButton.addEventListener('click',refreshOnlineCatalog);unpublishOnlineButton.addEventListener('click',unpublishOnline);cloudSaveButton.addEventListener('click',saveCloudDraft);cloudLoadButton.addEventListener('click',openCloudDraft);cloudDeleteButton.addEventListener('click',deleteCloudDraft);
+ publishOnlineButton.addEventListener('click',publishOnline);refreshOnlineButton.addEventListener('click',refreshOnlineCatalog);myWorldsButton.addEventListener('click',()=>{showingMyWorldsOnly=!showingMyWorldsOnly;renderOnlineCatalog()});unpublishOnlineButton.addEventListener('click',unpublishOnline);cloudSaveButton.addEventListener('click',saveCloudDraft);cloudLoadButton.addEventListener('click',openCloudDraft);cloudDeleteButton.addEventListener('click',deleteCloudDraft);
  panel.addEventListener('click',event=>{
   const add=event.target.closest('[data-add]');if(add){addObject(add.dataset.add);return}
   const action=event.target.closest('[data-action]')?.dataset.action;if(!action)return;

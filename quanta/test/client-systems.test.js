@@ -10,6 +10,7 @@ import { clampGroupTranslation } from "../src/creator-selection.js";
 import { traceTerrainCells, expandTerrainBrushCells, sculptTerrainHeights, computeTerrainCornerHeights } from "../src/terrain-brush.js";
 import { normalizeAtmosphere, ATMOSPHERE_PRESETS } from "../src/creator-atmosphere.js";
 import { createOperationGate } from "../src/creator-operations.js";
+import { filterCreatorWorlds } from "../src/creator-worlds.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
   const platforms = [
@@ -521,4 +522,18 @@ test("Creator Studio operation gates prevent overlapping cloud and publish mutat
   assert.equal(gate.isActive, false);
   assert.equal(gate.acquire(), true);
   gate.release();
+});
+
+
+test("creator world filtering returns only the signed-in creator's worlds", () => {
+  const worlds = [
+    { id: "one", ownerName: "Builder", name: "Forest" },
+    { id: "two", ownerName: "Other", name: "Desert" },
+    { id: "three", ownerName: "builder", name: "Castle" },
+    { id: "four", ownerName: "", name: "Unowned" },
+    null
+  ];
+  assert.deepEqual(filterCreatorWorlds(worlds, " BUILDER ").map(world => world.id), ["one", "three"]);
+  assert.deepEqual(filterCreatorWorlds(worlds, null), []);
+  assert.deepEqual(filterCreatorWorlds(null, "Builder"), []);
 });
