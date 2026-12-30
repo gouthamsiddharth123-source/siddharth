@@ -246,7 +246,10 @@ test("room invite acceptance uses one clock snapshot for session and invite expi
   currentTime = invite.expiresAt - 1;
   advanceAfterFirstRead = true;
   const accepted = await store.acceptRoomInvite(recipient.token, invite.id);
-  assert.equal(accepted.accepted, true);
+  assert.equal(accepted.room, "clock-room");
+  assert.equal(accepted.inviter, "InviteClockSender");
+  const persisted = JSON.parse(await readFile(join(directory, "accounts.json"), "utf8"));
+  assert.equal(persisted.roomInvites[0].acceptedAt, new Date(invite.expiresAt - 1).toISOString());
 });
 
 test("account database loading rejects files above its configured size limit", async (t) => {
