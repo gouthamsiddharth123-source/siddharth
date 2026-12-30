@@ -393,8 +393,26 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (!Array.isArray(db.publishedWorlds)) db.publishedWorlds = [];
       return db.publishedWorlds.slice().sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 100).map((world) => ({
         id: world.id, name: world.name, description: world.description, ownerName: world.ownerName,
-        genre: world.genre || "Other", objectCount: world.objects.length, thumbnail: world.thumbnail || "", revision: Number.isInteger(world.revision) && world.revision > 0 ? world.revision : 1, publishedAt: world.publishedAt, updatedAt: world.updatedAt
+        genre: world.genre || "Other", objectCount: Array.isArray(world.objects) ? world.objects.length : 0, thumbnail: world.thumbnail || "", revision: Number.isInteger(world.revision) && world.revision > 0 ? world.revision : 1, publishedAt: world.publishedAt, updatedAt: world.updatedAt
       }));
+    },
+    async listCreatorPublishedWorlds(token) {
+      const { db, account } = await authenticatedAccount(token);
+      if (!Array.isArray(db.publishedWorlds)) db.publishedWorlds = [];
+      return db.publishedWorlds
+        .filter((world) => world && world.ownerId === account.id)
+        .slice()
+        .sort((a, b) => {
+          const aTime = Date.parse(a.updatedAt || a.publishedAt || "") || 0;
+          const bTime = Date.parse(b.updatedAt || b.publishedAt || "") || 0;
+          return bTime - aTime;
+        })
+        .map((world) => ({
+          id: world.id, name: world.name, description: world.description, ownerName: world.ownerName,
+          genre: world.genre || "Other", objectCount: Array.isArray(world.objects) ? world.objects.length : 0,
+          thumbnail: world.thumbnail || "", revision: Number.isInteger(world.revision) && world.revision > 0 ? world.revision : 1,
+          publishedAt: world.publishedAt, updatedAt: world.updatedAt
+        }));
     },
     async getPublishedWorld(worldId) {
       if (typeof worldId !== "string" || !/^[0-9a-f-]{36}$/i.test(worldId)) throw new AuthError("world_not_found", 404);

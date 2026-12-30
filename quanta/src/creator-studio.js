@@ -47,7 +47,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  document.body.appendChild(panel);
  const $=s=>panel.querySelector(s),stage=$('#qsStage'),status=$('#qsStatus'),projectInfo=$('#qsProjectInfo'),nameInput=$('#qsProjectName'),descriptionInput=$('#qsDescription'),genreInput=$('#qsGenre'),projectSelect=$('#qsSavedProjects'),objectList=$('#qsObjectList'),objectCount=$('#qsObjectCount');
  const inspectorInputs=[$('#qsObjectName'),$('#qsX'),$('#qsY'),$('#qsZ'),$('#qsScale'),$('#qsRotationY')];
- let publishedWorldId=null,publishedWorldRevision=null,cloudProjectId=null,cloudProjectRevision=null,cloudDraftRefreshVersion=0,onlineCatalogRequestVersion=0,onlineCatalogWorlds=[],showingMyWorldsOnly=false;
+ let publishedWorldId=null,publishedWorldRevision=null,cloudProjectId=null,cloudProjectRevision=null,cloudDraftRefreshVersion=0,onlineCatalogRequestVersion=0,onlineCatalogWorlds=[],onlineCreatorWorlds=[],showingMyWorldsOnly=false;
  const cloudOperationGate=createOperationGate(),onlineMutationGate=createOperationGate();
  const showcaseCard=$('#qsShowcaseList').parentElement;
  const apiField=document.createElement('div');apiField.className='qs-field';const apiLabel=document.createElement('label');apiLabel.textContent='ACCOUNT SERVER ORIGIN';const apiInput=document.createElement('input');apiInput.type='url';apiInput.value=localStorage.getItem('quanta_account_api_v1')||'http://localhost:8787';apiInput.placeholder='https://your-quanta-server.example';apiField.append(apiLabel,apiInput);
@@ -283,8 +283,8 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  importInput.addEventListener('change',()=>{const file=importInput.files&&importInput.files[0];importInput.value='';if(!file)return;if(file.size>200000){setStatus('Import rejected: file exceeds 200 KB.');return}const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(String(reader.result||''));if(data.format!=='quanta-creator-project'||data.version!==1)throw new Error('Unknown format');loadProject(data.project,false);activeProjectId=null;publishedWorldId=null;publishedWorldRevision=null;cloudProjectId=null;cloudProjectRevision=null;unpublishOnlineButton.disabled=true;setStatus('Imported. Save this project to add it to your local library.')}catch{setStatus('Import rejected: file is invalid or unsupported.')}};reader.onerror=()=>setStatus('Could not read the selected file.');reader.readAsText(file)});
  panel.append(importInput);
  async function renderOnlineCatalog(){
-  const session=getSession(),ownedWorlds=filterCreatorWorlds(onlineCatalogWorlds,session?.username);
-  const summary=summarizeCreatorWorlds(onlineCatalogWorlds,session?.username);
+  const session=getSession(),ownedWorlds=filterCreatorWorlds(onlineCreatorWorlds,session?.username);
+  const summary=summarizeCreatorWorlds(onlineCreatorWorlds,session?.username);
   const genreSummary=Object.entries(summary.genreCounts).map(([genre,count])=>genre+' '+count).join(' · ')||'none yet';
   const lastUpdated=summary.latestUpdatedAt?new Date(summary.latestUpdatedAt).toLocaleDateString():'not available';
   creatorAnalytics.textContent=session?.username?'CREATOR SNAPSHOT · '+summary.worldCount+'/5 PUBLIC WORLDS · '+summary.objectCount+' SCENE OBJECTS · '+summary.worldCount+' WORLDS ACROSS '+Object.keys(summary.genreCounts).length+' GENRES ('+genreSummary+') · LAST UPDATED '+lastUpdated:'CREATOR SNAPSHOT · sign in to view your published-world summary.';
@@ -323,6 +323,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
       if(!isAccountContextCurrent(activeSession,base))return;
       onlineCatalogRequestVersion++;
       onlineCatalogWorlds=removeCreatorWorld(onlineCatalogWorlds,world.id,activeSession.username);
+      onlineCreatorWorlds=removeCreatorWorld(onlineCreatorWorlds,world.id,activeSession.username);
       if(publishedWorldId===world.id){publishedWorldId=null;publishedWorldRevision=null;unpublishOnlineButton.disabled=true}
       renderOnlineCatalog();
       setStatus('Unpublished "'+world.name+'". Your local project remains saved.');
@@ -340,13 +341,18 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
   onlineCatalog.textContent='Loading public worlds…';
   try{
    localStorage.setItem('quanta_account_api_v1',base);
-   const result=await requestApi('/api/worlds',{method:'GET',base});
+   const publicRequest=requestApi('/api/worlds',{method:'GET',base});
+   const creatorRequest=sessionToken
+    ?requestApi('/api/worlds/mine',{method:'GET',base})
+    :Promise.resolve({worlds:[]});
+   const [result,mineResult]=await Promise.all([publicRequest,creatorRequest]);
    if(requestVersion!==onlineCatalogRequestVersion||(getSession()?.token??null)!==sessionToken||apiInput.value.trim()!==base)return;
    onlineCatalogWorlds=Array.isArray(result.worlds)?result.worlds:[];
+   onlineCreatorWorlds=Array.isArray(mineResult.worlds)?mineResult.worlds:[];
    renderOnlineCatalog();
   }catch(error){
    if(requestVersion!==onlineCatalogRequestVersion||(getSession()?.token??null)!==sessionToken||apiInput.value.trim()!==base)return;
-   onlineCatalogWorlds=[];onlineCatalog.textContent='Online catalog unavailable: '+(error.message||'check the server origin and CORS settings.');
+   onlineCatalogWorlds=[];onlineCreatorWorlds=[];onlineCatalog.textContent='Online catalog unavailable: '+(error.message||'check the server origin and CORS settings.');
   }
  }
  async function refreshCloudDrafts(){

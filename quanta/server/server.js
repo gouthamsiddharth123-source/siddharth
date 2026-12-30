@@ -182,6 +182,10 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         if (request.method === "GET" && request.url === "/api/worlds") {
           sendJson(200, { worlds: await authStore.listPublishedWorlds() }); return;
         }
+        if (request.method === "GET" && request.url === "/api/worlds/mine") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(200, { worlds: await authStore.listCreatorPublishedWorlds(token) }); return;
+        }
         const worldDetailId = request.url?.startsWith("/api/worlds/") ? request.url.slice(12) : "";
         if (request.method === "GET" && /^[0-9a-f-]{36}$/i.test(worldDetailId)) {
           sendJson(200, { world: await authStore.getPublishedWorld(worldDetailId) }); return;

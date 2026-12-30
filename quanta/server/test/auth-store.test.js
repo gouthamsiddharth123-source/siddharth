@@ -119,6 +119,37 @@ test("cloud draft revisions prevent stale devices from overwriting newer saves",
 });
 
 
+
+test("creator published-world listing is authenticated, owner-scoped, and not limited by the public catalog page", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-my-worlds-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const creator = await store.register("WorldOwner", "a-long-owner-password-789");
+  const stranger = await store.register("CatalogVisitor", "a-long-visitor-password-789");
+
+  await assert.rejects(
+    store.listCreatorPublishedWorlds("not-a-session"),
+    (error) => error instanceof AuthError && error.code === "unauthorized" && error.status === 401
+  );
+
+  const ownWorlds = [];
+  for (let index = 0; index < 5; index += 1) {
+    ownWorlds.push(await store.publishWorld(creator.token, {
+      name: "Owner World " + (index + 1), description: "", genre: "Obby", objects: []
+    }));
+  }
+  const strangerWorld = await store.publishWorld(stranger.token, {
+    name: "Someone Else's World", description: "", genre: "Racing", objects: []
+  });
+
+  const mine = await store.listCreatorPublishedWorlds(creator.token);
+  assert.equal(mine.length, 5);
+  assert.deepEqual(new Set(mine.map((world) => world.id)), new Set(ownWorlds.map((world) => world.id)));
+  assert.equal(mine.some((world) => world.id === strangerWorld.id), false);
+  assert.ok(mine.every((world) => world.ownerName === creator.username));
+  assert.ok(mine.every((world) => Number.isInteger(world.objectCount) && world.objectCount === 0));
+});
+
 test("published world revisions reject stale devices and preserve the newest world", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-publish-revisions-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
