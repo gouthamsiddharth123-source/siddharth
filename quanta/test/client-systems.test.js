@@ -310,6 +310,8 @@ test("terrain brush radius respects world bounds, output limits, and invalid siz
   assert.equal(expandTerrainBrushCells([{ x: 0, z: 0 }], 3, { maxCells: 4 }).length, 4);
   assert.deepEqual(expandTerrainBrushCells([{ x: 0, z: 0 }], 7), []);
   assert.deepEqual(expandTerrainBrushCells(null, 1), []);
+  assert.deepEqual(expandTerrainBrushCells([{ x: 0, z: 0 }], 1, { maxCells: 0.5 }), []);
+  assert.deepEqual(traceTerrainCells({ x: 0, z: 0 }, { x: 2, z: 2 }, { maxCells: 1.5 }), []);
 });
 
 
