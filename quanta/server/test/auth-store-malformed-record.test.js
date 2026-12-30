@@ -159,3 +159,21 @@ test("version-one legacy database receives defaults only for omitted optional fi
   assert.deepEqual(saved.accounts.legacy_user.friends, []);
   assert.equal(saved.accounts.new_user.username, "new_user");
 });
+
+test("concurrent registrations persist both accounts without losing either write", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-concurrent-register-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+
+  const sessions = await Promise.all([
+    store.register("parallel_one", "a-long-test-password-123"),
+    store.register("parallel_two", "another-long-password-456")
+  ]);
+
+  assert.equal(sessions.length, 2);
+  const persisted = JSON.parse(await (await import("node:fs/promises")).readFile(filePath, "utf8"));
+  assert.equal(persisted.accounts.parallel_one.username, "parallel_one");
+  assert.equal(persisted.accounts.parallel_two.username, "parallel_two");
+  assert.notEqual(persisted.accounts.parallel_one.id, persisted.accounts.parallel_two.id);
+});
