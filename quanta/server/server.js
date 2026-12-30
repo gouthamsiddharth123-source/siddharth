@@ -134,7 +134,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       "access-control-max-age": "600",
       "vary": "Origin"
     } : {};
-    const sendJson = (status, body) => { response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff", ...corsHeaders }); response.end(JSON.stringify(body)); };
+    const sendJson = (status, body, extraHeaders = {}) => { response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff", ...corsHeaders, ...extraHeaders }); response.end(JSON.stringify(body)); };
     if (request.url?.startsWith("/api/")) {
       if (!originAllowed) { sendJson(403, { error: "origin_not_allowed" }); return; }
       if (request.method === "OPTIONS") {
@@ -152,7 +152,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           }
         }
         if (authAttempts.size >= MAX_AUTH_ATTEMPT_BUCKETS) {
-          sendJson(429, { error: "rate_limited" });
+          sendJson(429, { error: "rate_limited" }, { "retry-after": "60" });
           return;
         }
         window = { start: now, count: 0 };
@@ -160,7 +160,11 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       }
       if (now - window.start > 60000) { window.start = now; window.count = 0; }
       window.count += 1;
-      if (window.count > 20) { sendJson(429, { error: "rate_limited" }); return; }
+      if (window.count > 20) {
+        const retryAfterSeconds = Math.max(1, Math.ceil((window.start + 60000 - now) / 1000));
+        sendJson(429, { error: "rate_limited" }, { "retry-after": String(retryAfterSeconds) });
+        return;
+      }
       try {
         let body = {};
         if (request.method !== "GET") {
