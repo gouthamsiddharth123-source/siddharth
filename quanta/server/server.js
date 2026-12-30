@@ -524,7 +524,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         return;
       }
       if (message.type === "race") {
-        const now = Date.now();
+        const now = clock();
         if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
         if (!consumeActionRateLimit(client, now, MAX_RACE_UPDATES_PER_SECOND, 1000)) {
           send(socket, { type: "error", code: "race_rate_limited" });
