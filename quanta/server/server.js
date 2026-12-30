@@ -623,10 +623,15 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       closing = true;
       closePromise = (async () => {
         clearInterval(heartbeat);
+        // Let an in-flight startup settle before deciding which listeners need closing.
+        // A failed or cancelled startup never started the WebSocket server.
+        if (listenPromise) await listenPromise.catch(() => {});
         await heartbeatWork.catch(() => {});
         for (const client of clients) client.socket.terminate();
-        await new Promise((resolve) => wss.close(() => resolve()));
-        if (httpServer.listening) await new Promise((resolve) => httpServer.close(() => resolve()));
+        if (httpServer.listening) {
+          await new Promise((resolve) => wss.close(() => resolve()));
+          await new Promise((resolve) => httpServer.close(() => resolve()));
+        }
         await roomStateWrite.catch(() => {});
       })();
       return closePromise;
