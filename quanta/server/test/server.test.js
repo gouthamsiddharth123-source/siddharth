@@ -2573,3 +2573,46 @@ test("graceful multiplayer shutdown closes active sockets and releases the liste
     players: 0
   });
 });
+
+test("stale Creator Studio publishes cannot overwrite newer public world revisions", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-world-revision-conflict-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const owner = await store.register("RevisionGuard", "a-long-password-for-revision-guard");
+  const original = await store.publishWorld(owner.token, {
+    name: "First Draft", description: "Original", genre: "Adventure", objects: []
+  });
+  assert.equal(original.revision, 1);
+
+  const updated = await store.publishWorld(owner.token, {
+    id: original.id,
+    revision: original.revision,
+    name: "Second Draft",
+    description: "Latest saved version",
+    genre: "Adventure",
+    objects: [{ type: "box", name: "New Cube", x: 0, y: 1, z: 0, scale: 1, rotationY: 0, color: "#67dfff" }]
+  });
+  assert.equal(updated.revision, 2);
+
+  await assert.rejects(
+    store.publishWorld(owner.token, {
+      id: original.id,
+      revision: original.revision,
+      name: "Stale Overwrite",
+      description: "This older editor state must not replace revision two",
+      genre: "Adventure",
+      objects: []
+    }),
+    (error) => error.code === "world_publish_conflict" && error.status === 409
+  );
+
+  const current = await store.getPublishedWorld(original.id);
+  assert.equal(current.name, "Second Draft");
+  assert.equal(current.revision, 2);
+  assert.equal(current.description, "Latest saved version");
+  assert.equal(current.objects.length, 1);
+
+  const history = await store.listPublishedWorldRevisions(owner.token, original.id);
+  assert.ok(history.some((revision) => revision.revision === 1));
+  assert.ok(history.some((revision) => revision.revision === 2));
+});
