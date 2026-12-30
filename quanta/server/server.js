@@ -42,6 +42,12 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
   const rooms = new Map();
   const persistedRoomData = new Map();
   let roomStateWrite = Promise.resolve();
+  let roomMutationWrite = Promise.resolve();
+  function serializeRoomMutation(work) {
+    const operation = roomMutationWrite.catch(() => {}).then(work);
+    roomMutationWrite = operation;
+    return operation;
+  }
   function validSavedBlock(block) {
     return !!block && typeof block === "object" && !Array.isArray(block) &&
       typeof block.id === "string" && BUILD_BLOCK_ID_PATTERN.test(block.id) &&
@@ -436,39 +442,45 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       if (message.type === "objective") {
         if (!consumeActionRateLimit(client, now)) { send(socket, { type: "error", code: "world_action_rate_limited" }); return; }
         if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
-        const room = rooms.get(client.room);
-        if (!room) return;
-        if (room.objectives.has(message.key)) { send(socket, { type: "objective-already-collected", key: message.key }); return; }
-        if (room.objectives.size >= MAX_OBJECTIVES_PER_ROOM) { send(socket, { type: "error", code: "objective_limit" }); return; }
-        room.objectives.add(message.key);
-        try { await saveRoom(client.room, room); }
-        catch { room.objectives.delete(message.key); send(socket, { type: "error", code: "room_state_save_failed" }); return; }
-        for (const peer of room.values()) send(peer.socket, { type: "objective-collected", key: message.key, collectorId: client.id });
+        const roomName = client.room;
+        await serializeRoomMutation(async () => {
+          const room = rooms.get(roomName);
+          if (!room || client.room !== roomName) return;
+          if (room.objectives.has(message.key)) { send(socket, { type: "objective-already-collected", key: message.key }); return; }
+          if (room.objectives.size >= MAX_OBJECTIVES_PER_ROOM) { send(socket, { type: "error", code: "objective_limit" }); return; }
+          room.objectives.add(message.key);
+          try { await saveRoom(roomName, room); }
+          catch { room.objectives.delete(message.key); send(socket, { type: "error", code: "room_state_save_failed" }); return; }
+          for (const peer of room.values()) send(peer.socket, { type: "objective-collected", key: message.key, collectorId: client.id });
+        });
         return;
       }
       if (message.type === "build") {
         if (!consumeActionRateLimit(client, now)) { send(socket, { type: "error", code: "world_action_rate_limited" }); return; }
         if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
-        const room = rooms.get(client.room);
-        if (!room) return;
-        if (message.action === "place") {
-          const existing = room.buildBlocks.get(message.block.id);
-          if (!existing && room.buildBlocks.size >= 48) { send(socket, { type: "error", code: "build_limit" }); return; }
-          room.buildBlocks.set(message.block.id, message.block);
-          try { await saveRoom(client.room, room); }
-          catch { if (existing) room.buildBlocks.set(message.block.id, existing); else room.buildBlocks.delete(message.block.id); send(socket, { type: "error", code: "room_state_save_failed" }); return; }
-          for (const peer of room.values()) send(peer.socket, { type: "build-block-placed", block: message.block, builderId: client.id });
-          return;
-        }
-        if (message.action === "remove") {
-          if (!room.buildBlocks.has(message.id)) return;
-          const removedBlock = room.buildBlocks.get(message.id);
-          room.buildBlocks.delete(message.id);
-          try { await saveRoom(client.room, room); }
-          catch { room.buildBlocks.set(message.id, removedBlock); send(socket, { type: "error", code: "room_state_save_failed" }); return; }
-          for (const peer of room.values()) send(peer.socket, { type: "build-block-removed", id: message.id, builderId: client.id });
-          return;
-        }
+        const roomName = client.room;
+        await serializeRoomMutation(async () => {
+          const room = rooms.get(roomName);
+          if (!room || client.room !== roomName) return;
+          if (message.action === "place") {
+            const existing = room.buildBlocks.get(message.block.id);
+            if (!existing && room.buildBlocks.size >= 48) { send(socket, { type: "error", code: "build_limit" }); return; }
+            room.buildBlocks.set(message.block.id, message.block);
+            try { await saveRoom(roomName, room); }
+            catch { if (existing) room.buildBlocks.set(message.block.id, existing); else room.buildBlocks.delete(message.block.id); send(socket, { type: "error", code: "room_state_save_failed" }); return; }
+            for (const peer of room.values()) send(peer.socket, { type: "build-block-placed", block: message.block, builderId: client.id });
+            return;
+          }
+          if (message.action === "remove") {
+            if (!room.buildBlocks.has(message.id)) return;
+            const removedBlock = room.buildBlocks.get(message.id);
+            room.buildBlocks.delete(message.id);
+            try { await saveRoom(roomName, room); }
+            catch { room.buildBlocks.set(message.id, removedBlock); send(socket, { type: "error", code: "room_state_save_failed" }); return; }
+            for (const peer of room.values()) send(peer.socket, { type: "build-block-removed", id: message.id, builderId: client.id });
+          }
+        });
+        return;
       }
       if (message.type === "race") {
         const now = Date.now();
