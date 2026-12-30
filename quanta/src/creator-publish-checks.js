@@ -25,3 +25,14 @@ export function validateWorldForPublishing(project) {
   if (!project.objects.some(object => object && object.type === "checkpoint")) warnings.push("No checkpoints found. Longer worlds may be harder to replay.");
   return { valid:errors.length===0, errors, warnings };
 }
+
+export function validatePlaytestEvidence(record, requiredStars = 0) {
+  const errors = [], warnings = [];
+  const completions = Number.isInteger(record?.completions) && record.completions >= 0 ? record.completions : 0;
+  const bestStars = Number.isInteger(record?.bestStars) && record.bestStars >= 0 ? record.bestStars : 0;
+  if (completions < 1) errors.push("Complete at least one playtest before publishing.");
+  if (Number.isInteger(requiredStars) && requiredStars > 0 && bestStars < requiredStars) {
+    warnings.push("Your best playtest collected " + bestStars + " of " + requiredStars + " stars.");
+  }
+  return { valid: errors.length === 0, errors, warnings, completions, bestStars };
+}

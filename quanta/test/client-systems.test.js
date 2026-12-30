@@ -11,7 +11,7 @@ import { traceTerrainCells, expandTerrainBrushCells, sculptTerrainHeights, compu
 import { normalizeAtmosphere, ATMOSPHERE_PRESETS } from "../src/creator-atmosphere.js";
 import { createOperationGate } from "../src/creator-operations.js";
 import { filterCreatorWorlds, summarizeCreatorWorlds, removeCreatorWorld } from "../src/creator-worlds.js";
-import { validateWorldForPublishing } from "../src/creator-publish-checks.js";
+import { validateWorldForPublishing, validatePlaytestEvidence } from "../src/creator-publish-checks.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
   const platforms = [
@@ -595,4 +595,17 @@ test("pre-publish validation rejects duplicate IDs, invalid transforms and overs
   assert.equal(validateWorldForPublishing(null).valid,false);
   const tooMany=Array.from({length:121},(_,i)=>({id:"item-"+i,type:"box",x:0,y:1,z:0,scale:1,rotationY:0}));
   assert.ok(validateWorldForPublishing({name:"Big",description:"",genre:"Other",objects:tooMany}).errors.some(error=>error.includes("120")));
+});
+
+test("playtest evidence blocks publishing without a completed run", () => {
+  assert.deepEqual(validatePlaytestEvidence(null, 2), {
+    valid:false,
+    errors:["Complete at least one playtest before publishing."],
+    warnings:[],
+    completions:0,
+    bestStars:0
+  });
+  const result=validatePlaytestEvidence({completions:2,bestStars:1},3);
+  assert.equal(result.valid,true);
+  assert.deepEqual(result.warnings,["Your best playtest collected 1 of 3 stars."]);
 });

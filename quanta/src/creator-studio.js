@@ -8,7 +8,7 @@ import { traceTerrainCells, expandTerrainBrushCells, sculptTerrainHeights, compu
 import { normalizeAtmosphere } from './creator-atmosphere.js';
 import { createOperationGate } from './creator-operations.js';
 import { filterCreatorWorlds, summarizeCreatorWorlds, removeCreatorWorld } from './creator-worlds.js';
-import { validateWorldForPublishing } from './creator-publish-checks.js';
+import { validateWorldForPublishing, validatePlaytestEvidence } from './creator-publish-checks.js';
 
 const PROJECTS_KEY='quanta_creator_projects_v1';
 const SHOWCASE_KEY='quanta_creator_showcase_v1';
@@ -484,8 +484,11 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
     localStorage.setItem('quanta_account_api_v1',base);
     const current=snapshot();
     const validation=validateWorldForPublishing(current);
-    creatorPreflight.textContent=(validation.valid?'PUBLISH CHECK · READY':'PUBLISH CHECK · FIX '+validation.errors.length+' ISSUE(S)')+(validation.errors.length?' · '+validation.errors.join(' · '):'')+(validation.warnings.length?' · WARNING: '+validation.warnings.join(' · '):'');
-    if(!validation.valid){setStatus('Publishing blocked: fix the pre-publish checklist first.');return}
+    const playtestRecord=activeProjectId?normalizePlaytestStats(read('quanta_creator_playtest_stats_v1',{}))[activeProjectId]:null;
+    const playtestCheck=validatePlaytestEvidence(playtestRecord,current.objects.filter(item=>item.type==='star').length);
+    const publishErrors=[...validation.errors,...playtestCheck.errors],publishWarnings=[...validation.warnings,...playtestCheck.warnings];
+    creatorPreflight.textContent=(publishErrors.length?'PUBLISH CHECK · FIX '+publishErrors.length+' ISSUE(S)':'PUBLISH CHECK · READY')+(publishErrors.length?' · '+publishErrors.join(' · '):'')+(publishWarnings.length?' · WARNING: '+publishWarnings.join(' · '):'');
+    if(publishErrors.length){setStatus('Publishing blocked: fix the pre-publish checklist and complete a playtest.');return}
     const project={id:publishedWorldId||undefined,revision:publishedWorldId?publishedWorldRevision:undefined,name:current.name,description:current.description,genre:current.genre,thumbnail:captureThumbnail(),atmosphere:current.atmosphere,objects:current.objects};
     const result=await requestApi('/api/worlds',{method:'POST',base,body:{project}});
     if(!isAccountContextCurrent(session,base))return;
