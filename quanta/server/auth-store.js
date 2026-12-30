@@ -116,18 +116,19 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const temporary = filePath + "." + randomUUID() + ".tmp";
       const backupTemporary = backupFilePath + "." + randomUUID() + ".tmp";
       try {
+        let hasValidPrimary = false;
         try {
-          const current = await readDatabaseFile(filePath);
-          if (current) {
-            await copyFile(filePath, backupTemporary);
-            await rename(backupTemporary, backupFilePath);
-          }
+          await readDatabaseFile(filePath);
+          hasValidPrimary = true;
         } catch (error) {
-          if (error.code !== "ENOENT") {
-            // Do not replace a known-good backup with an invalid primary file.
-          }
+          if (error.code && error.code !== "ENOENT") throw error;
+          // Do not replace a known-good backup with an invalid primary file.
         }
-        await writeFile(temporary, snapshot, { mode: 0o600 });
+        if (hasValidPrimary) {
+          await copyFile(filePath, backupTemporary);
+          await rename(backupTemporary, backupFilePath);
+        }
+        await writeFile(temporary, snapshot, { mode: "600" });
         await rename(temporary, filePath);
       } catch (error) {
         await import("node:fs/promises").then(({ unlink }) => Promise.all([
