@@ -550,11 +550,17 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         const room = rooms.get(client.room);
         if (!room) return;
         const previous = room.racers.get(client.id);
-        if (!isRaceStateAllowed(previous, message, now) || !isRacePositionOnTrack(message.position, message.progress, message.lane)) {
+        const laps = previous
+          ? previous.laps + (message.progress < previous.progress - 0.0001 ? 1 : 0)
+          : 0;
+        // Validate and store a server-derived lap count; never trust the
+        // client's claimed counter, even as an input to lap-transition checks.
+        const acceptedMessage = { ...message, laps };
+        if (!isRaceStateAllowed(previous, acceptedMessage, now) ||
+            !isRacePositionOnTrack(message.position, message.progress, message.lane)) {
           send(socket, { type: "error", code: "race_state_rejected" });
           return;
         }
-        const laps = previous ? previous.laps + (message.progress < previous.progress - 0.0001 ? 1 : 0) : 0;
         const state = { id: client.id, name: client.name, position: message.position, progress: message.progress, lane: message.lane, speed: message.speed, laps, updatedAt: now };
         room.racers.set(client.id, state);
         const publicState = { id: state.id, name: state.name, position: state.position, progress: state.progress, lane: state.lane, speed: state.speed, laps: state.laps };
