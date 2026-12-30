@@ -208,18 +208,17 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     }
   }
 
-  function ensureSessionCapacity() {
-    const now = clock();
+  function ensureSessionCapacity(now = clock()) {
     for (const [token, session] of sessions) {
       if (session.expiresAt <= now) sessions.delete(token);
     }
     if (sessions.size >= maxSessions) throw new AuthError("session_capacity", 503);
   }
 
-  async function issueSession(account) {
-    ensureSessionCapacity();
+  async function issueSession(account, now = clock()) {
+    ensureSessionCapacity(now);
     const token = randomBytes(32).toString("base64url");
-    sessions.set(token, { accountId: account.id, expiresAt: clock() + sessionTtlMs });
+    sessions.set(token, { accountId: account.id, expiresAt: now + sessionTtlMs });
     return { token, username: account.username, expiresIn: sessionTtlMs / 1000 };
   }
 
@@ -278,9 +277,10 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         const derived = await scrypt(password, salt, 64);
         // Recheck after the async password hash so concurrent registrations cannot overwrite one another.
         if (db.accounts[key]) throw new AuthError("username_unavailable", 409);
-        ensureSessionCapacity();
+        const sessionIssuedAt = clock();
+        ensureSessionCapacity(sessionIssuedAt);
         const account = { id: randomUUID(), username, salt: salt.toString("hex"), passwordHash: derived.toString("hex"), createdAt: new Date().toISOString(), profile: null, friends: [] };
-        const issued = await issueSession(account);
+        const issued = await issueSession(account, sessionIssuedAt);
         db.accounts[key] = account;
         try {
           await persist();
@@ -311,7 +311,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const expected = Buffer.from(account.passwordHash, "hex");
       const actual = Buffer.from(await scrypt(password, Buffer.from(account.salt, "hex"), 64));
       if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) throw new AuthError("invalid_credentials", 401);
-      return issueSession(account);
+      return issueSession(account, clock());
     },
     async getAccount(token) {
       const session = sessions.get(token);
