@@ -11,6 +11,7 @@ import { consumeActionRateLimit } from "./action-rate-limit.js";
 import { isMovementWithinAllowance } from "./movement-validation.js";
 import { isRaceStateAllowed } from "./race-validation.js";
 import { removeClientFromRoom } from "./room-membership.js";
+import { getRoomJoinRejection } from "./room-join-policy.js";
 
 const MAX_ROOMS = 500;
 const MAX_CONNECTED_CLIENTS = 500;
@@ -367,18 +368,18 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         }
         if (!client.connected) return;
         let room = rooms.get(message.room);
-        // Check the destination before leaving the current room. A failed join
-        // must not silently disconnect a player from a room they already occupy.
-        if (room && room.size >= MAX_PLAYERS_PER_ROOM && !room.has(client.id)) {
-          send(socket, { type: "error", code: "room_full" });
-          return;
-        }
+        // Evaluate admission before leaving the current room so a rejected
+        // destination never drops an already-connected player.
         const currentRoom = client.room ? rooms.get(client.room) : null;
-        const leavingLastPlayer = currentRoom?.size === 1 && client.room !== message.room;
-        if (!room && rooms.size >= MAX_ROOMS && !leavingLastPlayer) {
-          send(socket, { type: "error", code: "server_full" });
-          return;
-        }
+        const rejection = getRoomJoinRejection({
+          clientId: client.id,
+          currentRoom: client.room === message.room ? null : currentRoom,
+          destinationRoom: room,
+          roomCount: rooms.size,
+          maxRooms: MAX_ROOMS,
+          maxPlayersPerRoom: MAX_PLAYERS_PER_ROOM,
+        });
+        if (rejection) { send(socket, { type: "error", code: rejection }); return; }
         leaveRoom(client);
         room = rooms.get(message.room);
         if (!room) {
