@@ -9,6 +9,7 @@ import { getMultiplayerErrorStatus, isTerminalMultiplayerError } from "./multipl
 
 export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, getWorld, getActive, getName, getRaceState = () => null, getAccountSession = () => null, getAccountApiBase = () => "", requestAccountApi = async () => ({}), onWorldChange = () => true, onObjectiveSnapshot = () => {}, onObjectiveCollected = () => {}, onBuildSnapshot = () => {}, onBuildEvent = () => {} }) {
   let socket = null;
+  let connectionGeneration = 0;
   let joined = false;
   let reconnectEnabled = false;
   let reconnectTimer = null;
@@ -234,6 +235,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     return true;
   }
   function disconnect(clearPrivateRoom = true) {
+    connectionGeneration += 1;
     reconnectEnabled = false;
     reconnectAttempts = 0;
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
@@ -267,6 +269,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
       status.textContent = "Enter a valid ws:// or wss:// URL without credentials or a fragment.";
       return false;
     }
+    const generation = connectionGeneration;
     status.textContent = "CONNECTING…";
     try {
       const connection = new WebSocket(normalizedAddress);
@@ -280,7 +283,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         if (joinTimeout) clearTimeout(joinTimeout);
         joinTimeout = setTimeout(() => {
           joinTimeout = null;
-          if (socket === connection && !joined && connection.readyState === WebSocket.OPEN) {
+          if (generation === connectionGeneration && socket === connection && !joined && connection.readyState === WebSocket.OPEN) {
             status.textContent = "ROOM JOIN TIMEOUT · Reconnecting…";
             connection.close();
           }
@@ -361,7 +364,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
           status.textContent = "CONNECTION LOST · Reconnecting in " + Math.ceil(delay / 1000) + "s (" + reconnectAttempts + "/5)";
           reconnectTimer = setTimeout(() => {
             reconnectTimer = null;
-            if (reconnectEnabled && !socket) connectToServer(lastServerAddress, true, true);
+            if (generation === connectionGeneration && reconnectEnabled && !socket) connectToServer(lastServerAddress, true, true);
           }, delay);
         } else if (reconnectEnabled) {
           status.textContent = "CONNECTION LOST · Reconnect limit reached. Press CONNECT to try again.";
@@ -371,7 +374,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
       connection.addEventListener("error", () => { if (socket === connection) status.textContent = "CONNECTION FAILED · Check server URL and allowed origins."; });
       connectionTimeout = setTimeout(() => {
         connectionTimeout = null;
-        if (socket === connection && connection.readyState === WebSocket.CONNECTING) {
+        if (generation === connectionGeneration && socket === connection && connection.readyState === WebSocket.CONNECTING) {
           status.textContent = "CONNECTION TIMEOUT · Retrying…";
           connection.close();
         }
