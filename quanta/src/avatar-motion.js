@@ -11,3 +11,16 @@ export function getAvatarMotionPose(phase, sprintBlend = 0, movementBlend = 1, a
     idleArm: movement === 0 && !airborne ? Math.sin(safePhase * 0.55) * 0.035 : 0
   };
 }
+
+
+// Convert a short landing pulse into a bounded, symmetric character squash.
+export function getAvatarLandingPose(impact = 0) {
+  const strength = Number.isFinite(impact) ? Math.max(0, Math.min(1, impact)) : 0;
+  const squash = strength * 0.22;
+  const stretch = strength * 0.12;
+  return {
+    scaleX: 1 + stretch,
+    scaleY: 1 - squash,
+    scaleZ: 1 + stretch
+  };
+}

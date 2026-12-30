@@ -705,7 +705,7 @@ test("camera follow blend is smooth, frame-rate aware, and bounded", () => {
   assert.ok(getFollowCameraBlend(0.1, 100) < 1);
 });
 
-import { getAvatarMotionPose } from "../src/avatar-motion.js";
+import { getAvatarMotionPose, getAvatarLandingPose } from "../src/avatar-motion.js";
 
 test("avatar motion blends walking, sprinting, idle, and invalid inputs safely", () => {
   const walk = getAvatarMotionPose(Math.PI / 2, 0, 1);
@@ -720,4 +720,16 @@ test("avatar motion blends walking, sprinting, idle, and invalid inputs safely",
   assert.equal(getAvatarMotionPose(Number.NaN).armSwing, 0);
   assert.equal(getAvatarMotionPose(1, Number.NaN, Number.NaN).legSwing, 0);
   assert.equal(getAvatarMotionPose(1, 1, 1, true).armSwing, Math.sin(1) * 0.67 * 0.35);
+});
+
+
+test("avatar landing pose creates a bounded symmetric squash and recovers at rest", () => {
+  assert.deepEqual(getAvatarLandingPose(0), { scaleX: 1, scaleY: 1, scaleZ: 1 });
+  const impact = getAvatarLandingPose(1);
+  assert.equal(impact.scaleX, 1.12);
+  assert.equal(impact.scaleY, 0.78);
+  assert.equal(impact.scaleZ, impact.scaleX);
+  assert.deepEqual(getAvatarLandingPose(5), impact);
+  assert.deepEqual(getAvatarLandingPose(-1), getAvatarLandingPose(0));
+  assert.deepEqual(getAvatarLandingPose(Number.NaN), getAvatarLandingPose(0));
 });
