@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { copyFile, mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
 import { dirname } from "node:path";
 import { normalizeAtmosphere } from "../src/creator-atmosphere.js";
 
@@ -158,13 +158,19 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
           await copyFile(filePath, backupTemporary);
           await rename(backupTemporary, backupFilePath);
         }
-        await writeFile(temporary, snapshot, { mode: 0o600 });
+        const temporaryFile = await open(temporary, "wx", 0o600);
+        try {
+          await temporaryFile.writeFile(snapshot, "utf8");
+          await temporaryFile.sync();
+        } finally {
+          await temporaryFile.close();
+        }
         await rename(temporary, filePath);
       } catch (error) {
-        await import("node:fs/promises").then(({ unlink }) => Promise.all([
+        await Promise.all([
           unlink(temporary).catch(() => {}),
           unlink(backupTemporary).catch(() => {})
-        ]));
+        ]);
         throw error;
       }
     });
