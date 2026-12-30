@@ -12,6 +12,7 @@ import { normalizeAtmosphere, ATMOSPHERE_PRESETS } from "../src/creator-atmosphe
 import { createOperationGate } from "../src/creator-operations.js";
 import { filterCreatorWorlds, summarizeCreatorWorlds, removeCreatorWorld } from "../src/creator-worlds.js";
 import { validateWorldForPublishing, validatePlaytestEvidence } from "../src/creator-publish-checks.js";
+import { analyzeWorldPerformance } from "../src/creator-performance.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
   const platforms = [
@@ -608,4 +609,40 @@ test("playtest evidence blocks publishing without a completed run", () => {
   const result=validatePlaytestEvidence({completions:2,bestStars:1},3);
   assert.equal(result.valid,true);
   assert.deepEqual(result.warnings,["Your best playtest collected 1 of 3 stars."]);
+});
+
+
+test("world performance analysis estimates scene complexity without claiming device FPS", () => {
+  const report = analyzeWorldPerformance([
+    { type: "box", color: "#ffffff" },
+    { type: "sphere", color: "#ffffff" },
+    { type: "terrain", color: "#4d9854" },
+    { type: "terrain", color: "#c6a46a" }
+  ]);
+  assert.equal(report.objectCount, 4);
+  assert.equal(report.terrainTiles, 2);
+  assert.equal(report.estimatedTriangles, 708);
+  assert.equal(report.colorCount, 3);
+  assert.equal(report.level, "low");
+  assert.ok(report.recommendations.some(message => message.includes("modest")));
+});
+
+test("world performance analysis warns about large scenes and many materials", () => {
+  const objects = Array.from({ length: 90 }, (_, index) => ({
+    type: "sphere",
+    color: "#" + (index + 0x100000).toString(16).slice(-6)
+  }));
+  const report = analyzeWorldPerformance(objects);
+  assert.equal(report.objectCount, 90);
+  assert.equal(report.level, "high");
+  assert.ok(report.recommendations.some(message => message.includes("Large scene")));
+  assert.ok(report.recommendations.some(message => message.includes("colours")));
+});
+
+test("world performance analysis safely handles malformed input", () => {
+  assert.equal(analyzeWorldPerformance(null).level, "unknown");
+  const report = analyzeWorldPerformance([null, {}, { type: "mystery", color: "red" }]);
+  assert.equal(report.objectCount, 2);
+  assert.equal(report.estimatedTriangles, 48);
+  assert.equal(report.colorCount, 0);
 });

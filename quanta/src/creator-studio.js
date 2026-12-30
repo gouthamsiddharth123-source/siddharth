@@ -9,6 +9,7 @@ import { normalizeAtmosphere } from './creator-atmosphere.js';
 import { createOperationGate } from './creator-operations.js';
 import { filterCreatorWorlds, summarizeCreatorWorlds, removeCreatorWorld } from './creator-worlds.js';
 import { validateWorldForPublishing, validatePlaytestEvidence } from './creator-publish-checks.js';
+import { analyzeWorldPerformance } from './creator-performance.js';
 
 const PROJECTS_KEY='quanta_creator_projects_v1';
 const SHOWCASE_KEY='quanta_creator_showcase_v1';
@@ -59,6 +60,13 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  const cloudProjectSelect=cloudCard.querySelector('#qsCloudProjects'),cloudStatus=cloudCard.querySelector('#qsCloudStatus'),cloudSaveButton=cloudCard.querySelector('#qsCloudSave'),cloudLoadButton=cloudCard.querySelector('#qsCloudLoad'),cloudDeleteButton=cloudCard.querySelector('#qsCloudDelete');
  const playtestRecordCard=document.createElement('div');playtestRecordCard.className='qs-card';playtestRecordCard.innerHTML='<h3>PLAYTEST RECORD</h3><div class="qs-status" id="qsPlaytestRecord" role="status">Save or playtest a project to build a record.</div>';panel.querySelector('.qs-side').append(playtestRecordCard);
  const playtestRecordStatus=playtestRecordCard.querySelector('#qsPlaytestRecord');
+ const performanceCard=document.createElement('div');performanceCard.className='qs-card';performanceCard.innerHTML='<h3>WORLD OPTIMISATION</h3><div class="qs-status" id="qsPerformanceAnalysis" role="status" aria-live="polite">Scene analysis will appear as you build.</div>';panel.querySelector('.qs-side').append(performanceCard);
+ const performanceStatus=performanceCard.querySelector('#qsPerformanceAnalysis');
+ function renderPerformanceAnalysis(){
+  const report=analyzeWorldPerformance(objects.map(descriptorFor));
+  const distribution=Object.entries(report.typeCounts).map(([type,count])=>type.toUpperCase()+' '+count).join(' · ')||'none';
+  performanceStatus.textContent='STATIC ESTIMATE · '+report.level.toUpperCase()+' COMPLEXITY · '+report.objectCount+' OBJECTS · '+report.terrainTiles+' TERRAIN TILES · ~'+report.estimatedTriangles.toLocaleString()+' TRIANGLES · '+report.colorCount+' COLOURS · '+distribution+' · '+report.recommendations.join(' ');
+ }
  let renderer;
  try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'})}catch{status.textContent='3D renderer unavailable. Enable WebGL to use Creator Studio.'}
  if(renderer){renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setSize(800,540,false);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;stage.prepend(renderer.domElement)}
@@ -134,7 +142,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  function finishMetadataEdit(event){const baseline=metadataHistoryBaselines.get(event.currentTarget);metadataHistoryBaselines.delete(event.currentTarget);if(baseline)recordHistoryState(baseline)}
  function renderShowcase(){const list=readShowcase();$('#qsShowcaseList').textContent=list.length?list.map(p=>p.name+' · '+p.objectCount+' objects').join(' | '):'No worlds published on this browser yet.'}
  function refreshProjectList(){const projects=readProjects();projectSelect.replaceChildren();if(!projects.length){const o=document.createElement('option');o.value='';o.textContent='No saved projects';projectSelect.append(o)}else projects.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name+' · '+p.objects.length+' objects';projectSelect.append(o)});if(activeProjectId&&projects.some(p=>p.id===activeProjectId))projectSelect.value=activeProjectId;renderShowcase()}
- function renderObjectList(){objectList.replaceChildren();objects.forEach(mesh=>{const b=document.createElement('button');b.type='button';b.className='qs-object';b.setAttribute('aria-pressed',String(selectedObjects.has(mesh)));const n=document.createElement('span');n.textContent=mesh.userData.name;const t=document.createElement('small');t.textContent=mesh.userData.type.toUpperCase();b.append(n,t);b.addEventListener('click',event=>selectObject(mesh,event.ctrlKey||event.metaKey||event.shiftKey));objectList.append(b)});objectCount.textContent=objects.length+'/'+MAX_OBJECTS}
+ function renderObjectList(){objectList.replaceChildren();objects.forEach(mesh=>{const b=document.createElement('button');b.type='button';b.className='qs-object';b.setAttribute('aria-pressed',String(selectedObjects.has(mesh)));const n=document.createElement('span');n.textContent=mesh.userData.name;const t=document.createElement('small');t.textContent=mesh.userData.type.toUpperCase();b.append(n,t);b.addEventListener('click',event=>selectObject(mesh,event.ctrlKey||event.metaKey||event.shiftKey));objectList.append(b)});objectCount.textContent=objects.length+'/'+MAX_OBJECTS;renderPerformanceAnalysis()}
  function renderInspector(){
   const count=selectedObjects.size,single=!!selected&&count===1;
   inspectorInputs.forEach(input=>input.disabled=!single);$('#qsPalette').replaceChildren();
