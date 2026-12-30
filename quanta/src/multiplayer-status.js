@@ -3,7 +3,9 @@ const MULTIPLAYER_ERROR_MESSAGES = Object.freeze({
   private_room_access_revoked: "PRIVATE ROOM · Access ended because the friendship was removed.",
   session_signed_out: "SIGNED OUT · Your multiplayer session has ended. Sign in again to rejoin private rooms.",
   session_expired: "SESSION EXPIRED · Sign in again to rejoin private rooms.",
-  quick_chat_cooldown: "QUICK CHAT · Wait a moment before sending another phrase."
+  quick_chat_cooldown: "QUICK CHAT · Wait a moment before sending another phrase.",
+  build_world_mismatch: "BUILD LAB · Switch to World 7 to edit shared blocks.",
+  race_world_mismatch: "SKY RACERS · Join a World 2 room to share race progress."
 });
 
 const UNKNOWN_MULTIPLAYER_ERROR = "ROOM ERROR · Something went wrong. Try reconnecting.";
