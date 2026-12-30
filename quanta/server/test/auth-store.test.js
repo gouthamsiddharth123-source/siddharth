@@ -477,3 +477,39 @@ test("future account backup versions are rejected instead of being treated as re
   assert.equal(await readFile(filePath, "utf8"), corruptPrimary);
   assert.equal(await readFile(filePath + ".bak", "utf8"), futureBackup);
 });
+
+test("legacy version-one account records receive missing collection defaults on load", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-auth-v1-defaults-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const initialStore = createAuthStore({ filePath });
+  const created = await initialStore.register("LegacyPilot", "a-long-test-password-123");
+
+  const saved = JSON.parse(await readFile(filePath, "utf8"));
+  delete saved.friendRequests;
+  delete saved.roomInvites;
+  delete saved.publishedWorlds;
+  delete saved.creatorProjects;
+  delete saved.worldReports;
+  delete saved.accounts.legacypilot.friends;
+  await writeFile(filePath, JSON.stringify(saved), "utf8");
+
+  const restartedStore = createAuthStore({ filePath });
+  const login = await restartedStore.login("LegacyPilot", "a-long-test-password-123");
+  assert.equal(login.username, created.username);
+  assert.deepEqual(await restartedStore.listFriends(login.token), {
+    friends: [],
+    incoming: [],
+    outgoing: []
+  });
+
+  await restartedStore.saveProfile(login.token, { displayName: "Legacy Pilot" });
+  const normalized = JSON.parse(await readFile(filePath, "utf8"));
+  assert.equal(normalized.version, 1);
+  assert.deepEqual(normalized.friendRequests, []);
+  assert.deepEqual(normalized.roomInvites, []);
+  assert.deepEqual(normalized.publishedWorlds, []);
+  assert.deepEqual(normalized.creatorProjects, []);
+  assert.deepEqual(normalized.worldReports, []);
+  assert.deepEqual(normalized.accounts.legacypilot.friends, []);
+});
