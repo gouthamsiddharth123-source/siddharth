@@ -650,6 +650,22 @@ test("world performance analysis safely handles malformed input", () => {
   assert.equal(report.colorCount, 0);
 });
 
+test("world performance recommendations use their own metrics and thresholds", () => {
+  const manyObjects = analyzeWorldPerformance(Array.from({ length: 45 }, () => ({ type: "box" })));
+  assert.ok(manyObjects.recommendations.some(message => message.includes("Many scene objects")));
+  assert.equal(manyObjects.recommendations.some(message => message.includes("Large terrain")), false);
+
+  const manyTerrainTiles = analyzeWorldPerformance(Array.from({ length: 60 }, () => ({ type: "terrain" })));
+  assert.ok(manyTerrainTiles.recommendations.some(message => message.includes("Large terrain")));
+  assert.equal(manyTerrainTiles.recommendations.some(message => message.includes("colours/materials")), false);
+
+  const manyMaterials = analyzeWorldPerformance(Array.from({ length: 32 }, (_, index) => ({
+    type: "box",
+    color: "#" + (index + 0x100000).toString(16).slice(-6)
+  })));
+  assert.ok(manyMaterials.recommendations.some(message => message.includes("colours/materials")));
+});
+
 
 test("render profile scales down antialiasing, shadows and pixel ratio on low-end devices", () => {
   const profile = getDeviceRenderProfile({ deviceMemory: 4, hardwareConcurrency: 4, pixelRatio: 3 });
