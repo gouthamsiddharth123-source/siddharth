@@ -61,12 +61,14 @@ test("auth store prunes expired sessions and enforces an active session limit", 
   const directory = await mkdtemp(join(tmpdir(), "quanta-session-cap-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const filePath = join(directory, "accounts.json");
-  const store = createAuthStore({ filePath, maxSessions: 1, sessionTtlMs: 25 });
+  let now = 1_800_000_000_000;
+  const store = createAuthStore({ filePath, maxSessions: 1, sessionTtlMs: 25, clock: () => now });
   const first = await store.register("SessionFirst", "a-long-first-session-password-123");
   await assert.rejects(store.login("SessionFirst", "a-long-first-session-password-123"), (error) =>
     error instanceof AuthError && error.code === "session_capacity" && error.status === 503
   );
-  await new Promise((resolve) => setTimeout(resolve, 40));
+  now += 25;
+  assert.equal(await store.getAccount(first.token), null);
   const renewed = await store.login("SessionFirst", "a-long-first-session-password-123");
   assert.equal(renewed.username, first.username);
   assert.notEqual(renewed.token, first.token);
