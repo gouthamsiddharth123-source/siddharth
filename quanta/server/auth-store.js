@@ -478,9 +478,10 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       });
     },
     async listRoomInvites(token) {
+      const now = clock();
       const session = sessions.get(token);
-      if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
-      const db = await load(), now = clock();
+      if (!session || session.expiresAt <= now) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      const db = await load();
       const users = new Map(Object.values(db.accounts).map((item) => [item.id, item]));
       const safeUser = (id) => { const item = users.get(id); return item ? { id: item.id, username: item.username } : null; };
       const active = db.roomInvites.filter((item) => !item.revokedAt && (Number(item.expiresAt) > now || !!item.acceptedAt));
