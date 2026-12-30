@@ -1500,6 +1500,56 @@ test("account database rejects a structurally invalid backup without overwriting
   assert.equal(await readFile(filePath + ".bak", "utf8"), invalidBackup);
 });
 
+test("account database rejects a backup containing an invalid account record", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-account-invalid-record-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const corruptPrimary = "{corrupted primary database";
+  const invalidBackup = JSON.stringify({
+    version: 1,
+    accounts: {
+      invalidpilot: {
+        id: "invalid-account-id",
+        username: "InvalidPilot",
+        salt: "not-a-valid-salt",
+        passwordHash: "not-a-valid-password-hash"
+      }
+    },
+    friendRequests: [],
+    roomInvites: [],
+    publishedWorlds: [],
+    creatorProjects: [],
+    worldReports: []
+  });
+  await writeFile(filePath, corruptPrimary, "utf8");
+  await writeFile(filePath + ".bak", invalidBackup, "utf8");
+
+  await assert.rejects(
+    createAuthStore({ filePath }).login("InvalidPilot", "a-long-password-for-invalid-backup-record"),
+    (error) => error instanceof SyntaxError
+  );
+  assert.equal(await readFile(filePath, "utf8"), corruptPrimary);
+  assert.equal(await readFile(filePath + ".bak", "utf8"), invalidBackup);
+});
+
+test("account database recovers from an oversized primary using a size-valid backup", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-account-oversized-primary-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const initialStore = createAuthStore({ filePath });
+  const account = await initialStore.register("SizeRecoveryPilot", "a-long-password-for-size-recovery");
+  const backupPath = filePath + ".bak";
+  const verifiedBackup = await readFile(backupPath, "utf8");
+  assert.ok(Buffer.byteLength(verifiedBackup, "utf8") < 1024);
+
+  await writeFile(filePath, "x".repeat(1025), "utf8");
+  const recovered = await createAuthStore({ filePath, maxDatabaseFileBytes: 1024 })
+    .login(account.username, "a-long-password-for-size-recovery");
+  assert.equal(recovered.username, account.username);
+  assert.equal(await readFile(filePath, "utf8"), verifiedBackup);
+  assert.equal(await readFile(backupPath, "utf8"), verifiedBackup);
+});
+
 test("account database reports recovery failure when the restored primary cannot be replaced", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-account-restore-failure-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
