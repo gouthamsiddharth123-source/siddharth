@@ -19,7 +19,7 @@ npm test
 npm start
 ```
 
-The server listens on `0.0.0.0:8787` by default. Health: `http://localhost:8787/health`. WebSocket endpoint: `ws://localhost:8787/multiplayer`.
+The server listens on `0.0.0.0:8787` by default. The HTTP listener uses bounded defaults of 15 seconds for headers, 30 seconds for complete request receipt, and 5 seconds for keep-alive; `createMultiplayerServer` exposes `httpHeadersTimeoutMs`, `httpRequestTimeoutMs`, and `httpKeepAliveTimeoutMs` for controlled deployments. Header timeout must not exceed request timeout. Health: `http://localhost:8787/health`. WebSocket endpoint: `ws://localhost:8787/multiplayer`.
 
 ## Connect from the QUANTA game
 
