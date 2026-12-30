@@ -2,6 +2,7 @@ import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } fr
 import { promisify } from "node:util";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { normalizeAtmosphere } from "../src/creator-atmosphere.js";
 
 const scrypt = promisify(scryptCallback);
 const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,20}$/;
@@ -105,9 +106,10 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         x: item.x, y: item.y, z: item.z, scale: item.scale, rotationY: Number(item.rotationY) || 0, color: item.color
       };
     });
-    const encoded = JSON.stringify({ name, description, genre, thumbnail, objects });
+    const atmosphere = normalizeAtmosphere(project.atmosphere);
+    const encoded = JSON.stringify({ name, description, genre, thumbnail, atmosphere, objects });
     if (Buffer.byteLength(encoded, "utf8") > 30000) throw new AuthError("creator_project_too_large", 413);
-    return { name, description, genre, thumbnail, objects };
+    return { name, description, genre, thumbnail, atmosphere, objects };
   }
 
   return {
@@ -351,7 +353,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (!project) throw new AuthError("creator_project_not_found", 404);
       return {
         id: project.id, name: project.name, description: project.description, genre: project.genre,
-        thumbnail: project.thumbnail || "", objects: project.objects, updatedAt: project.updatedAt
+        thumbnail: project.thumbnail || "", atmosphere: normalizeAtmosphere(project.atmosphere), objects: project.objects, updatedAt: project.updatedAt
       };
     },
     async saveCreatorProject(token, projectData) {
@@ -395,7 +397,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const db = await load();
       const world = (db.publishedWorlds || []).find((item) => item.id === worldId);
       if (!world) throw new AuthError("world_not_found", 404);
-      return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, genre: world.genre || "Other", objects: world.objects, thumbnail: world.thumbnail || "", publishedAt: world.publishedAt, updatedAt: world.updatedAt };
+      return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, genre: world.genre || "Other", objects: world.objects, thumbnail: world.thumbnail || "", atmosphere: normalizeAtmosphere(world.atmosphere), publishedAt: world.publishedAt, updatedAt: world.updatedAt };
     },
     async publishWorld(token, project) {
       const session = sessions.get(token);
@@ -403,37 +405,15 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const db = await load();
       const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
       if (!account) throw new AuthError("unauthorized", 401);
-      if (!project || typeof project !== "object" || Array.isArray(project) || !Array.isArray(project.objects) || project.objects.length > 120) throw new AuthError("invalid_creator_project");
-      const name = typeof project.name === "string" ? project.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 36) : "";
-      const description = typeof project.description === "string" ? project.description.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 180) : "";
-      if (!name) throw new AuthError("invalid_world_name");
-      let thumbnail = "";
-      if (project.thumbnail !== undefined && project.thumbnail !== "") {
-        if (typeof project.thumbnail !== "string" || project.thumbnail.length > 5000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(project.thumbnail)) throw new AuthError("invalid_world_thumbnail");
-        thumbnail = project.thumbnail;
-      }
-      const allowedGenres = new Set(["Adventure", "Obby", "Racing", "Sandbox", "Social", "Puzzle", "Other"]);
-      const genre = project.genre === undefined ? "Other" : project.genre;
-      if (!allowedGenres.has(genre)) throw new AuthError("invalid_world_genre");
-      const allowedTypes = new Set(["box", "sphere", "cylinder", "cone", "torus", "spawn", "checkpoint", "star", "key", "door", "goal", "hazard"]);
-      const objects = project.objects.map((item) => {
-        if (!item || !allowedTypes.has(item.type) || typeof item.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(item.color)) throw new AuthError("invalid_creator_object");
-        if (![item.x, item.y, item.z, item.scale].every(Number.isFinite) || Math.abs(item.x) > 40 || item.y < 0 || item.y > 40 || Math.abs(item.z) > 40 || item.scale < .25 || item.scale > 8 || item.rotationY !== undefined && (!Number.isFinite(item.rotationY) || Math.abs(item.rotationY) > 360)) throw new AuthError("invalid_creator_object");
-        return {
-          type: item.type,
-          name: typeof item.name === "string" ? item.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 28) : item.type,
-          x: item.x, y: item.y, z: item.z, scale: item.scale, rotationY: Number(item.rotationY) || 0, color: item.color
-        };
-      });
-      const encoded = JSON.stringify({ name, description, genre, thumbnail, objects });
-      if (Buffer.byteLength(encoded, "utf8") > 30000) throw new AuthError("creator_project_too_large", 413);
+      const cleanProject = normalizeCreatorProject(project);
+      const { name, description, genre, thumbnail, atmosphere, objects } = cleanProject;
       if (!Array.isArray(db.publishedWorlds)) db.publishedWorlds = [];
       const existing = typeof project.id === "string" ? db.publishedWorlds.find((item) => item.id === project.id && item.ownerId === account.id) : null;
       if (!existing && db.publishedWorlds.filter((item) => item.ownerId === account.id).length >= 5) throw new AuthError("creator_publish_limit", 409);
       if (!existing && db.publishedWorlds.length >= 500) throw new AuthError("world_catalog_full", 503);
       const now = new Date().toISOString();
       const world = existing || { id: randomUUID(), ownerId: account.id, ownerName: account.username, publishedAt: now };
-      Object.assign(world, { name, description, genre, thumbnail, objects, ownerName: account.username, updatedAt: now });
+      Object.assign(world, { name, description, genre, thumbnail, atmosphere, objects, ownerName: account.username, updatedAt: now });
       if (!existing) db.publishedWorlds.push(world);
       await persist();
       return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, genre: world.genre || "Other", objectCount: world.objects.length, thumbnail: world.thumbnail || "", publishedAt: world.publishedAt, updatedAt: world.updatedAt };
