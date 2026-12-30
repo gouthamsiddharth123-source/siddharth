@@ -1918,3 +1918,18 @@ test("a full destination room does not evict a player from their current room", 
   assert.equal(service.rooms.get("destination-full-room").size, 16);
   assert.equal([...service.clients].find((client) => client.socket === sockets[0]).room, "source-room");
 });
+
+test("WebSocket clients are disconnected and cleaned up after exceeding the message rate limit", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  const closed = once(socket, "close");
+  for (let index = 0; index < 41; index += 1) {
+    socket.send(JSON.stringify({ type: "invalid-test-packet", index }));
+  }
+  const [code, reason] = await closed;
+  assert.equal(code, 1008);
+  assert.equal(reason.toString(), "rate limit");
+  assert.equal(service.clients.size, 0);
+});
