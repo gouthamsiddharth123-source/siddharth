@@ -46,8 +46,9 @@ function summarizePublishedWorldRevision(version, currentRevision) {
   };
 }
 
-export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", sessionTtlMs = SESSION_TTL_MS, maxDatabaseFileBytes = MAX_ACCOUNT_DATABASE_FILE_BYTES } = {}) {
+export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", sessionTtlMs = SESSION_TTL_MS, maxSessions = 10000, maxDatabaseFileBytes = MAX_ACCOUNT_DATABASE_FILE_BYTES } = {}) {
   if (!Number.isSafeInteger(sessionTtlMs) || sessionTtlMs < 1) throw new RangeError("sessionTtlMs must be a positive safe integer");
+  if (!Number.isSafeInteger(maxSessions) || maxSessions < 1) throw new RangeError("maxSessions must be a positive safe integer");
   if (!Number.isSafeInteger(maxDatabaseFileBytes) || maxDatabaseFileBytes < 1) throw new RangeError("maxDatabaseFileBytes must be a positive safe integer");
   const sessions = new Map();
   let database = null;
@@ -206,7 +207,16 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     }
   }
 
+  function ensureSessionCapacity() {
+    const now = Date.now();
+    for (const [token, session] of sessions) {
+      if (session.expiresAt <= now) sessions.delete(token);
+    }
+    if (sessions.size >= maxSessions) throw new AuthError("session_capacity", 503);
+  }
+
   async function issueSession(account) {
+    ensureSessionCapacity();
     const token = randomBytes(32).toString("base64url");
     sessions.set(token, { accountId: account.id, expiresAt: Date.now() + sessionTtlMs });
     return { token, username: account.username, expiresIn: sessionTtlMs / 1000 };
@@ -267,6 +277,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         const derived = await scrypt(password, salt, 64);
         // Recheck after the async password hash so concurrent registrations cannot overwrite one another.
         if (db.accounts[key]) throw new AuthError("username_unavailable", 409);
+        ensureSessionCapacity();
         const account = { id: randomUUID(), username, salt: salt.toString("hex"), passwordHash: derived.toString("hex"), createdAt: new Date().toISOString(), profile: null, friends: [] };
         db.accounts[key] = account;
         try {
