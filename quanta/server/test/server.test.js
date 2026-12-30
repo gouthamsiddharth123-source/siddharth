@@ -3327,3 +3327,34 @@ test("queued room mutations observe rollback before applying the next edit", asy
   const persisted = JSON.parse(await readFile(roomDataFilePath, "utf8"));
   assert.deepEqual(persisted.rooms["rollback-queue"].buildBlocks, [stable]);
 });
+
+
+test("API rejects missing and non-JSON content types before parsing request bodies", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const base = `http://127.0.0.1:${address.port}`;
+
+  const missing = await fetch(base + "/api/login", {
+    method: "POST",
+    body: JSON.stringify({ username: "Pilot", password: "a-long-test-password-123" })
+  });
+  assert.equal(missing.status, 415);
+  assert.deepEqual(await missing.json(), { error: "unsupported_media_type" });
+
+  const textBody = await fetch(base + "/api/login", {
+    method: "POST",
+    headers: { "content-type": "text/plain" },
+    body: JSON.stringify({ username: "Pilot", password: "a-long-test-password-123" })
+  });
+  assert.equal(textBody.status, 415);
+  assert.deepEqual(await textBody.json(), { error: "unsupported_media_type" });
+
+  const jsonBody = await fetch(base + "/api/login", {
+    method: "POST",
+    headers: { "content-type": "application/json; charset=utf-8" },
+    body: JSON.stringify({ username: "Pilot", password: "a-long-test-password-123" })
+  });
+  assert.equal(jsonBody.status, 400);
+  assert.notDeepEqual(await jsonBody.json(), { error: "unsupported_media_type" });
+});
