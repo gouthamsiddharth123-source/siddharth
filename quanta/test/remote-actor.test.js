@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeRemoteActor } from "../src/remote-actor.js";
+import { normalizeRemoteActor, normalizeRemoteActors } from "../src/remote-actor.js";
 
 test("remote actor snapshots require a safe ID and bounded finite position", () => {
   assert.deepEqual(normalizeRemoteActor({
@@ -32,8 +32,7 @@ test("remote actor names are bounded, stripped and given a safe fallback", () =>
   assert.equal(normalizeRemoteActor({ id: "d", position }, "Pilot").name, "Pilot");
 });
 
-test("remote actor collections reject non-arrays, self entries and duplicate IDs, with a hard cap", async () => {
-  const { normalizeRemoteActors } = await import("../src/remote-actor.js");
+test("remote actor collections reject non-arrays, self entries and duplicate IDs, with a hard cap", () => {
   const position = { x: 0, y: 0, z: 0, yaw: 0 };
   assert.deepEqual(normalizeRemoteActors(null), []);
   const actors = [
