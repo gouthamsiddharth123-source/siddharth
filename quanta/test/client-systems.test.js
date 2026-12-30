@@ -14,6 +14,7 @@ import { filterCreatorWorlds, summarizeCreatorWorlds, removeCreatorWorld } from 
 import { validateWorldForPublishing, validatePlaytestEvidence } from "../src/creator-publish-checks.js";
 import { analyzeWorldPerformance } from "../src/creator-performance.js";
 import { getDeviceRenderProfile } from "../src/device-performance.js";
+import { getJoystickDirections } from "../src/mobile-joystick.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
   const platforms = [
@@ -670,4 +671,13 @@ test("render profile uses safe defaults when device hints are unavailable", () =
   assert.equal(profile.tier, "standard");
   assert.equal(profile.pixelRatio, 1);
   assert.equal(profile.antialias, true);
+});
+
+
+test("mobile joystick maps thumb movement to directional inputs", () => {
+  assert.deepEqual(getJoystickDirections(0, -40, 50), { up: true, down: false, left: false, right: false });
+  assert.deepEqual(getJoystickDirections(40, 0, 50), { up: false, down: false, left: false, right: true });
+  assert.deepEqual(getJoystickDirections(-40, 40, 50), { up: false, down: true, left: true, right: false });
+  assert.deepEqual(getJoystickDirections(4, 4, 50), { up: false, down: false, left: false, right: false });
+  assert.deepEqual(getJoystickDirections(40, 0, 0), { up: false, down: false, left: false, right: true });
 });

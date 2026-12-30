@@ -5,6 +5,7 @@ import { createCreatorStudio } from './creator-studio.js';
 import { createCommunityWorlds } from './community-worlds.js';
 import { DEFAULT_GAME_SETTINGS, normalizeGameSettings } from './game-settings.js';
 import { getDeviceRenderProfile } from './device-performance.js';
+import { getJoystickDirections } from './mobile-joystick.js';
 const root=document.querySelector('#world'), hero=document.querySelector('#hero'),bottom=document.querySelector('#bottom'),hud=document.querySelector('#hud'),mobile=document.querySelector('#mobileControls');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x8ab8d0);scene.fog=new THREE.FogExp2(0x9bc4d2,.009);
 const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,500);camera.position.set(0,6,13);let cameraDistance=9;
@@ -654,6 +655,9 @@ if(mobile){
 /* QUANTA CAMERA ZOOM v1: desktop wheel and keyboard adjust third-person distance. */
 renderer.domElement.addEventListener('wheel',e=>{if(!active)return;e.preventDefault();cameraDistance=THREE.MathUtils.clamp(cameraDistance+Math.sign(e.deltaY)*.9,5,17)},{passive:false});
 document.querySelectorAll('[data-key]').forEach(b=>{let k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);if(k===' ')tryJump();else keys[k]=true});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+/* QUANTA ANALOG MOVEMENT v1: thumbstick maps touch displacement to movement keys. */
+const moveJoystick=document.querySelector('#moveJoystick'),moveJoystickThumb=document.querySelector('#moveJoystickThumb');
+if(moveJoystick&&moveJoystickThumb){let stickPointer=null;const resetStick=()=>{stickPointer=null;moveJoystickThumb.style.transform='translate(0px,0px)';keys.w=keys.a=keys.s=keys.d=false};moveJoystick.addEventListener('pointerdown',e=>{if(!active)return;e.preventDefault();stickPointer=e.pointerId;moveJoystick.setPointerCapture(e.pointerId);moveStick(e)});function moveStick(e){if(stickPointer!==e.pointerId)return;const rect=moveJoystick.getBoundingClientRect(),cx=rect.left+rect.width/2,cy=rect.top+rect.height/2,dx=e.clientX-cx,dy=e.clientY-cy,radius=Math.min(rect.width,rect.height)*.34,distance=Math.hypot(dx,dy),scale=distance>radius?radius/distance:1,x=dx*scale,y=dy*scale;moveJoystickThumb.style.transform=`translate(${x}px,${y}px)`;const direction=getJoystickDirections(dx,dy,radius);keys.w=direction.up;keys.s=direction.down;keys.a=direction.left;keys.d=direction.right}moveJoystick.addEventListener('pointermove',moveStick);for(const ev of ['pointerup','pointercancel','lostpointercapture'])moveJoystick.addEventListener(ev,resetStick)}
 const worldData=[['Crystal Islands','ADVENTURE'],['Neon City','ROLEPLAY'],['Sky Racers','RACING'],['Wild Frontier','SURVIVAL'],['Dungeon Run','ACTION'],['Ocean Quest','EXPLORATION'],['Star Arena','COMPETITIVE'],['Build Lab','CREATION']];
 const worlds=document.querySelector('#worlds'),playBtn=document.querySelector('#playBtn');
 /* QUANTA WORLD HISTORY v1: local play counts and a one-tap continue shortcut. */
