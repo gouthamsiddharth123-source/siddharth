@@ -705,7 +705,7 @@ test("camera follow blend is smooth, frame-rate aware, and bounded", () => {
   assert.ok(getFollowCameraBlend(0.1, 100) < 1);
 });
 
-import { getAvatarMotionPose, getAvatarLandingPose, getAvatarMotionStyle, getAvatarIdlePose, getAvatarAirPose } from "../src/avatar-motion.js";
+import { getAvatarMotionPose, getAvatarLandingPose, getAvatarMotionStyle, getAvatarIdlePose, getAvatarAirPose, getAvatarAccessoryMotionPose } from "../src/avatar-motion.js";
 
 test("avatar motion blends walking, sprinting, idle, and invalid inputs safely", () => {
   const walk = getAvatarMotionPose(Math.PI / 2, 0, 1);
@@ -775,4 +775,15 @@ test("avatar airborne poses vary by avatar and transition between rising and fal
     assert.ok(Math.abs(pose.armPitch) <= 1);
     assert.ok(Math.abs(pose.legPitch) <= 1);
   }
+});
+
+
+test("avatar accessory motion is distinct, subtle, and safe for invalid phases", () => {
+  const cat = getAvatarAccessoryMotionPose(2, "🐱");
+  const octopus = getAvatarAccessoryMotionPose(2, "🐙");
+  assert.notEqual(cat.tailYaw, octopus.tailYaw);
+  assert.ok(Math.abs(cat.tailYaw) <= 0.2);
+  assert.ok(Math.abs(octopus.tentacleSway) <= 0.2);
+  assert.deepEqual(getAvatarAccessoryMotionPose(Number.NaN, "🐱"), { tailYaw: 0, tentacleSway: 0 });
+  assert.ok(Number.isFinite(getAvatarAccessoryMotionPose(100000, "🦖").tailYaw));
 });

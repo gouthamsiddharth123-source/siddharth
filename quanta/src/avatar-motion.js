@@ -67,3 +67,13 @@ export function getAvatarAirPose(avatar, verticalVelocity = 0) {
     legPitch: (0.12 + lift * 0.2 - drop * 0.18) * scale
   };
 }
+
+
+// Small looping accessory motion keeps tails and tentacles lively without physics.
+export function getAvatarAccessoryMotionPose(phase, avatar) {
+  const safePhase = Number.isFinite(phase) ? phase : 0;
+  const style = getAvatarMotionStyle(avatar);
+  const tailYaw = Math.sin(safePhase * 2.1 * style.idleRate) * 0.16 * style.idleScale;
+  const tentacleSway = Math.sin(safePhase * 1.7 * style.idleRate) * 0.12 * style.idleScale;
+  return { tailYaw, tentacleSway };
+}
