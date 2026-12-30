@@ -2625,3 +2625,77 @@ test("stale Creator Studio publishes cannot overwrite newer public world revisio
   assert.ok(history.some((revision) => revision.revision === 2));
   assert.ok(history.some((revision) => revision.revision === 3));
 });
+
+test("published-world revision history and restore routes enforce ownership and expected revisions", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-world-revision-api-"));
+  const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json") });
+  const address = await service.listen();
+  const base = "http://127.0.0.1:" + address.port;
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+
+  const register = async (username) => {
+    const response = await fetch(base + "/api/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, password: "a-long-password-for-revision-api" })
+    });
+    assert.equal(response.status, 201);
+    return response.json();
+  };
+  const owner = await register("RevisionApiOwner");
+  const other = await register("RevisionApiOther");
+  const publish = async (token, project) => fetch(base + "/api/worlds", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + token },
+    body: JSON.stringify({ project })
+  });
+
+  const firstResponse = await publish(owner.token, {
+    name: "API Garden", description: "First version", genre: "Adventure", objects: []
+  });
+  assert.equal(firstResponse.status, 201);
+  const first = (await firstResponse.json()).world;
+  const secondResponse = await publish(owner.token, {
+    id: first.id, revision: first.revision,
+    name: "API Garden Updated", description: "Second version", genre: "Adventure", objects: []
+  });
+  assert.equal(secondResponse.status, 201);
+  const second = (await secondResponse.json()).world;
+
+  const revisionsUrl = base + "/api/worlds/" + first.id + "/revisions";
+  const unauthenticated = await fetch(revisionsUrl);
+  assert.equal(unauthenticated.status, 401);
+  const wrongOwner = await fetch(revisionsUrl, { headers: { authorization: "Bearer " + other.token } });
+  assert.equal(wrongOwner.status, 404);
+  const historyResponse = await fetch(revisionsUrl, { headers: { authorization: "Bearer " + owner.token } });
+  assert.equal(historyResponse.status, 200);
+  const history = (await historyResponse.json()).revisions;
+  assert.ok(history.some((item) => item.revision === 1));
+  assert.ok(history.some((item) => item.revision === 2 && item.isCurrent));
+
+  const restoreUrl = base + "/api/worlds/" + first.id + "/restore";
+  const staleRestore = await fetch(restoreUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
+    body: JSON.stringify({ revision: 1, expectedRevision: 1 })
+  });
+  assert.equal(staleRestore.status, 409);
+  assert.equal((await staleRestore.json()).error, "world_publish_conflict");
+
+  const restoreResponse = await fetch(restoreUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
+    body: JSON.stringify({ revision: 1, expectedRevision: second.revision })
+  });
+  assert.equal(restoreResponse.status, 200);
+  const restored = (await restoreResponse.json()).world;
+  assert.equal(restored.id, first.id);
+  assert.equal(restored.name, "API Garden");
+  assert.equal(restored.revision, 3);
+
+  const detailResponse = await fetch(base + "/api/worlds/" + first.id);
+  assert.equal(detailResponse.status, 200);
+  const detail = (await detailResponse.json()).world;
+  assert.equal(detail.name, "API Garden");
+  assert.equal(detail.revision, 3);
+});
