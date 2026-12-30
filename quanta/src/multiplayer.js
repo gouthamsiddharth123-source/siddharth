@@ -9,6 +9,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
   let reconnectEnabled = false;
   let reconnectTimer = null;
   let connectionTimeout = null;
+  let joinTimeout = null;
   let reconnectAttempts = 0;
   let lastServerAddress = "";
   let lastSent = 0;
@@ -229,6 +230,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     reconnectAttempts = 0;
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     if (connectionTimeout) { clearTimeout(connectionTimeout); connectionTimeout = null; }
+    if (joinTimeout) { clearTimeout(joinTimeout); joinTimeout = null; }
     if (clearPrivateRoom) { privateRoomName = null; privateRoomOwner = false; }
     joined = false;
     selfId = null;
@@ -256,11 +258,25 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     try {
       const connection = new WebSocket(target.href);
       socket = connection;
-      connection.addEventListener("open", () => { if (socket !== connection) return; if (connectionTimeout) { clearTimeout(connectionTimeout); connectionTimeout = null; } status.textContent = "CONNECTED · joining room"; sendJoin(); });
+      connection.addEventListener("open", () => {
+        if (socket !== connection) return;
+        if (connectionTimeout) { clearTimeout(connectionTimeout); connectionTimeout = null; }
+        status.textContent = "CONNECTED · joining room";
+        sendJoin();
+        if (joinTimeout) clearTimeout(joinTimeout);
+        joinTimeout = setTimeout(() => {
+          joinTimeout = null;
+          if (socket === connection && !joined && connection.readyState === WebSocket.OPEN) {
+            status.textContent = "ROOM JOIN TIMEOUT · Reconnecting…";
+            connection.close();
+          }
+        }, 10000);
+      });
       connection.addEventListener("message", (event) => { if (socket !== connection) return;
         let message;
         try { message = JSON.parse(event.data); } catch { return; }
         if (message.type === "joined") {
+          if (joinTimeout) { clearTimeout(joinTimeout); joinTimeout = null; }
           joined = true;
           reconnectAttempts = 0;
           joinedRoomName = message.room;
@@ -308,6 +324,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
       connection.addEventListener("close", () => {
         if (socket !== connection) return;
         if (connectionTimeout) { clearTimeout(connectionTimeout); connectionTimeout = null; }
+        if (joinTimeout) { clearTimeout(joinTimeout); joinTimeout = null; }
         joined = false;
         selfId = null;
         joinedRoomName = null;
