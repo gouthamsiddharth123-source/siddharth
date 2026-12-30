@@ -18,7 +18,10 @@ export function isRaceStateAllowed(previous, next, now) {
   const lapDelta = next.laps - previous.laps;
   const wrappedProgress = next.progress - previous.progress;
   const travelled = lapDelta === 1 ? (1 - previous.progress) + next.progress : wrappedProgress;
-  const maxTravel = (40 * elapsed / 260) + 0.025;
+  // Progress is advanced using the current speed before any boost-gate bonus.
+  // Bound distance by the faster accepted endpoint speed rather than the global
+  // speed cap, so a client cannot claim full-speed progress while stationary.
+  const maxTravel = (Math.max(previous.speed, next.speed) * elapsed / 260) + 0.0015;
   const positionDelta = Math.hypot(
     next.position.x - previous.position.x,
     next.position.y - previous.position.y,
