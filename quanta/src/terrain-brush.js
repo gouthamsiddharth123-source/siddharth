@@ -13,7 +13,7 @@ export function traceTerrainCells(from, to, {
   maxCells = DEFAULT_MAX_CELLS
 } = {}) {
   if (!from || !to || ![from.x, from.z, to.x, to.z, min, max, maxCells].every(Number.isFinite)) return [];
-  if (min > max || maxCells < 1) return [];
+  if (min > max || !Number.isInteger(maxCells) || maxCells < 1) return [];
 
   const clamp = value => Math.max(min, Math.min(max, Math.round(value)));
   let x = clamp(from.x);
@@ -55,7 +55,7 @@ export function expandTerrainBrushCells(path, radius = 0, {
   maxCells = DEFAULT_MAX_CELLS
 } = {}) {
   if (!Array.isArray(path) || ![radius, min, max, maxCells].every(Number.isFinite)) return [];
-  if (!Number.isInteger(radius) || radius < 0 || radius > 6 || min > max || maxCells < 1) return [];
+  if (!Number.isInteger(radius) || radius < 0 || radius > 6 || min > max || !Number.isInteger(maxCells) || maxCells < 1) return [];
   const cells = [];
   const seen = new Set();
   const limit = Math.min(Math.floor(maxCells), 2000);
