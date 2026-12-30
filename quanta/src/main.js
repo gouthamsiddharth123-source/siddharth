@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { AVATAR_IDS, AVATAR_OPTIONS, isKnownAvatar, pickRandomAvatar } from './avatar-catalog.js';
-import { raceCurve } from '../server/race-track.js';
+import { raceCurve } from '../shared/race-track.js';
 import { createMultiplayerPanel } from './multiplayer.js';
 import { createCreatorStudio } from './creator-studio.js';
 import { createCommunityWorlds } from './community-worlds.js';
