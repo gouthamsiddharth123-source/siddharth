@@ -86,6 +86,24 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  const descriptorFor=mesh=>({id:mesh.userData.objectId,type:mesh.userData.type,name:clean(mesh.userData.name,28)||'Object',x:Number(mesh.position.x.toFixed(3)),y:Number(mesh.position.y.toFixed(3)),z:Number(mesh.position.z.toFixed(3)),scale:Number(mesh.scale.x.toFixed(3)),rotationY:Number(THREE.MathUtils.radToDeg(mesh.rotation.y).toFixed(2)),color:'#'+mesh.material.color.getHexString()});
  const terrainFinish=color=>color==='#4d9854'?{roughness:.96,metalness:0}:color==='#c6a46a'?{roughness:.9,metalness:0}:color==='#777f8b'?{roughness:.78,metalness:.08}:color==='#e4f3fa'?{roughness:.38,metalness:.04}:color==='#c95c37'?{roughness:.48,metalness:.18}:null;
  const makeMesh=item=>{const terrain=item.type==='box'&&item.name==='Terrain Tile',finish=terrain?terrainFinish(item.color):null;const material=new THREE.MeshStandardMaterial({color:item.color,roughness:finish?.roughness??.55,metalness:finish?.metalness??.12,emissive:terrain&&item.color==='#c95c37'?item.color:['spawn','checkpoint','star','key','goal'].includes(item.type)?item.color:0x000000,emissiveIntensity:terrain&&item.color==='#c95c37'?.16:['spawn','checkpoint','star','key','goal'].includes(item.type)?.28:0});const mesh=new THREE.Mesh(geometryFor(item.type),material);mesh.position.set(item.x,item.y,item.z);mesh.scale.setScalar(item.scale);mesh.rotation.y=THREE.MathUtils.degToRad(Number(item.rotationY)||0);if(item.type==='spawn'||item.type==='checkpoint')mesh.rotation.x=Math.PI/2;mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.objectId=item.id||makeId();mesh.userData.type=item.type;mesh.userData.name=item.name||item.type;mesh.userData.terrainTile=item.type==='box'&&mesh.userData.name==='Terrain Tile';return mesh};
+ const refreshTerrainGeometry=()=>{
+  const tiles=objects.filter(mesh=>mesh.userData.terrainTile);
+  const byCell=new Map(tiles.map(mesh=>[Math.round(mesh.position.x)+','+Math.round(mesh.position.z),mesh]));
+  for(const mesh of tiles){
+   const geometry=new THREE.BoxGeometry(1.25,1.25,1.25);
+   const position=geometry.attributes.position;
+   for(let i=0;i<position.count;i++){
+    if(position.getY(i)<.62)continue;
+    const sx=position.getX(i)>=0?1:-1,sz=position.getZ(i)>=0?1:-1;
+    const x=Math.round(mesh.position.x),z=Math.round(mesh.position.z);
+    const neighbours=[[x,z],[x+sx,z],[x,z+sz],[x+sx,z+sz]].map(([tx,tz])=>byCell.get(tx+','+tz)).filter(Boolean);
+    const average=neighbours.length?neighbours.reduce((sum,tile)=>sum+tile.position.y,0)/neighbours.length:mesh.position.y;
+    position.setY(i,.625+(average-mesh.position.y)/Math.max(.01,mesh.scale.y));
+   }
+   position.needsUpdate=true;geometry.computeVertexNormals();
+   mesh.geometry.dispose();mesh.geometry=geometry;
+  }
+ };
  const setStatus=s=>{status.textContent=s};
  function normalizeProject(data){
   if(!data||typeof data!=='object'||!Array.isArray(data.objects)||data.objects.length>MAX_OBJECTS)throw new Error('Invalid project');
@@ -244,7 +262,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
   return true;
  }
  function loadProject(project,fromLocal=true){
-  const cleanProject=normalizeProject(project);if(!suppressHistory){editHistory.clear();refreshHistoryButtons()}clearObjects();cleanProject.objects.forEach(item=>{const mesh=makeMesh(item);objectsRoot.add(mesh);objects.push(mesh)});
+  const cleanProject=normalizeProject(project);if(!suppressHistory){editHistory.clear();refreshHistoryButtons()}clearObjects();cleanProject.objects.forEach(item=>{const mesh=makeMesh(item);objectsRoot.add(mesh);objects.push(mesh)});refreshTerrainGeometry();
   activeProjectId=fromLocal?(project.id||cleanProject.id):null;publishedWorldId=fromLocal&&typeof project.publishedWorldId==='string'?project.publishedWorldId:null;cloudProjectId=fromLocal&&typeof project.cloudProjectId==='string'?project.cloudProjectId:null;unpublishOnlineButton.disabled=!publishedWorldId;lightingPreset.value=cleanProject.atmosphere.preset;fogToggle.checked=cleanProject.atmosphere.fog;sunIntensity.value=String(cleanProject.atmosphere.sunIntensity);sunAzimuth.value=String(cleanProject.atmosphere.sunAzimuth);sunElevation.value=String(cleanProject.atmosphere.sunElevation);applyAtmosphere();nameInput.value=cleanProject.name;descriptionInput.value=cleanProject.description;genreInput.value=cleanProject.genre;projectInfo.textContent=(fromLocal?'Opened local project':'Loaded online world copy')+' · '+objects.length+' scene objects.';renderInspector();renderPlaytestRecord();setStatus('Opened "'+cleanProject.name+'".');
  }
  function deleteSelected(){const targets=[...selectedObjects].filter(mesh=>objects.includes(mesh));if(!targets.length){setStatus('Select an object first.');return}recordCurrentEdit();targets.forEach(mesh=>{const i=objects.indexOf(mesh);if(i>=0)objects.splice(i,1);objectsRoot.remove(mesh);mesh.geometry.dispose();mesh.material.dispose()});selectedObjects.clear();selected=null;renderInspector();setStatus(targets.length+' object'+(targets.length===1?'':'s')+' deleted.')}
@@ -408,6 +426,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
      }
     }
    }
+   refreshTerrainGeometry();
    terrainLastCell=target;
   };
   const terrainRadius=$('#qsTerrainRadius'),terrainRadiusValue=$('#qsTerrainRadiusValue'),terrainStrength=$('#qsTerrainStrength'),terrainStrengthValue=$('#qsTerrainStrengthValue');terrainRadius.addEventListener('input',()=>{terrainRadiusValue.textContent=terrainRadius.value;});terrainStrength.addEventListener('input',()=>{terrainStrengthValue.textContent=Number(terrainStrength.value).toFixed(2);});
