@@ -2477,7 +2477,7 @@ test("expired account tokens cannot write profiles or access private creator dra
   t.after(() => rm(directory, { recursive: true, force: true }));
   const service = createMultiplayerServer({
     authFilePath: join(directory, "accounts.json"),
-    sessionTtlMs: 300
+    sessionTtlMs: 2000
   });
   const address = await service.listen();
   t.after(() => service.close());
@@ -2498,7 +2498,7 @@ test("expired account tokens cannot write profiles or access private creator dra
   });
   assert.equal(saved.status, 200);
 
-  await new Promise((resolve) => setTimeout(resolve, 350));
+  await new Promise((resolve) => setTimeout(resolve, 2100));
 
   const expiredWrite = await fetch(base + "/api/profile", {
     method: "PUT",
