@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { normalizeAtmosphere } from "../src/creator-atmosphere.js";
 
@@ -12,6 +12,7 @@ const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_FRIENDS_PER_ACCOUNT = 200;
 const MAX_PENDING_FRIEND_REQUESTS_PER_ACCOUNT = 100;
 const MAX_PENDING_FRIEND_REQUESTS_TOTAL = 10000;
+const MAX_ACCOUNT_DATABASE_FILE_BYTES = 32 * 1024 * 1024;
 
 export class AuthError extends Error {
   constructor(code, status = 400) { super(code); this.name = "AuthError"; this.code = code; this.status = status; }
@@ -45,8 +46,9 @@ function summarizePublishedWorldRevision(version, currentRevision) {
   };
 }
 
-export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", sessionTtlMs = SESSION_TTL_MS } = {}) {
+export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", sessionTtlMs = SESSION_TTL_MS, maxDatabaseFileBytes = MAX_ACCOUNT_DATABASE_FILE_BYTES } = {}) {
   if (!Number.isSafeInteger(sessionTtlMs) || sessionTtlMs < 1) throw new RangeError("sessionTtlMs must be a positive safe integer");
+  if (!Number.isSafeInteger(maxDatabaseFileBytes) || maxDatabaseFileBytes < 1) throw new RangeError("maxDatabaseFileBytes must be a positive safe integer");
   const sessions = new Map();
   let database = null;
   let databaseLoadPromise = null;
@@ -58,6 +60,8 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     if (!databaseLoadPromise) {
       databaseLoadPromise = (async () => {
         try {
+          const details = await stat(filePath);
+          if (details.size > maxDatabaseFileBytes) throw new Error("QUANTA account database exceeds the size limit");
           const parsed = JSON.parse(await readFile(filePath, "utf8"));
           if (!parsed || parsed.version !== 1 || !parsed.accounts || typeof parsed.accounts !== "object") throw new Error("invalid_store");
           database = parsed;
@@ -80,6 +84,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
 
   async function persist() {
     const snapshot = JSON.stringify(database);
+    if (Buffer.byteLength(snapshot, "utf8") > maxDatabaseFileBytes) throw new Error("QUANTA account database exceeds the size limit");
     writeQueue = writeQueue.catch(() => {}).then(async () => {
       await mkdir(dirname(filePath), { recursive: true });
       const temporary = filePath + "." + randomUUID() + ".tmp";
