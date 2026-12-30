@@ -3582,3 +3582,23 @@ test("API rejects oversized declared content length before parsing the body", as
   assert.equal(response.status, 413);
   assert.deepEqual(await response.json(), { error: "request_too_large" });
 });
+
+test("Sky Racers rejects a world-space teleport even when progress is plausible", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "race-position-guard", name: "Pilot" }));
+  await joined;
+  socket.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0, lane: 0, speed: 0, laps: 0 }));
+
+  const rejected = waitForMessage(socket, (message) => message.type === "error");
+  socket.send(JSON.stringify({ type: "race", position: { x: 100, y: 0, z: 0, yaw: 0 }, progress: 0.001, lane: 0, speed: 0, laps: 0 }));
+  assert.equal((await rejected).code, "race_state_rejected");
+  const racer = [...service.clients][0];
+  const saved = service.rooms.get("race-position-guard").racers.get(racer.id);
+  assert.deepEqual(saved.position, { x: 0, y: 0, z: 0, yaw: 0 });
+});
