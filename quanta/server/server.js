@@ -24,7 +24,10 @@ function send(socket, message) {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
 }
 
-export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"], authFilePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", roomDataFilePath = process.env.QUANTA_ROOM_DATA_FILE || "./data/rooms.json" } = {}) {
+export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"], authFilePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", roomDataFilePath = process.env.QUANTA_ROOM_DATA_FILE || "./data/rooms.json", heartbeatIntervalMs = 30000 } = {}) {
+  if (!Number.isInteger(heartbeatIntervalMs) || heartbeatIntervalMs < 10) {
+    throw new RangeError("heartbeatIntervalMs must be an integer of at least 10");
+  }
   const rooms = new Map();
   const persistedRoomData = new Map();
   let roomStateWrite = Promise.resolve();
@@ -519,7 +522,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       client.alive = false;
       client.socket.ping();
     }
-  }, 30000);
+  }, heartbeatIntervalMs);
   heartbeat.unref();
 
   return {
