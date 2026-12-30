@@ -791,6 +791,7 @@ test("avatar accessory motion is distinct, subtle, and safe for invalid phases",
 
 import { getCameraOcclusionDistance } from "../src/camera-occlusion.js";
 import { getRemoteInterpolationAlpha } from "../src/remote-interpolation.js";
+import { normalizeRemotePosition } from "../src/remote-position.js";
 
 test("camera occlusion retracts immediately and recovers smoothly", () => {
   assert.equal(getCameraOcclusionDistance(9, 4, 1 / 60), 4);
@@ -814,4 +815,15 @@ test("remote player interpolation is frame-rate aware and safely bounded", () =>
   assert.equal(getRemoteInterpolationAlpha(2), getRemoteInterpolationAlpha(0.1));
   assert.equal(getRemoteInterpolationAlpha(0.1, 0), 0);
   assert.equal(getRemoteInterpolationAlpha(0.1, Number.NaN), getRemoteInterpolationAlpha(0.1));
+});
+
+test("remote movement packets require finite, server-bounded coordinates and yaw", () => {
+  assert.deepEqual(normalizeRemotePosition({ x: 1, y: -2, z: 3, yaw: Math.PI }), { x: 1, y: -2, z: 3, yaw: Math.PI });
+  assert.deepEqual(normalizeRemotePosition({ x: 200, y: -200, z: 0, yaw: Math.PI * 4 }), { x: 200, y: -200, z: 0, yaw: Math.PI * 4 });
+  assert.equal(normalizeRemotePosition({ x: 201, y: 0, z: 0, yaw: 0 }), null);
+  assert.equal(normalizeRemotePosition({ x: 0, y: -201, z: 0, yaw: 0 }), null);
+  assert.equal(normalizeRemotePosition({ x: 0, y: 0, z: Infinity, yaw: 0 }), null);
+  assert.equal(normalizeRemotePosition({ x: 0, y: 0, z: 0, yaw: Math.PI * 5 }), null);
+  assert.equal(normalizeRemotePosition(null), null);
+  assert.equal(normalizeRemotePosition([]), null);
 });

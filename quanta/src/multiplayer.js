@@ -1,4 +1,5 @@
 import { getRemoteInterpolationAlpha } from "./remote-interpolation.js";
+import { normalizeRemotePosition } from "./remote-position.js";
 
 export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, getWorld, getActive, getName, getRaceState = () => null, getAccountSession = () => null, getAccountApiBase = () => "", requestAccountApi = async () => ({}), onWorldChange = () => true, onObjectiveSnapshot = () => {}, onObjectiveCollected = () => {}, onBuildSnapshot = () => {}, onBuildEvent = () => {} }) {
   let socket = null;
@@ -271,8 +272,9 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
           addRemote(message.player);
         } else if (message.type === "player-moved") {
           const remote = remotes.get(message.id);
-          if (remote && message.position && [message.position.x, message.position.y, message.position.z, message.position.yaw].every(Number.isFinite)) {
-            remote.target = { ...message.position };
+          const position = normalizeRemotePosition(message.position);
+          if (remote && position) {
+            remote.target = position;
             if (message.name) remote.name = message.name;
           }
         } else if (message.type === "objective-collected" && typeof message.key === "string") {
