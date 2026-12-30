@@ -7,7 +7,7 @@ import { normalizePlaytestStats, updatePlaytestStats } from "../src/creator-prog
 import { createHistory } from "../src/creator-history.js";
 import { createPastedDescriptor } from "../src/creator-clipboard.js";
 import { clampGroupTranslation } from "../src/creator-selection.js";
-import { traceTerrainCells } from "../src/terrain-brush.js";
+import { traceTerrainCells, expandTerrainBrushCells } from "../src/terrain-brush.js";
 import { normalizeAtmosphere, ATMOSPHERE_PRESETS } from "../src/creator-atmosphere.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
@@ -292,6 +292,25 @@ test("terrain brush rejects malformed points and options", () => {
   assert.deepEqual(traceTerrainCells({ x: 0, z: 0 }, { x: 1, z: 1 }, { maxCells: 0 }), []);
 });
 
+
+test("terrain brush radius expands paths into unique square stamps", () => {
+  assert.deepEqual(expandTerrainBrushCells([{ x: 0, z: 0 }], 1), [
+    { x: -1, z: -1 }, { x: -1, z: 0 }, { x: -1, z: 1 },
+    { x: 0, z: -1 }, { x: 0, z: 0 }, { x: 0, z: 1 },
+    { x: 1, z: -1 }, { x: 1, z: 0 }, { x: 1, z: 1 }
+  ]);
+  const expanded = expandTerrainBrushCells([{ x: 0, z: 0 }, { x: 1, z: 0 }], 1);
+  assert.equal(expanded.length, 12);
+  assert.equal(new Set(expanded.map(cell => cell.x + "," + cell.z)).size, 12);
+});
+
+test("terrain brush radius respects world bounds, output limits, and invalid sizes", () => {
+  const edge = expandTerrainBrushCells([{ x: 40, z: 40 }], 2);
+  assert.ok(edge.every(cell => cell.x <= 40 && cell.z <= 40));
+  assert.equal(expandTerrainBrushCells([{ x: 0, z: 0 }], 3, { maxCells: 4 }).length, 4);
+  assert.deepEqual(expandTerrainBrushCells([{ x: 0, z: 0 }], 7), []);
+  assert.deepEqual(expandTerrainBrushCells(null, 1), []);
+});
 
 test("world atmosphere validates presets, fog, and custom sun controls", () => {
   assert.deepEqual(normalizeAtmosphere({ preset: "night", fog: false, sunIntensity: 1.6, sunAzimuth: 90, sunElevation: 35 }), {
