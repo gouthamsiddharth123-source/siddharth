@@ -72,6 +72,20 @@ test("auth store prunes expired sessions and enforces an active session limit", 
   assert.notEqual(renewed.token, first.token);
 });
 
+
+
+test("failed registration releases its reserved session slot", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-session-reservation-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath, maxSessions: 1 });
+  await mkdir(filePath);
+  await assert.rejects(store.register("RetrySession", "a-long-retry-password-123"));
+  await rmdir(filePath);
+  const account = await store.register("RetrySession", "a-long-retry-password-123");
+  assert.equal(account.username, "RetrySession");
+});
+
 test("auth store validates the configured active session limit", () => {
   assert.throws(() => createAuthStore({ maxSessions: 0 }), RangeError);
   assert.throws(() => createAuthStore({ maxSessions: 1.5 }), RangeError);
