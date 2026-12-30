@@ -14,7 +14,10 @@ export function isRaceStateAllowed(previous, next, now) {
       !previous.position || typeof previous.position !== "object" ||
       ![previous.position.x, previous.position.y, previous.position.z].every(Number.isFinite)) return false;
 
-  const elapsed = Math.min(2, Math.max(0, (now - previous.updatedAt) / 1000));
+  // A backwards server clock must not create repeated zero-time progress
+  // allowances. Reject this update until the clock catches up.
+  if (now < previous.updatedAt) return false;
+  const elapsed = Math.min(2, (now - previous.updatedAt) / 1000);
   const lapDelta = next.laps - previous.laps;
   const wrappedProgress = next.progress - previous.progress;
   const travelled = lapDelta === 1 ? (1 - previous.progress) + next.progress : wrappedProgress;
