@@ -13,6 +13,7 @@ import { createOperationGate } from "../src/creator-operations.js";
 import { filterCreatorWorlds, summarizeCreatorWorlds, removeCreatorWorld } from "../src/creator-worlds.js";
 import { validateWorldForPublishing, validatePlaytestEvidence } from "../src/creator-publish-checks.js";
 import { analyzeWorldPerformance } from "../src/creator-performance.js";
+import { getDeviceRenderProfile } from "../src/device-performance.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
   const platforms = [
@@ -645,4 +646,28 @@ test("world performance analysis safely handles malformed input", () => {
   assert.equal(report.objectCount, 2);
   assert.equal(report.estimatedTriangles, 48);
   assert.equal(report.colorCount, 0);
+});
+
+
+test("render profile scales down antialiasing, shadows and pixel ratio on low-end devices", () => {
+  const profile = getDeviceRenderProfile({ deviceMemory: 4, hardwareConcurrency: 4, pixelRatio: 3 });
+  assert.deepEqual(profile, { tier: "low", pixelRatio: 1, antialias: false, shadows: false, shadowMapSize: 512 });
+});
+
+test("render profile balances standard devices and caps high-density displays", () => {
+  const standard = getDeviceRenderProfile({ deviceMemory: 6, hardwareConcurrency: 6, pixelRatio: 2 });
+  assert.equal(standard.tier, "standard");
+  assert.equal(standard.pixelRatio, 1.5);
+  assert.equal(standard.shadows, true);
+  const high = getDeviceRenderProfile({ deviceMemory: 8, hardwareConcurrency: 8, pixelRatio: 3 });
+  assert.equal(high.tier, "high");
+  assert.equal(high.pixelRatio, 1.75);
+  assert.equal(high.shadowMapSize, 2048);
+});
+
+test("render profile uses safe defaults when device hints are unavailable", () => {
+  const profile = getDeviceRenderProfile({});
+  assert.equal(profile.tier, "standard");
+  assert.equal(profile.pixelRatio, 1);
+  assert.equal(profile.antialias, true);
 });

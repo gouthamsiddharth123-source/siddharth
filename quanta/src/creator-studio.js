@@ -10,6 +10,7 @@ import { createOperationGate } from './creator-operations.js';
 import { filterCreatorWorlds, summarizeCreatorWorlds, removeCreatorWorld } from './creator-worlds.js';
 import { validateWorldForPublishing, validatePlaytestEvidence } from './creator-publish-checks.js';
 import { analyzeWorldPerformance } from './creator-performance.js';
+import { getDeviceRenderProfile } from './device-performance.js';
 
 const PROJECTS_KEY='quanta_creator_projects_v1';
 const SHOWCASE_KEY='quanta_creator_showcase_v1';
@@ -67,12 +68,13 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
   const distribution=Object.entries(report.typeCounts).map(([type,count])=>type.toUpperCase()+' '+count).join(' · ')||'none';
   performanceStatus.textContent='STATIC ESTIMATE · '+report.level.toUpperCase()+' COMPLEXITY · '+report.objectCount+' OBJECTS · '+report.terrainTiles+' TERRAIN TILES · ~'+report.estimatedTriangles.toLocaleString()+' TRIANGLES · '+report.colorCount+' COLOURS · '+distribution+' · '+report.recommendations.join(' ');
  }
+ const renderProfile=getDeviceRenderProfile({deviceMemory:navigator.deviceMemory,hardwareConcurrency:navigator.hardwareConcurrency,pixelRatio:window.devicePixelRatio||1});
  let renderer;
- try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'})}catch{status.textContent='3D renderer unavailable. Enable WebGL to use Creator Studio.'}
- if(renderer){renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setSize(800,540,false);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;stage.prepend(renderer.domElement)}
+ try{renderer=new THREE.WebGLRenderer({antialias:renderProfile.antialias,alpha:false,powerPreference:'high-performance'})}catch{status.textContent='3D renderer unavailable. Enable WebGL to use Creator Studio.'}
+ if(renderer){renderer.setPixelRatio(renderProfile.pixelRatio);renderer.setSize(800,540,false);renderer.shadowMap.enabled=renderProfile.shadows;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;stage.prepend(renderer.domElement)}
  const scene=new THREE.Scene();scene.background=new THREE.Color(0x91b9d1);scene.fog=new THREE.Fog(0x91b9d1,45,110);
  const camera=new THREE.PerspectiveCamera(52,1,.1,200);scene.add(new THREE.HemisphereLight(0xe1f5ff,0x53617b,2.2));
- const sun=new THREE.DirectionalLight(0xfff0d7,3);sun.position.set(-12,20,9);sun.castShadow=true;scene.add(sun);
+ const sun=new THREE.DirectionalLight(0xfff0d7,3);sun.position.set(-12,20,9);sun.castShadow=renderProfile.shadows;scene.add(sun);
  const lightingCard=document.createElement('div');lightingCard.className='qs-card';lightingCard.innerHTML='<h3>WORLD ATMOSPHERE</h3><div class="qs-field"><label for="qsLightingPreset">SKY & LIGHTING PRESET</label><select id="qsLightingPreset"><option value="day">Bright Day</option><option value="sunset">Warm Sunset</option><option value="night">Midnight</option><option value="mist">Misty Morning</option></select></div><div class="qs-field"><label for="qsSunIntensity">SUN INTENSITY · <output id="qsSunIntensityValue">3.0</output></label><input id="qsSunIntensity" type="range" min="0.1" max="4" step="0.1" value="3"></div><div class="qs-field"><label for="qsSunAzimuth">SUN DIRECTION · <output id="qsSunAzimuthValue">315°</output></label><input id="qsSunAzimuth" type="range" min="0" max="355" step="5" value="315"></div><div class="qs-field"><label for="qsSunElevation">SUN HEIGHT · <output id="qsSunElevationValue">55°</output></label><input id="qsSunElevation" type="range" min="10" max="85" step="5" value="55"></div><label class="qs-check"><input id="qsFogToggle" type="checkbox" checked> Enable distance fog</label><div class="qs-status" id="qsLightingStatus" role="status">Bright Day · clear blue sky</div>';panel.querySelector('.qs-side').append(lightingCard);
  const lightingPreset=lightingCard.querySelector('#qsLightingPreset'),fogToggle=lightingCard.querySelector('#qsFogToggle'),lightingStatus=lightingCard.querySelector('#qsLightingStatus'),sunIntensity=lightingCard.querySelector('#qsSunIntensity'),sunAzimuth=lightingCard.querySelector('#qsSunAzimuth'),sunElevation=lightingCard.querySelector('#qsSunElevation');
  const atmospherePresets={day:{sky:0x91b9d1,fog:0x91b9d1,near:45,far:110,hemi:2.2,sun:3,sunColor:0xfff0d7,label:'Bright Day · clear blue sky'},sunset:{sky:0xd88768,fog:0xd88768,near:32,far:95,hemi:1.35,sun:2.1,sunColor:0xffa66b,label:'Warm Sunset · golden lighting'},night:{sky:0x101b36,fog:0x182746,near:24,far:85,hemi:.55,sun:.35,sunColor:0x9bb8ff,label:'Midnight · cool low light'},mist:{sky:0xb8c8c5,fog:0xb8c8c5,near:12,far:62,hemi:2.5,sun:1.1,sunColor:0xe5f0e8,label:'Misty Morning · soft diffused light'}};

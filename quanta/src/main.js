@@ -4,12 +4,13 @@ import { createMultiplayerPanel } from './multiplayer.js';
 import { createCreatorStudio } from './creator-studio.js';
 import { createCommunityWorlds } from './community-worlds.js';
 import { DEFAULT_GAME_SETTINGS, normalizeGameSettings } from './game-settings.js';
+import { getDeviceRenderProfile } from './device-performance.js';
 const root=document.querySelector('#world'), hero=document.querySelector('#hero'),bottom=document.querySelector('#bottom'),hud=document.querySelector('#hud'),mobile=document.querySelector('#mobileControls');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x8ab8d0);scene.fog=new THREE.FogExp2(0x9bc4d2,.009);
 const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,500);camera.position.set(0,6,13);let cameraDistance=9;
-const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;root.appendChild(renderer.domElement);
+const renderProfile=getDeviceRenderProfile({deviceMemory:navigator.deviceMemory,hardwareConcurrency:navigator.hardwareConcurrency,pixelRatio:devicePixelRatio});const renderer=new THREE.WebGLRenderer({antialias:renderProfile.antialias,powerPreference:'high-performance'});renderer.setPixelRatio(renderProfile.pixelRatio);renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=renderProfile.shadows;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;root.appendChild(renderer.domElement);
 function terrainHeight(x,z){return Math.sin(x*.075)*1.8+Math.cos(z*.09)*1.4+Math.sin((x+z)*.045)*2.2+Math.cos(x*.025)*Math.sin(z*.03)*3}
-scene.add(new THREE.HemisphereLight(0xc8eaff,0x304c39,2.1));const sun=new THREE.DirectionalLight(0xffedcf,3.2);sun.position.set(-35,55,25);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-65;sun.shadow.camera.right=65;sun.shadow.camera.top=65;sun.shadow.camera.bottom=-65;scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xc8eaff,0x304c39,2.1));const sun=new THREE.DirectionalLight(0xffedcf,3.2);sun.position.set(-35,55,25);sun.castShadow=renderProfile.shadows;sun.shadow.mapSize.set(renderProfile.shadowMapSize,renderProfile.shadowMapSize);sun.shadow.camera.left=-65;sun.shadow.camera.right=65;sun.shadow.camera.top=65;sun.shadow.camera.bottom=-65;scene.add(sun);
 const mat=(c,r=.8,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
 const groundMat=mat(0x355d49),rockMat=mat(0x637c83),barkMat=mat(0x594536),leafMat=mat(0x1c5945),leaf2=mat(0x32775a),waterMat=new THREE.MeshPhysicalMaterial({color:0x3ab6d1,roughness:.16,metalness:.18,transparent:true,opacity:.86,clearcoat:1});
 /* QUANTA CRYSTAL COLLISION v1: trunks, boulders and collectible crystals block the explorer. */
