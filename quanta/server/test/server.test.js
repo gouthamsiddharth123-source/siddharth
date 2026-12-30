@@ -125,6 +125,22 @@ test("multiplayer heartbeat terminates stale clients and removes their room", as
   assert.equal(service.rooms.has("heartbeat-stale"), false);
 });
 
+test("concurrent listen calls share one server startup", async (t) => {
+  const service = createMultiplayerServer();
+  t.after(() => service.close());
+
+  const [first, second, third] = await Promise.all([
+    service.listen(),
+    service.listen(),
+    service.listen()
+  ]);
+
+  assert.equal(first.port, second.port);
+  assert.equal(second.port, third.port);
+  assert.equal(service.httpServer.listening, true);
+  assert.deepEqual(await service.listen(), first);
+});
+
 test("server shutdown is safe to await more than once", async () => {
   const service = createMultiplayerServer();
   await service.listen();
