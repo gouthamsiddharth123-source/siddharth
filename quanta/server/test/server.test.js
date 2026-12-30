@@ -2612,7 +2612,16 @@ test("stale Creator Studio publishes cannot overwrite newer public world revisio
   assert.equal(current.description, "Latest saved version");
   assert.equal(current.objects.length, 1);
 
+  await assert.rejects(
+    store.restorePublishedWorldRevision(owner.token, original.id, 1, 1),
+    (error) => error.code === "world_publish_conflict" && error.status === 409
+  );
+  const restored = await store.restorePublishedWorldRevision(owner.token, original.id, 1, 2);
+  assert.equal(restored.revision, 3);
+  assert.equal(restored.name, "First Draft");
+
   const history = await store.listPublishedWorldRevisions(owner.token, original.id);
   assert.ok(history.some((revision) => revision.revision === 1));
   assert.ok(history.some((revision) => revision.revision === 2));
+  assert.ok(history.some((revision) => revision.revision === 3));
 });
