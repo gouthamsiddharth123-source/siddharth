@@ -1,11 +1,37 @@
 const DEFAULT_HISTORY_LIMIT = 50;
 
+function isJsonValue(value, ancestors = new Set()) {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value !== "object") return false;
+  if (ancestors.has(value)) return false;
+
+  const prototype = Object.getPrototypeOf(value);
+  if (Array.isArray(value)) {
+    if (Object.getOwnPropertySymbols(value).length) return false;
+  } else {
+    if (prototype !== Object.prototype && prototype !== null) return false;
+    if (Object.getOwnPropertySymbols(value).length) return false;
+  }
+
+  ancestors.add(value);
+  const valid = Array.isArray(value)
+    ? value.every((item, index) => Object.hasOwn(value, index) && isJsonValue(item, ancestors))
+      && Object.keys(value).length === value.length
+    : Object.keys(value).every(key => {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      return descriptor && Object.hasOwn(descriptor, "value") && isJsonValue(descriptor.value, ancestors);
+    });
+  ancestors.delete(value);
+  return valid;
+}
+
 function cloneState(state) {
   try {
+    if (!state || typeof state !== "object" || Array.isArray(state) || !isJsonValue(state)) return null;
     const serialized = JSON.stringify(state);
     if (typeof serialized !== "string") return null;
-    const copy = JSON.parse(serialized);
-    return copy && typeof copy === "object" && !Array.isArray(copy) ? copy : null;
+    return JSON.parse(serialized);
   } catch {
     return null;
   }
