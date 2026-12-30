@@ -293,9 +293,15 @@ test("terrain brush rejects malformed points and options", () => {
 });
 
 
-test("world atmosphere accepts supported presets and safely defaults malformed settings", () => {
-  assert.deepEqual(normalizeAtmosphere({ preset: "night", fog: false }), { preset: "night", fog: false });
-  assert.deepEqual(normalizeAtmosphere({ preset: "unknown", fog: "off" }), { preset: "day", fog: true });
-  assert.deepEqual(normalizeAtmosphere(null), { preset: "day", fog: true });
+test("world atmosphere validates presets, fog, and custom sun controls", () => {
+  assert.deepEqual(normalizeAtmosphere({ preset: "night", fog: false, sunIntensity: 1.6, sunAzimuth: 90, sunElevation: 35 }), {
+    preset: "night", fog: false, sunIntensity: 1.6, sunAzimuth: 90, sunElevation: 35
+  });
+  assert.deepEqual(normalizeAtmosphere({ preset: "unknown", fog: "off", sunIntensity: 9, sunAzimuth: -20, sunElevation: 120 }), {
+    preset: "day", fog: true, sunIntensity: 4, sunAzimuth: 0, sunElevation: 85
+  });
+  assert.deepEqual(normalizeAtmosphere(null), {
+    preset: "day", fog: true, sunIntensity: 3, sunAzimuth: 315, sunElevation: 55
+  });
   assert.deepEqual(ATMOSPHERE_PRESETS, ["day", "sunset", "night", "mist"]);
 });
