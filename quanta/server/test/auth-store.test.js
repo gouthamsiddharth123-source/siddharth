@@ -513,3 +513,23 @@ test("legacy version-one account records receive missing collection defaults on 
   assert.deepEqual(normalized.worldReports, []);
   assert.deepEqual(normalized.accounts.legacypilot.friends, []);
 });
+
+test("concurrent profile saves persist the final update without losing account data", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-concurrent-profile-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+  const account = await store.register("ProfileRace", "a-long-profile-password-123");
+
+  const firstProfile = { displayName: "First update", xp: 120, settings: { sound: true } };
+  const finalProfile = { displayName: "Final update", xp: 240, settings: { sound: false } };
+  await Promise.all([
+    store.saveProfile(account.token, firstProfile),
+    store.saveProfile(account.token, finalProfile)
+  ]);
+
+  assert.deepEqual(await store.getProfile(account.token), finalProfile);
+  const persisted = JSON.parse(await readFile(filePath, "utf8"));
+  assert.deepEqual(persisted.accounts.profilerace.profile, finalProfile);
+  assert.equal(persisted.accounts.profilerace.id, (await store.getAccount(account.token)).id);
+});
