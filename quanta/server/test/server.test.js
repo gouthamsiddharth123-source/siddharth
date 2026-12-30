@@ -1442,6 +1442,25 @@ test("account database restores the last verified backup when the primary file i
   assert.equal(Object.values(restoredPrimary.accounts).some((account) => account.username === "BackupRestoreTwo"), false);
 });
 
+test("account database rejects recovery when both primary and backup are invalid", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-account-invalid-backup-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const primaryContent = "{broken primary";
+  const backupContent = "{broken backup";
+  await writeFile(filePath, primaryContent, "utf8");
+  await writeFile(filePath + ".bak", backupContent, "utf8");
+
+  const store = createAuthStore({ filePath });
+  await assert.rejects(
+    store.login("NoRecoveryAccount", "a-long-password-for-no-recovery"),
+    (error) => error instanceof SyntaxError
+  );
+
+  assert.equal(await readFile(filePath, "utf8"), primaryContent);
+  assert.equal(await readFile(filePath + ".bak", "utf8"), backupContent);
+});
+
 test("account store recovers from a failed disk write and retries registration", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-write-recovery-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
