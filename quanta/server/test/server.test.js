@@ -3292,30 +3292,35 @@ test("published-world revision history and restore routes enforce ownership and 
   assert.equal(detail.revision, 3);
 });
 
-test("failed concurrent room mutations roll back before the next mutation runs", async (t) => {
+test("queued room mutations observe rollback before applying the next edit", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-room-rollback-queue-"));
   const roomDataFilePath = join(directory, "rooms.json");
   const authFilePath = join(directory, "accounts.json");
   const service = createMultiplayerServer({ roomDataFilePath, authFilePath });
   const address = await service.listen();
   t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
-  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
-  t.after(() => socket.close());
-  const joined = waitForMessage(socket, (message) => message.type === "joined");
-  socket.send(JSON.stringify({ type: "join", room: "rollback-queue", name: "Queue Tester" }));
-  await joined;
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const first = await connect(url);
+  const second = await connect(url);
+  t.after(() => { first.close(); second.close(); });
+  const firstJoin = waitForMessage(first, (message) => message.type === "joined");
+  first.send(JSON.stringify({ type: "join", room: "rollback-queue", name: "First Tester" }));
+  await firstJoin;
+  const secondJoin = waitForMessage(second, (message) => message.type === "joined");
+  second.send(JSON.stringify({ type: "join", room: "rollback-queue", name: "Second Tester" }));
+  await secondJoin;
 
   await mkdir(roomDataFilePath);
-  const failed = waitForMessage(socket, (message) => message.type === "error" && message.code === "room_state_save_failed");
+  const failed = waitForMessage(first, (message) => message.type === "error" && message.code === "room_state_save_failed");
   const transient = { id: "block_transient1", x: 1, y: 0.45, z: 1, shape: 0, colour: 1 };
-  socket.send(JSON.stringify({ type: "build", action: "place", block: transient }));
-  socket.send(JSON.stringify({ type: "build", action: "remove", id: transient.id }));
+  first.send(JSON.stringify({ type: "build", action: "place", block: transient }));
+  second.send(JSON.stringify({ type: "build", action: "remove", id: transient.id }));
   await failed;
   await rm(roomDataFilePath, { recursive: true, force: true });
 
   const stable = { id: "block_stable001", x: -2, y: 0.45, z: 4, shape: 2, colour: 3 };
-  const saved = waitForMessage(socket, (message) => message.type === "build-block-placed" && message.block?.id === stable.id);
-  socket.send(JSON.stringify({ type: "build", action: "place", block: stable }));
+  const saved = waitForMessage(second, (message) => message.type === "build-block-placed" && message.block?.id === stable.id);
+  second.send(JSON.stringify({ type: "build", action: "place", block: stable }));
   await saved;
 
   assert.deepEqual([...service.rooms.get("rollback-queue").buildBlocks.values()], [stable]);
