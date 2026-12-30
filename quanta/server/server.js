@@ -561,6 +561,8 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
   });
 
   let heartbeatWork = Promise.resolve();
+  let closePromise = null;
+  let closing = false;
   const heartbeat = setInterval(() => {
     heartbeatWork = heartbeatWork.catch(() => {}).then(async () => {
       for (const client of clients) {
@@ -591,20 +593,27 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     clients,
     httpServer,
     async listen() {
+      if (closing) throw new Error("QUANTA server is closing or closed");
       await loadRoomState();
+      if (closing) throw new Error("QUANTA server is closing or closed");
       await new Promise((resolve, reject) => {
         httpServer.once("error", reject);
         httpServer.listen(port, host, () => { httpServer.off("error", reject); resolve(); });
       });
       return httpServer.address();
     },
-    async close() {
-      clearInterval(heartbeat);
-      await heartbeatWork.catch(() => {});
-      for (const client of clients) client.socket.terminate();
-      await new Promise((resolve) => wss.close(() => resolve()));
-      if (httpServer.listening) await new Promise((resolve) => httpServer.close(() => resolve()));
-      await roomStateWrite.catch(() => {});
+    close() {
+      if (closePromise) return closePromise;
+      closing = true;
+      closePromise = (async () => {
+        clearInterval(heartbeat);
+        await heartbeatWork.catch(() => {});
+        for (const client of clients) client.socket.terminate();
+        await new Promise((resolve) => wss.close(() => resolve()));
+        if (httpServer.listening) await new Promise((resolve) => httpServer.close(() => resolve()));
+        await roomStateWrite.catch(() => {});
+      })();
+      return closePromise;
     }
   };
 }
