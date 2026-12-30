@@ -24,7 +24,7 @@ function send(socket, message) {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
 }
 
-export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"], authFilePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", roomDataFilePath = process.env.QUANTA_ROOM_DATA_FILE || "./data/rooms.json", heartbeatIntervalMs = 30000, sessionTtlMs, maxRoomStateFileBytes = MAX_ROOM_STATE_FILE_BYTES } = {}) {
+export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"], authFilePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", roomDataFilePath = process.env.QUANTA_ROOM_DATA_FILE || "./data/rooms.json", heartbeatIntervalMs = 30000, sessionTtlMs, maxRoomStateFileBytes = MAX_ROOM_STATE_FILE_BYTES, maxDatabaseFileBytes } = {}) {
   if (!Number.isInteger(heartbeatIntervalMs) || heartbeatIntervalMs < 10) {
     throw new RangeError("heartbeatIntervalMs must be an integer of at least 10");
   }
@@ -96,7 +96,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     roomStateWrite = operation;
     await operation;
   }
-  const authStore = createAuthStore({ filePath: authFilePath, ...(sessionTtlMs === undefined ? {} : { sessionTtlMs }) });
+  const authStore = createAuthStore({ filePath: authFilePath, ...(sessionTtlMs === undefined ? {} : { sessionTtlMs }), ...(maxDatabaseFileBytes === undefined ? {} : { maxDatabaseFileBytes }) });
   const authAttempts = new Map();
   const clients = new Set();
   const allowed = new Set(allowedOrigins);
