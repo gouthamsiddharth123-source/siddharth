@@ -1961,3 +1961,42 @@ test("WebSocket clients are disconnected and cleaned up after exceeding the mess
   }
   assert.equal(service.clients.size, 0);
 });
+
+
+test("room-state recovery filters invalid entries and keeps the latest valid block per id", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-recovery-"));
+  const roomDataFilePath = join(directory, "rooms.json");
+  const authFilePath = join(directory, "accounts.json");
+  const originalBlock = { id: "block_recover1", x: 1, y: 0.45, z: 2, shape: 0, colour: 1 };
+  const latestBlock = { ...originalBlock, x: 7, y: 1.45, colour: 4 };
+  await writeFile(roomDataFilePath, JSON.stringify({
+    version: 1,
+    rooms: {
+      "recovery-room": {
+        objectives: ["crystal:one", "../invalid", "crystal:one", "crystal:two", 42],
+        buildBlocks: [
+          originalBlock,
+          { ...originalBlock, id: "../invalid" },
+          latestBlock,
+          { ...originalBlock, x: 999 }
+        ]
+      },
+      "../invalid-room": { objectives: ["crystal:three"], buildBlocks: [] },
+      "empty-room": { objectives: ["bad key"], buildBlocks: [{ nope: true }] }
+    }
+  }), "utf8");
+
+  const service = createMultiplayerServer({ roomDataFilePath, authFilePath });
+  const address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const restored = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "recovery-room", name: "Returning Builder" }));
+  const welcome = await restored;
+
+  assert.deepEqual(welcome.objectives, ["crystal:one", "crystal:two"]);
+  assert.deepEqual(welcome.buildBlocks, [latestBlock]);
+  assert.equal(service.rooms.has("../invalid-room"), false);
+  assert.equal(service.rooms.has("empty-room"), false);
+});
