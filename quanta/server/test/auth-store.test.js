@@ -628,3 +628,24 @@ test("account database snapshots are private regular files", async (t) => {
   assert.equal(details.isFile(), true);
   if (process.platform !== "win32") assert.equal(details.mode & 0o777, 0o600);
 });
+
+test("failed profile persistence does not poison the shared account mutation queue", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-profile-queue-recovery-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+  const sender = await store.register("ProfileQueueA", "a-long-profile-queue-password-123");
+  await store.register("ProfileQueueB", "a-long-profile-queue-password-123");
+
+  await rename(filePath, filePath + ".backup");
+  await mkdir(filePath);
+  await assert.rejects(store.saveProfile(sender.token, { displayName: "Unsaved" }));
+
+  await rm(filePath, { recursive: true, force: true });
+  await rename(filePath + ".backup", filePath);
+  await store.requestFriend(sender.token, "ProfileQueueB");
+
+  const friends = await store.listFriends(sender.token);
+  assert.equal(friends.outgoing.length, 1);
+  assert.equal(await store.getProfile(sender.token), null);
+});
