@@ -32,6 +32,10 @@ For local development, the server allows `http://localhost:5173` and `http://127
 
 Avatar Studio includes twelve character choices: Explorer, Fox, Dragon, Robot, Panda, Unicorn, Wolf, Frog, Cat, Shark, Octopus and Dinosaur, with a random "Surprise Me" picker and four profile frames. Saving an avatar retains it in the local player profile, includes it in profile backups and queues an account cloud-profile sync when signed in. The QUANTA Plus preview links directly to Avatar Studio. Plus is still pre-launch: the page only saves a local billing preference, with no checkout or active membership.
 
+## Multiplayer server safeguards
+
+The server limits each player to 30 movement updates per second and 12 persistent world actions per second. Excess updates are rejected before room broadcasts or persistence work. Movement also has a server-side distance/speed check; these safeguards reduce abuse but do not provide server-authoritative physics.
+
 ## Worlds and controls
 
 The Discover hub and in-game toolbar both open the shared Settings panel. Sound, graphics quality and camera sensitivity are saved locally; saved graphics quality is applied on startup, and Reset Settings restores the defaults. The hub includes Crystal Islands, Neon City, Sky Racers, Wild Frontier, Dungeon Run, Ocean Quest, Star Arena and Build Lab. Each has its own objective loop or creation mechanics. Desktop controls include WASD/arrow keys, Space to jump, Shift to sprint, mouse drag to rotate the camera, mouse wheel to zoom, P/Escape for pause and V to reset the game camera. Touch screens use on-screen movement, jump and sprint controls with touch camera gestures. Creator Studio playtest uses its own on-screen movement pad and jump button; drag the 3D view to look around.
