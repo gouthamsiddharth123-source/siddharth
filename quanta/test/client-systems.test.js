@@ -195,6 +195,23 @@ test("Creator Studio history ignores duplicate snapshots and caps its undo depth
   assert.equal(history.canRedo, false);
 });
 
+test("Creator Studio history rejects non-JSON snapshots without damaging undo or redo", () => {
+  const history = createHistory();
+  history.record({ value: "saved" });
+  const circular = {};
+  circular.self = circular;
+  assert.equal(history.record(circular), false);
+  assert.equal(history.record({ value: 1n }), false);
+  assert.equal(history.record(undefined), false);
+  assert.equal(history.undoCount, 1);
+  assert.equal(history.undo(circular), null);
+  assert.equal(history.canUndo, true);
+  assert.equal(history.canRedo, false);
+  assert.deepEqual(history.undo({ value: "current" }), { value: "saved" });
+  assert.equal(history.redo(circular), null);
+  assert.equal(history.canRedo, true);
+});
+
 test("Creator Studio history enforces a valid bounded history size", () => {
   const history = createHistory(0);
   history.record({ value: "before" });
