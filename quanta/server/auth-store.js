@@ -54,7 +54,14 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
   let databaseLoadPromise = null;
   let writeQueue = Promise.resolve();
   let profileWriteQueue = Promise.resolve();
+  let accountMutationQueue = Promise.resolve();
   const pendingUsernames = new Set();
+
+  function serializeAccountMutation(operation) {
+    const result = accountMutationQueue.catch(() => {}).then(operation);
+    accountMutationQueue = result;
+    return result;
+  }
 
   const backupFilePath = filePath + ".bak";
 
@@ -313,6 +320,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       };
     },
     async requestFriend(token, username) {
+      return serializeAccountMutation(async () => {
       const session = sessions.get(token);
       if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof username !== "string" || !USERNAME_PATTERN.test(username)) throw new AuthError("invalid_username");
@@ -337,8 +345,11 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         db.friendRequests = db.friendRequests.filter((item) => item.id !== request.id);
       });
       return { id: request.id, to: { id: target.id, username: target.username }, createdAt: request.createdAt };
+    
+      });
     },
     async respondFriendRequest(token, requestId, accept) {
+      return serializeAccountMutation(async () => {
       const session = sessions.get(token);
       if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof requestId !== "string" || typeof accept !== "boolean") throw new AuthError("invalid_friend_response");
@@ -370,8 +381,11 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         if (sender) sender.friends = previousSenderFriends;
       });
       return { accepted: accept, username: sender?.username || null };
+    
+      });
     },
     async cancelFriendRequest(token, requestId) {
+      return serializeAccountMutation(async () => {
       const session = sessions.get(token);
       if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof requestId !== "string") throw new AuthError("invalid_friend_request");
@@ -383,8 +397,11 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         db.friendRequests.splice(index, 0, request);
       });
       return { cancelled: true };
+    
+      });
     },
     async createRoomInvite(token, friendId, room) {
+      return serializeAccountMutation(async () => {
       const session = sessions.get(token);
       if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof friendId !== "string" || typeof room !== "string" || !/^[a-z0-9][a-z0-9-]{2,23}$/.test(room)) throw new AuthError("invalid_room_invite");
@@ -406,6 +423,8 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         db.roomInvites = db.roomInvites.filter((item) => item.id !== invite.id);
       });
       return { id: invite.id, room, to: { id: recipient.id, username: recipient.username }, expiresAt: invite.expiresAt };
+    
+      });
     },
     async listRoomInvites(token) {
       const session = sessions.get(token);
@@ -420,6 +439,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       };
     },
     async acceptRoomInvite(token, inviteId) {
+      return serializeAccountMutation(async () => {
       const session = sessions.get(token);
       if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof inviteId !== "string") throw new AuthError("invalid_room_invite");
@@ -436,8 +456,11 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       });
       const match = /-w([0-7])$/.exec(invite.room);
       return { room: invite.room, world: match ? Number(match[1]) : 0, inviter: sender.username };
+    
+      });
     },
     async cancelRoomInvite(token, inviteId) {
+      return serializeAccountMutation(async () => {
       const session = sessions.get(token);
       if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof inviteId !== "string") throw new AuthError("invalid_room_invite");
@@ -451,6 +474,8 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         else invite.revokedAt = previousRevokedAt;
       });
       return { cancelled: true };
+    
+      });
     },
     async authorizeRoomJoin(token, room) {
       const db = await load(), now = Date.now();
