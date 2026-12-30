@@ -1639,9 +1639,9 @@ test("room-state write queue recovers after a transient filesystem failure", asy
   await recoveredSave;
 
   const persisted = JSON.parse(await readFile(roomDataFilePath, "utf8"));
-  assert.deepEqual(persisted.rooms["write-recovery"].objectives, ["objective:after-recovery", "objective:first"]);
+  assert.deepEqual(persisted.rooms["write-recovery"].objectives, ["objective:first", "objective:after-recovery"]);
   assert.equal(persisted.rooms["write-recovery"].objectives.includes("objective:blocked"), false);
-  assert.notEqual(validSnapshot, "");
+  assert.match(validSnapshot, /objective:first/);
 });
 
 test("room-state storage rejects more than 500 saved room entries", async () => {
