@@ -65,6 +65,25 @@ test("cloud profile writes require a live session and enforce a size limit", asy
 });
 
 
+test("concurrent friend requests for the same pair create only one pending request", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-friend-request-race-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const sender = await store.register("FriendRaceA", "a-long-friend-race-password-123");
+  const recipient = await store.register("FriendRaceB", "a-long-friend-race-password-123");
+
+  const results = await Promise.allSettled([
+    store.requestFriend(sender.token, "FriendRaceB"),
+    store.requestFriend(sender.token, "FriendRaceB")
+  ]);
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+  assert.equal(results.filter((result) => result.status === "rejected").length, 1);
+  const senderFriends = await store.listFriends(sender.token);
+  const recipientFriends = await store.listFriends(recipient.token);
+  assert.equal(senderFriends.outgoing.length, 1);
+  assert.equal(recipientFriends.incoming.length, 1);
+});
+
 test("failed friend-request persistence removes the unsaved request from memory", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-friend-rollback-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
