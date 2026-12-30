@@ -78,3 +78,48 @@ export function expandTerrainBrushCells(path, radius = 0, {
   }
   return cells;
 }
+
+
+/**
+ * Calculate bounded sculpt edits for existing terrain tiles.
+ * Raise/lower use a soft radial falloff; smooth blends toward nearby heights.
+ */
+export function sculptTerrainHeights(tiles, center, radius = 1, mode = "raise", strength = 0.2, {
+  minHeight = 0.5,
+  maxHeight = 4.5
+} = {}) {
+  if (!Array.isArray(tiles) || !center || ![center.x, center.z, radius, strength, minHeight, maxHeight].every(Number.isFinite)) return [];
+  if (!Number.isInteger(radius) || radius < 1 || radius > 6 || strength <= 0 || minHeight > maxHeight || !["raise", "lower", "smooth"].includes(mode)) return [];
+  const lookup = new Map();
+  for (const tile of tiles) {
+    if (!tile || ![tile.x, tile.z, tile.y].every(Number.isFinite)) continue;
+    lookup.set(Math.round(tile.x) + "," + Math.round(tile.z), tile);
+  }
+  const cx = Math.round(center.x);
+  const cz = Math.round(center.z);
+  const changes = [];
+  for (let dx = -radius; dx <= radius; dx++) {
+    for (let dz = -radius; dz <= radius; dz++) {
+      const distance = Math.hypot(dx, dz);
+      if (distance > radius) continue;
+      const tile = lookup.get((cx + dx) + "," + (cz + dz));
+      if (!tile) continue;
+      const falloff = Math.max(0, 1 - distance / (radius + 0.5));
+      let nextY = tile.y;
+      if (mode === "raise") nextY += strength * falloff;
+      else if (mode === "lower") nextY -= strength * falloff;
+      else {
+        let total = 0;
+        let count = 0;
+        for (let nx = -1; nx <= 1; nx++) for (let nz = -1; nz <= 1; nz++) {
+          const neighbour = lookup.get((cx + dx + nx) + "," + (cz + dz + nz));
+          if (neighbour) { total += neighbour.y; count++; }
+        }
+        if (count) nextY += (total / count - tile.y) * Math.min(1, strength * falloff);
+      }
+      nextY = Math.max(minHeight, Math.min(maxHeight, nextY));
+      if (Math.abs(nextY - tile.y) > 0.0001) changes.push({ x: tile.x, z: tile.z, y: nextY });
+    }
+  }
+  return changes;
+}
