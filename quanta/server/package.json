@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check protocol.js && node --check auth-store.js",
+    "check": "node --check server.js && node --check protocol.js && node --check auth-store.js && node --check race-track.js",
     "test": "node --test"
   },
   "dependencies": {
