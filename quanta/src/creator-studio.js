@@ -296,13 +296,13 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
     const activeSession=getSession(),sessionToken=activeSession?.token??null,base=apiInput.value.trim(),requestVersion=onlineCatalogRequestVersion;
     try{
      const detail=await requestApi('/api/worlds/'+encodeURIComponent(world.id),{method:'GET',base});
-     if(requestVersion!==onlineCatalogRequestVersion||getSession()?.token!==(sessionToken??undefined)||apiInput.value.trim()!==base)return;
+     if(requestVersion!==onlineCatalogRequestVersion||(getSession()?.token??null)!==sessionToken||apiInput.value.trim()!==base)return;
      loadProject(detail.world,false);
      const currentSession=getSession();
      if(currentSession?.username?.toLowerCase()===detail.world.ownerName?.toLowerCase()){publishedWorldId=detail.world.id;publishedWorldRevision=detail.world.revision;unpublishOnlineButton.disabled=false}
      else{publishedWorldId=null;publishedWorldRevision=null;unpublishOnlineButton.disabled=true}
      setStatus('Online world copied into the editor. Save it to your local projects before making changes.');
-    }catch(error){if(requestVersion===onlineCatalogRequestVersion&&apiInput.value.trim()===base)setStatus(error.message||'Could not load this world.')}
+    }catch(error){if(requestVersion===onlineCatalogRequestVersion&&(getSession()?.token??null)===sessionToken&&apiInput.value.trim()===base)setStatus(error.message||'Could not load this world.')}
    });
    onlineCatalog.append(b);
   });
@@ -313,15 +313,14 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
   try{
    localStorage.setItem('quanta_account_api_v1',base);
    const result=await requestApi('/api/worlds',{method:'GET',base});
-   if(requestVersion!==onlineCatalogRequestVersion||getSession()?.token!==(sessionToken??undefined)||apiInput.value.trim()!==base)return;
+   if(requestVersion!==onlineCatalogRequestVersion||(getSession()?.token??null)!==sessionToken||apiInput.value.trim()!==base)return;
    onlineCatalogWorlds=Array.isArray(result.worlds)?result.worlds:[];
    renderOnlineCatalog();
   }catch(error){
-   if(requestVersion!==onlineCatalogRequestVersion||getSession()?.token!==(sessionToken??undefined)||apiInput.value.trim()!==base)return;
+   if(requestVersion!==onlineCatalogRequestVersion||(getSession()?.token??null)!==sessionToken||apiInput.value.trim()!==base)return;
    onlineCatalogWorlds=[];onlineCatalog.textContent='Online catalog unavailable: '+(error.message||'check the server origin and CORS settings.');
   }
  }
- myWorldsButton.addEventListener('click',()=>{showingMyWorldsOnly=!showingMyWorldsOnly;renderOnlineCatalog()});
  async function refreshCloudDrafts(){
   const session=getSession(),requestVersion=++cloudDraftRefreshVersion,base=apiInput.value.trim();
   cloudProjectSelect.replaceChildren();
