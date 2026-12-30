@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { normalizeAtmosphere } from "../src/creator-atmosphere.js";
 
@@ -55,25 +55,51 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
   let writeQueue = Promise.resolve();
   const pendingUsernames = new Set();
 
+  const backupFilePath = filePath + ".bak";
+
+  function normalizeDatabase(parsed) {
+    if (!parsed || parsed.version !== 1 || !parsed.accounts || typeof parsed.accounts !== "object" || Array.isArray(parsed.accounts)) {
+      throw new Error("invalid_store");
+    }
+    if (!Array.isArray(parsed.friendRequests)) parsed.friendRequests = [];
+    if (!Array.isArray(parsed.roomInvites)) parsed.roomInvites = [];
+    if (!Array.isArray(parsed.publishedWorlds)) parsed.publishedWorlds = [];
+    if (!Array.isArray(parsed.creatorProjects)) parsed.creatorProjects = [];
+    if (!Array.isArray(parsed.worldReports)) parsed.worldReports = [];
+    for (const account of Object.values(parsed.accounts)) if (!Array.isArray(account.friends)) account.friends = [];
+    return parsed;
+  }
+
+  async function readDatabaseFile(path) {
+    const details = await stat(path);
+    if (details.size > maxDatabaseFileBytes) throw new Error("QUANTA account database exceeds the size limit");
+    return normalizeDatabase(JSON.parse(await readFile(path, "utf8")));
+  }
+
   async function load() {
     if (database) return database;
     if (!databaseLoadPromise) {
       databaseLoadPromise = (async () => {
         try {
-          const details = await stat(filePath);
-          if (details.size > maxDatabaseFileBytes) throw new Error("QUANTA account database exceeds the size limit");
-          const parsed = JSON.parse(await readFile(filePath, "utf8"));
-          if (!parsed || parsed.version !== 1 || !parsed.accounts || typeof parsed.accounts !== "object") throw new Error("invalid_store");
-          database = parsed;
-          if (!Array.isArray(database.friendRequests)) database.friendRequests = [];
-          if (!Array.isArray(database.roomInvites)) database.roomInvites = [];
-          if (!Array.isArray(database.publishedWorlds)) database.publishedWorlds = [];
-          if (!Array.isArray(database.creatorProjects)) database.creatorProjects = [];
-          if (!Array.isArray(database.worldReports)) database.worldReports = [];
-          for (const account of Object.values(database.accounts)) if (!Array.isArray(account.friends)) account.friends = [];
-        } catch (error) {
-          if (error.code !== "ENOENT") throw error;
-          database = { version: 1, accounts: {}, friendRequests: [], roomInvites: [], publishedWorlds: [], creatorProjects: [], worldReports: [] };
+          database = await readDatabaseFile(filePath);
+        } catch (primaryError) {
+          try {
+            database = await readDatabaseFile(backupFilePath);
+            await mkdir(dirname(filePath), { recursive: true });
+            const recoveryTemp = filePath + "." + randomUUID() + ".recover";
+            try {
+              await copyFile(backupFilePath, recoveryTemp);
+              await rename(recoveryTemp, filePath);
+            } catch {
+              await import("node:fs/promises").then(({ unlink }) => unlink(recoveryTemp).catch(() => {}));
+            }
+          } catch (backupError) {
+            if (primaryError.code === "ENOENT" && backupError.code === "ENOENT") {
+              database = { version: 1, accounts: {}, friendRequests: [], roomInvites: [], publishedWorlds: [], creatorProjects: [], worldReports: [] };
+            } else {
+              throw primaryError;
+            }
+          }
         }
         return database;
       })();
@@ -88,11 +114,26 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     writeQueue = writeQueue.catch(() => {}).then(async () => {
       await mkdir(dirname(filePath), { recursive: true });
       const temporary = filePath + "." + randomUUID() + ".tmp";
+      const backupTemporary = backupFilePath + "." + randomUUID() + ".tmp";
       try {
+        try {
+          const current = await readDatabaseFile(filePath);
+          if (current) {
+            await copyFile(filePath, backupTemporary);
+            await rename(backupTemporary, backupFilePath);
+          }
+        } catch (error) {
+          if (error.code !== "ENOENT") {
+            // Do not replace a known-good backup with an invalid primary file.
+          }
+        }
         await writeFile(temporary, snapshot, { mode: 0o600 });
         await rename(temporary, filePath);
       } catch (error) {
-        await import("node:fs/promises").then(({ unlink }) => unlink(temporary).catch(() => {}));
+        await import("node:fs/promises").then(({ unlink }) => Promise.all([
+          unlink(temporary).catch(() => {}),
+          unlink(backupTemporary).catch(() => {})
+        ]));
         throw error;
       }
     });
