@@ -1,5 +1,7 @@
 # QUANTA Multiplayer Server (guest-room beta)
 
+The `GET /health` endpoint is a liveness probe and reports active room/player counts. The `GET /ready` endpoint is a readiness probe: it returns HTTP 200 while the server is accepting work and HTTP 503 once shutdown begins. Both responses are non-cacheable.
+
 This is a WebSocket room relay for small live play sessions. It provides room joins, guest or account-authenticated player names, movement plausibility checks, player join/leave events, shared objectives, collaborative Build Lab blocks, a health endpoint, room limits, a 500-connection global cap, payload limits, origin checks, API rate limiting and heartbeat cleanup. Each WebSocket client is limited to 40 inbound messages per second and 80 queued messages; exceeding the message-rate limit closes that connection with WebSocket code `1008`, while a full pending queue closes it with `1013`. Movement updates use a 35-units-per-second envelope with a 2.5-unit startup grace; this helps reject obvious teleports but is not server-authoritative physics.
 
 ## Account database recovery and file safety
