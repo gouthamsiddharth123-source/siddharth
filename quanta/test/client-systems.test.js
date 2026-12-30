@@ -364,6 +364,21 @@ test("terrain sculpt raises and lowers with soft radial falloff", () => {
   assert.ok(lowered[0].y >= 0.5);
 });
 
+test("terrain sculpt edits stacked layers independently", () => {
+  const tiles = [
+    { x: 0, z: 0, y: 1 },
+    { x: 0, z: 0, y: 3 },
+    { x: 1, z: 0, y: 1.2 },
+    { x: 1, z: 0, y: 3.2 }
+  ];
+  const raised = sculptTerrainHeights(tiles, { x: 0, z: 0 }, 1, "raise", 0.4);
+  const lowerLayer = raised.find(change => change.x === 0 && change.z === 0 && change.fromY === 1);
+  const upperLayer = raised.find(change => change.x === 0 && change.z === 0 && change.fromY === 3);
+  assert.ok(lowerLayer && lowerLayer.y > 1);
+  assert.ok(upperLayer && upperLayer.y > 3);
+  assert.notEqual(lowerLayer.y, upperLayer.y);
+});
+
 test("terrain sculpt smooths toward neighbouring heights and respects limits", () => {
   const tiles = [{ x: 0, z: 0, y: 3 }, { x: 1, z: 0, y: 1 }, { x: 0, z: 1, y: 1 }];
   const smoothed = sculptTerrainHeights(tiles, { x: 0, z: 0 }, 1, "smooth", 0.5);
