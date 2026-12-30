@@ -32,7 +32,10 @@ function send(socket, message) {
   return sendSocketMessage(socket, message, WebSocket.OPEN);
 }
 
-export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"], authFilePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", roomDataFilePath = process.env.QUANTA_ROOM_DATA_FILE || "./data/rooms.json", heartbeatIntervalMs = 30000, sessionTtlMs, maxRoomStateFileBytes = MAX_ROOM_STATE_FILE_BYTES, maxDatabaseFileBytes } = {}) {
+export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"], authFilePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", roomDataFilePath = process.env.QUANTA_ROOM_DATA_FILE || "./data/rooms.json", heartbeatIntervalMs = 30000, httpHeadersTimeoutMs = 15000, httpRequestTimeoutMs = 30000, httpKeepAliveTimeoutMs = 5000, sessionTtlMs, maxRoomStateFileBytes = MAX_ROOM_STATE_FILE_BYTES, maxDatabaseFileBytes } = {}) {
+  if (!Number.isSafeInteger(httpHeadersTimeoutMs) || httpHeadersTimeoutMs < 1) throw new RangeError("httpHeadersTimeoutMs must be a positive safe integer");
+  if (!Number.isSafeInteger(httpRequestTimeoutMs) || httpRequestTimeoutMs < 1 || httpHeadersTimeoutMs > httpRequestTimeoutMs) throw new RangeError("httpRequestTimeoutMs must be a positive safe integer no smaller than httpHeadersTimeoutMs");
+  if (!Number.isSafeInteger(httpKeepAliveTimeoutMs) || httpKeepAliveTimeoutMs < 1) throw new RangeError("httpKeepAliveTimeoutMs must be a positive safe integer");
   if (!Number.isInteger(heartbeatIntervalMs) || heartbeatIntervalMs < 10) {
     throw new RangeError("heartbeatIntervalMs must be an integer of at least 10");
   }
@@ -331,6 +334,9 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     response.writeHead(404, { "content-type": "application/json" });
     response.end(JSON.stringify({ error: "not_found" }));
   });
+  httpServer.headersTimeout = httpHeadersTimeoutMs;
+  httpServer.requestTimeout = httpRequestTimeoutMs;
+  httpServer.keepAliveTimeout = httpKeepAliveTimeoutMs;
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD_BYTES, perMessageDeflate: false });
 
   function leaveRoom(client) {
