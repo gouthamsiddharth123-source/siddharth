@@ -2,7 +2,7 @@ import { normalizeRemotePosition } from "./remote-position.js";
 
 export function normalizeRemoteName(value, fallbackName = "Guest") {
   const rawName = typeof value === "string" ? value : fallbackName;
-  return rawName.replace(/[<>\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 20) || fallbackName;
+  return rawName.replace(/[<>\u0000-\u001f\u007f]/g, "").trim().slice(0, 20) || fallbackName;
 }
 
 export function normalizeRemoteActor(actor, fallbackName = "Guest") {
@@ -11,7 +11,7 @@ export function normalizeRemoteActor(actor, fallbackName = "Guest") {
   const position = normalizeRemotePosition(actor.position);
   if (!position) return null;
   const rawName = typeof actor.name === "string" ? actor.name : fallbackName;
-  const name = rawName.replace(/[<>\u0000-\u001f\u007f]/g, "").trim().slice(0, 20) || fallbackName;
+  return rawName.replace(/[<>\u0000-\u001f\u007f]/g, "").trim().slice(0, 20) || fallbackName;
   return { id: actor.id, name, position };
 }
 
