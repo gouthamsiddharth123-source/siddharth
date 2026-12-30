@@ -1628,6 +1628,37 @@ test("room-state writes reject oversized snapshots without replacing the last va
   assert.equal(await readFile(roomDataFilePath, "utf8"), initial);
 });
 
+
+test("failed Build Lab block removal restores the live block and saved snapshot", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-remove-rollback-"));
+  const roomDataFilePath = join(directory, "rooms.json");
+  const authFilePath = join(directory, "accounts.json");
+  const service = createMultiplayerServer({ roomDataFilePath, authFilePath });
+  const address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "remove-rollback", name: "Builder" }));
+  await joined;
+
+  const block = { id: "block_rollback01", x: 1, y: 0.45, z: -2, shape: 1, colour: 4 };
+  const placed = waitForMessage(socket, (message) => message.type === "build-block-placed");
+  socket.send(JSON.stringify({ type: "build", action: "place", block }));
+  await placed;
+  const validSnapshot = await readFile(roomDataFilePath, "utf8");
+
+  await rm(roomDataFilePath);
+  await mkdir(roomDataFilePath);
+  const rejected = waitForMessage(socket, (message) => message.type === "error" && message.code === "room_state_save_failed");
+  socket.send(JSON.stringify({ type: "build", action: "remove", id: block.id }));
+  await rejected;
+
+  assert.deepEqual([...service.rooms.get("remove-rollback").buildBlocks.values()], [block]);
+  assert.deepEqual(JSON.parse(validSnapshot).rooms["remove-rollback"].buildBlocks, [block]);
+  assert.equal(await readFile(join(roomDataFilePath, "..", "rooms.json").replace("/rooms.json/../rooms.json", "/rooms.json"), "utf8").catch(() => null), null);
+});
+
 test("room-state write queue recovers after a transient filesystem failure", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-room-write-recovery-"));
   const roomDataFilePath = join(directory, "rooms.json");
