@@ -1757,6 +1757,43 @@ test("concurrent Build Lab edits to the same block keep runtime and persisted st
   assert.deepEqual(welcome.buildBlocks, [runtimeBlock]);
 });
 
+test("last-player disconnect preserves saved room progress for a later reconnect", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-reconnect-"));
+  const roomDataFilePath = join(directory, "rooms.json");
+  const authFilePath = join(directory, "accounts.json");
+  const service = createMultiplayerServer({ roomDataFilePath, authFilePath });
+  const address = await service.listen();
+  t.after(async () => {
+    await service.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const first = await connect(url);
+  const firstJoin = waitForMessage(first, (message) => message.type === "joined");
+  first.send(JSON.stringify({ type: "join", room: "reconnect-room", name: "First Builder" }));
+  await firstJoin;
+
+  const objectiveKey = "world0:crystal:reconnect";
+  const objectiveSaved = waitForMessage(first, (message) => message.type === "objective-collected" && message.key === objectiveKey);
+  first.send(JSON.stringify({ type: "objective", action: "collect", key: objectiveKey }));
+  await objectiveSaved;
+  const block = { id: "block_reconnect1", x: -4, y: 0.45, z: 6, shape: 1, colour: 3 };
+  const blockSaved = waitForMessage(first, (message) => message.type === "build-block-placed" && message.block?.id === block.id);
+  first.send(JSON.stringify({ type: "build", action: "place", block }));
+  await blockSaved;
+  first.close();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(service.rooms.has("reconnect-room"), false);
+
+  const returning = await connect(url);
+  t.after(() => returning.close());
+  const rejoined = waitForMessage(returning, (message) => message.type === "joined");
+  returning.send(JSON.stringify({ type: "join", room: "reconnect-room", name: "Returning Builder" }));
+  const welcome = await rejoined;
+  assert.deepEqual(welcome.objectives, [objectiveKey]);
+  assert.deepEqual(welcome.buildBlocks, [block]);
+});
+
 test("explicitly leaving a room removes race state and notifies observers", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
