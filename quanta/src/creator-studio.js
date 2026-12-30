@@ -5,6 +5,7 @@ import { createHistory } from './creator-history.js';
 import { createPastedDescriptor } from './creator-clipboard.js';
 import { clampGroupTranslation } from './creator-selection.js';
 import { traceTerrainCells } from './terrain-brush.js';
+import { normalizeAtmosphere } from './creator-atmosphere.js';
 
 const PROJECTS_KEY='quanta_creator_projects_v1';
 const SHOWCASE_KEY='quanta_creator_showcase_v1';
@@ -88,8 +89,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  function normalizeProject(data){
   if(!data||typeof data!=='object'||!Array.isArray(data.objects)||data.objects.length>MAX_OBJECTS)throw new Error('Invalid project');
   const cleanObjects=data.objects.map(item=>{if(!item||!TYPES.has(item.type)||!validHex(item.color))throw new Error('Invalid object');if(![item.x,item.y,item.z,item.scale].every(Number.isFinite)||Math.abs(item.x)>40||item.y<0||item.y>40||Math.abs(item.z)>40||item.scale<.25||item.scale>8||item.rotationY!==undefined&&(!Number.isFinite(item.rotationY)||Math.abs(item.rotationY)>360))throw new Error('Invalid transform');return{id:makeId(),type:item.type,name:clean(item.name,28)||item.type,x:item.x,y:item.y,z:item.z,scale:item.scale,rotationY:Number(item.rotationY)||0,color:item.color}});
-  const atmosphere=data.atmosphere&&typeof data.atmosphere==='object'?data.atmosphere:{};
-  return{id:makeId(),name:clean(data.name,36)||'Imported World',description:clean(data.description,180),genre:GENRES.has(data.genre)?data.genre:'Other',atmosphere:{preset:['day','sunset','night','mist'].includes(atmosphere.preset)?atmosphere.preset:'day',fog:typeof atmosphere.fog==='boolean'?atmosphere.fog:true},objects:cleanObjects,updatedAt:new Date().toISOString()};
+  return{id:makeId(),name:clean(data.name,36)||'Imported World',description:clean(data.description,180),genre:GENRES.has(data.genre)?data.genre:'Other',atmosphere:normalizeAtmosphere(data.atmosphere),objects:cleanObjects,updatedAt:new Date().toISOString()};
  }
  function readProjects(){const v=read(PROJECTS_KEY,[]);return Array.isArray(v)?v.filter(p=>p&&typeof p.id==='string'&&Array.isArray(p.objects)&&p.objects.length<=MAX_OBJECTS).slice(0,30):[]}
  function readShowcase(){const v=read(SHOWCASE_KEY,[]);return Array.isArray(v)?v.filter(p=>p&&typeof p.id==='string').slice(0,20):[]}
