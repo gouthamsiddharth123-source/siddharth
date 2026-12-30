@@ -1,0 +1,33 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { normalizeRemoteActor } from "../src/remote-actor.js";
+
+test("remote actor snapshots require a safe ID and bounded finite position", () => {
+  assert.deepEqual(normalizeRemoteActor({
+    id: "guest_123",
+    name: "Explorer",
+    position: { x: 1, y: 2, z: 3, yaw: Math.PI }
+  }), {
+    id: "guest_123",
+    name: "Explorer",
+    position: { x: 1, y: 2, z: 3, yaw: Math.PI }
+  });
+  for (const actor of [
+    null,
+    [],
+    {},
+    { id: "", position: { x: 0, y: 0, z: 0, yaw: 0 } },
+    { id: "bad id", position: { x: 0, y: 0, z: 0, yaw: 0 } },
+    { id: "guest", position: null },
+    { id: "guest", position: { x: Infinity, y: 0, z: 0, yaw: 0 } },
+    { id: "x".repeat(65), position: { x: 0, y: 0, z: 0, yaw: 0 } }
+  ]) assert.equal(normalizeRemoteActor(actor), null);
+});
+
+test("remote actor names are bounded, stripped and given a safe fallback", () => {
+  const position = { x: 0, y: 0, z: 0, yaw: 0 };
+  assert.equal(normalizeRemoteActor({ id: "a", name: "<Pilot>\u0000", position }).name, "Pilot");
+  assert.equal(normalizeRemoteActor({ id: "b", name: "N".repeat(80), position }).name, "N".repeat(20));
+  assert.equal(normalizeRemoteActor({ id: "c", name: "   ", position }).name, "Guest");
+  assert.equal(normalizeRemoteActor({ id: "d", position }, "Pilot").name, "Pilot");
+});
