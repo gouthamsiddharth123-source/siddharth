@@ -10,7 +10,6 @@ export function normalizeRemoteActor(actor, fallbackName = "Guest") {
   if (typeof actor.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(actor.id)) return null;
   const position = normalizeRemotePosition(actor.position);
   if (!position) return null;
-  const rawName = typeof actor.name === "string" ? actor.name : fallbackName;
   const name = normalizeRemoteName(actor.name, fallbackName);
   return { id: actor.id, name, position };
 }
