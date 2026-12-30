@@ -169,8 +169,22 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
             sendJson(415, { error: "unsupported_media_type" });
             return;
           }
+          const declaredLength = request.headers["content-length"];
+          if (declaredLength !== undefined && Number(declaredLength) > 40000) {
+            request.resume();
+            sendJson(413, { error: "request_too_large" });
+            return;
+          }
           const chunks = []; let size = 0;
-          for await (const chunk of request) { size += chunk.length; if (size > 40000) { sendJson(413, { error: "request_too_large" }); return; } chunks.push(chunk); }
+          for await (const chunk of request) {
+            size += chunk.length;
+            if (size > 40000) {
+              request.resume();
+              sendJson(413, { error: "request_too_large" });
+              return;
+            }
+            chunks.push(chunk);
+          }
           body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
           if (!body || typeof body !== "object" || Array.isArray(body)) { sendJson(400, { error: "invalid_json" }); return; }
         }
