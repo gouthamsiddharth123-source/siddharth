@@ -105,3 +105,5 @@ Build Lab block placement and removal are accepted only in rooms ending in `-w7`
 Standard third-person movement packets are disabled in rooms ending in `-w2`. Sky Racers clients use the dedicated race-state channel there; the server returns `movement_world_mismatch` without changing the player's standard movement position if a normal movement packet is sent into a race room.
 
 Sky Racers progress is additionally bounded by the faster of the previous and next accepted speeds over the elapsed server-clock interval, plus a small interpolation tolerance. A stationary racer cannot claim meaningful track progress merely because time passed. This remains plausibility validation, not server-owned vehicle simulation.
+
+Sky Racers race updates must also match the shared Catmull–Rom track geometry: reported X/Z position must stay within 1.5 world units of the centerline plus the claimed lane offset, and Y must stay within 0.25 units of the vehicle ride height. The server and client track control points must be kept in sync. This rejects off-track position claims but is still not authoritative physics, collision handling or a trusted leaderboard.
