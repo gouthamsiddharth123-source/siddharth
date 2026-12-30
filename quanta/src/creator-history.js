@@ -7,21 +7,28 @@ function isJsonValue(value, ancestors = new Set()) {
   if (ancestors.has(value)) return false;
 
   const prototype = Object.getPrototypeOf(value);
-  if (Array.isArray(value)) {
-    if (Object.getOwnPropertySymbols(value).length) return false;
-  } else {
-    if (prototype !== Object.prototype && prototype !== null) return false;
-    if (Object.getOwnPropertySymbols(value).length) return false;
+  const isArray = Array.isArray(value);
+  if (!isArray && prototype !== Object.prototype && prototype !== null) return false;
+
+  const ownKeys = Reflect.ownKeys(value);
+  if (ownKeys.some(key => typeof key !== "string")) return false;
+  const enumerableKeys = Object.keys(value);
+  // Reject hidden properties too: JSON.stringify would silently omit them.
+  if (isArray) {
+    if (ownKeys.length !== value.length + 1 || enumerableKeys.length !== value.length) return false;
+  } else if (ownKeys.length !== enumerableKeys.length) {
+    return false;
   }
 
   ancestors.add(value);
-  const valid = Array.isArray(value)
-    ? value.every((item, index) => Object.hasOwn(value, index) && isJsonValue(item, ancestors))
-      && Object.keys(value).length === value.length
-    : Object.keys(value).every(key => {
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      return descriptor && Object.hasOwn(descriptor, "value") && isJsonValue(descriptor.value, ancestors);
-    });
+  const keysAreValid = enumerableKeys.every(key => {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    return descriptor
+      && descriptor.enumerable
+      && Object.hasOwn(descriptor, "value")
+      && isJsonValue(descriptor.value, ancestors);
+  });
+  const valid = keysAreValid && (!isArray || enumerableKeys.every((key, index) => key === String(index)));
   ancestors.delete(value);
   return valid;
 }
