@@ -56,3 +56,19 @@ test("version-one database rejects usernames outside the registration format", a
   );
   assert.equal(await (await import("node:fs/promises")).readFile(filePath, "utf8"), original);
 });
+
+test("backup recovery fails closed when the primary path cannot be replaced", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-recovery-replace-failure-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  await (await import("node:fs/promises")).mkdir(filePath);
+  const validBackup = JSON.stringify({ version: 1, accounts: {} });
+  await writeFile(filePath + ".bak", validBackup, "utf8");
+
+  const store = createAuthStore({ filePath });
+  await assert.rejects(
+    store.login("missing", "a-long-test-password-123"),
+    (error) => error.message === "account_store_recovery_failed"
+  );
+  assert.equal(await (await import("node:fs/promises")).readFile(filePath + ".bak", "utf8"), validBackup);
+});
