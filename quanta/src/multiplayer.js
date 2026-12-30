@@ -233,7 +233,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
       const saved=JSON.parse(sessionStorage.getItem("quanta_account_session_v1")||"null");
       if(saved&&typeof saved.token==="string"&&/^[A-Za-z0-9_-]{30,80}$/.test(saved.token))accountToken=saved.token;
     } catch {}
-    if (!sendMultiplayerMessage(socket, { type: "join", room, name: getName(), ...(accountToken?{token:accountToken}:{}) })) return false;
+    if (!sendMultiplayerMessage(socket, { type: "join", room, name: getName(), ...(accountToken?{token:accountToken}:{}) })) { requestedRoomName = null; return false; }
     status.textContent = "Joining " + room + "…";
     lastWorld = getWorld();
     return true;
@@ -337,6 +337,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         } else if (message.type === "player-left") {
           removeRemote(message.id);
         } else if (message.type === "error") {
+          requestedRoomName = null;
           if (joinTimeout) { clearTimeout(joinTimeout); joinTimeout = null; }
           const code = typeof message.code === "string" ? message.code : "unknown";
           status.textContent = getMultiplayerErrorStatus(code);
@@ -347,6 +348,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
             connection.close();
           }
         } else if (message.type === "left") {
+          requestedRoomName = null;
           joined = false;
           joinedRoomName = null;
           clearRemotes();
