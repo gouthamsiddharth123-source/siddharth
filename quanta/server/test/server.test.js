@@ -1588,10 +1588,10 @@ test("room-state writes reject oversized snapshots without replacing the last va
   const authFilePath = join(directory, "accounts.json");
   const objectives = Array.from({ length: 4 }, (_, index) => "objective:" + String(index) + "a".repeat(52));
   const initial = JSON.stringify({ version: 1, rooms: { "bounded-room": { objectives, buildBlocks: [] } } });
-  assert.ok(Buffer.byteLength(initial, "utf8") < 360);
+  assert.ok(Buffer.byteLength(initial, "utf8") < 345);
   await writeFile(roomDataFilePath, initial, "utf8");
 
-  const service = createMultiplayerServer({ roomDataFilePath, authFilePath, maxRoomStateFileBytes: 360 });
+  const service = createMultiplayerServer({ roomDataFilePath, authFilePath, maxRoomStateFileBytes: 345 });
   const address = await service.listen();
   t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
   const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
