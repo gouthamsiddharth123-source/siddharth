@@ -10,7 +10,7 @@ The account store uses a versioned JSON file and a last-known-good `.bak` snapsh
 
 Registration, profile saves, and account-social/content mutations share one serialized mutation queue, preventing concurrent registrations from persisting stale snapshots that omit another newly created account. Failed writes roll back before the next account mutation begins. This is an in-process consistency guarantee, not cross-process transaction isolation; run only one server writer against this JSON store until it is replaced with a transactional database.
 
-The default account database size limit is 32 MiB. For tests and controlled deployments, `createAuthStore({ maxDatabaseFileBytes })` can set a positive safe-integer limit. Keep the data directory on persistent private storage, restrict filesystem permissions, and use an external backup/restore procedure for production operations: the local `.bak` file is not a substitute for off-host backups.
+The default account database size limit is 32 MiB. For tests and controlled deployments, `createAuthStore({ maxDatabaseFileBytes })` can set a positive safe-integer limit. The auth store also accepts an injectable `clock` function (default `Date.now`) so session expiry and time-based retention behavior can be tested deterministically without sleeping. Keep the data directory on persistent private storage, restrict filesystem permissions, and use an external backup/restore procedure for production operations: the local `.bak` file is not a substitute for off-host backups.
 
 ## Run locally
 
