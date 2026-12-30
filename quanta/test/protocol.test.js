@@ -33,3 +33,19 @@ test("protocol parser rejects invalid movement and oversized nested messages", (
   assert.equal(parseClientMessage(JSON.stringify({ type: "move", position: { x: 201, y: 0, z: 0, yaw: 0 } })), null);
   assert.equal(parseClientMessage(JSON.stringify({ type: "join", room: "friends", name: "x".repeat(2100) })), null);
 });
+
+
+test("race protocol omits client lap totals and accepts legacy spoofed counters", () => {
+  const base = { type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.25, lane: 0, speed: 12 };
+  assert.deepEqual(parseClientMessage(JSON.stringify(base)), base);
+  assert.deepEqual(parseClientMessage(JSON.stringify({ ...base, laps: 999 })), base);
+  assert.deepEqual(parseClientMessage(JSON.stringify({ ...base, laps: -50 })), base);
+});
+
+test("race protocol still rejects invalid movement and speed fields", () => {
+  const base = { type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.25, lane: 0, speed: 12 };
+  assert.equal(parseClientMessage(JSON.stringify({ ...base, speed: 41 })), null);
+  assert.equal(parseClientMessage(JSON.stringify({ ...base, progress: 1 })), null);
+  assert.equal(parseClientMessage(JSON.stringify({ ...base, lane: 3.31 })), null);
+  assert.equal(parseClientMessage(JSON.stringify({ ...base, position: { x: 201, y: 0, z: 0, yaw: 0 } })), null);
+});
