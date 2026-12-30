@@ -67,7 +67,7 @@ export function updatePlaytestStats(value, projectId, elapsedSeconds, starsColle
     lastTime: elapsedSeconds,
     starsCollected,
     bestStars: Math.max(previous.bestStars, starsCollected),
-    completions: previous.completions + 1,
+    completions: Math.min(1000000, previous.completions + 1),
     completedAt: timestamp
   };
   records[projectId] = record;
