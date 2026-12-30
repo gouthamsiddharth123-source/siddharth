@@ -352,6 +352,25 @@ test("server rejects implausible player movement jumps", async (t) => {
   assert.deepEqual(client.position, { x: 1, y: 0, z: 0, yaw: 0 });
 });
 
+test("the first movement update cannot teleport away from room spawn", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect("ws://127.0.0.1:" + address.port + "/multiplayer");
+  t.after(() => socket.close());
+
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "spawn-guard-room", name: "SpawnGuard" }));
+  const welcome = await joined;
+  const client = [...service.clients].find((entry) => entry.id === welcome.selfId);
+  assert.deepEqual(client.position, { x: 0, y: 0, z: 0, yaw: 0 });
+
+  const rejected = waitForMessage(socket, (message) => message.type === "error");
+  socket.send(JSON.stringify({ type: "move", position: { x: 100, y: 0, z: 0, yaw: 0 } }));
+  assert.equal((await rejected).code, "movement_rejected");
+  assert.deepEqual(client.position, { x: 0, y: 0, z: 0, yaw: 0 });
+});
+
 test("simultaneous room joins enforce the player limit and reclaim a disconnected slot", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
