@@ -66,11 +66,10 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     if (!parsed || parsed.version !== 1 || !parsed.accounts || typeof parsed.accounts !== "object" || Array.isArray(parsed.accounts)) {
       throw new Error("invalid_store");
     }
-    if (!Array.isArray(parsed.friendRequests)) parsed.friendRequests = [];
-    if (!Array.isArray(parsed.roomInvites)) parsed.roomInvites = [];
-    if (!Array.isArray(parsed.publishedWorlds)) parsed.publishedWorlds = [];
-    if (!Array.isArray(parsed.creatorProjects)) parsed.creatorProjects = [];
-    if (!Array.isArray(parsed.worldReports)) parsed.worldReports = [];
+    for (const collectionName of ["friendRequests", "roomInvites", "publishedWorlds", "creatorProjects", "worldReports"]) {
+      if (parsed[collectionName] === undefined) parsed[collectionName] = [];
+      else if (!Array.isArray(parsed[collectionName])) throw new Error("invalid_store");
+    }
     for (const [key, account] of Object.entries(parsed.accounts)) {
       if (!account || typeof account !== "object" || Array.isArray(account) ||
           typeof account.id !== "string" || !account.id ||
@@ -80,7 +79,8 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
           key !== account.username.toLowerCase()) {
         throw new Error("invalid_store");
       }
-      if (!Array.isArray(account.friends)) account.friends = [];
+      if (account.friends === undefined) account.friends = [];
+      else if (!Array.isArray(account.friends)) throw new Error("invalid_store");
     }
     return parsed;
   }
