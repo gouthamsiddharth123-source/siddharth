@@ -28,7 +28,7 @@ export function getRaceTrackPosition(progress, lane = 0, verticalOffset = 0.5) {
 
 export function isRacePositionOnTrack(position, progress, lane, tolerance = 1.5) {
   if (!position || ![position.x, position.y, position.z, progress, lane].every(Number.isFinite) ||
-      !Number.isFinite(tolerance) || tolerance <= 0) return false;
+      Math.abs(lane) > 3.3 || !Number.isFinite(tolerance) || tolerance <= 0 || tolerance > 3) return false;
   let expected;
   try { expected = getRaceTrackPosition(progress, lane); }
   catch { return false; }
