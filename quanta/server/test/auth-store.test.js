@@ -55,6 +55,21 @@ test("account database loading rejects files above its configured size limit", a
   assert.equal(await readFile(filePath, "utf8"), oversized);
 });
 
+test("failed cloud profile persistence restores the previous in-memory profile", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-auth-profile-rollback-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath, maxDatabaseFileBytes: 1024 });
+  const account = await store.register("ProfileRollback", "a-long-profile-rollback-password-123");
+  const before = await readFile(filePath, "utf8");
+  await assert.rejects(
+    store.saveProfile(account.token, { data: "x".repeat(2000) }),
+    /account database exceeds the size limit/
+  );
+  assert.equal(await store.getProfile(account.token), null);
+  assert.equal(await readFile(filePath, "utf8"), before);
+});
+
 test("account database writes reject oversized snapshots without replacing existing data", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-auth-write-limit-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
