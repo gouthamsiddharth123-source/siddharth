@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AuthError, createAuthStore } from "../auth-store.js";
@@ -43,6 +43,28 @@ test("cloud profile writes require a live session and enforce a size limit", asy
   await assert.rejects(store.saveProfile(account.token, {}), (error) => error.code === "unauthorized");
 });
 
+
+test("account database loading rejects files above its configured size limit", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-auth-oversize-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const oversized = JSON.stringify({ version: 1, accounts: {} });
+  await writeFile(filePath, oversized, "utf8");
+  const store = createAuthStore({ filePath, maxDatabaseFileBytes: Buffer.byteLength(oversized, "utf8") - 1 });
+  await assert.rejects(store.login("Pilot", "a-long-test-password-123"), /account database exceeds the size limit/);
+  assert.equal(await readFile(filePath, "utf8"), oversized);
+});
+
+test("account database writes reject oversized snapshots without replacing existing data", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-auth-write-limit-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const original = JSON.stringify({ version: 1, accounts: {}, friendRequests: [], roomInvites: [], publishedWorlds: [], creatorProjects: [], worldReports: [] });
+  await writeFile(filePath, original, "utf8");
+  const store = createAuthStore({ filePath, maxDatabaseFileBytes: Buffer.byteLength(original, "utf8") });
+  await assert.rejects(store.register("BoundedPilot", "a-long-test-password-123"), /account database exceeds the size limit/);
+  assert.equal(await readFile(filePath, "utf8"), original);
+});
 
 test("Creator Studio atmosphere settings persist in cloud drafts and published worlds", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-atmosphere-"));
