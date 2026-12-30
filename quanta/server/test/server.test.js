@@ -1300,6 +1300,38 @@ test("stale private Creator Studio drafts cannot overwrite a newer cloud revisio
   assert.equal(current.description, "Newer cloud copy");
 });
 
+test("private cloud draft IDs cannot be used by another account to overwrite a draft", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-cloud-owner-boundary-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const owner = await store.register("DraftOwnerAlpha", "a-long-password-for-owner-alpha");
+  const other = await store.register("DraftOwnerBeta", "a-long-password-for-owner-beta");
+  const original = await store.saveCreatorProject(owner.token, {
+    name: "Owner Only World",
+    description: "Must remain private to its creator",
+    genre: "Adventure",
+    objects: []
+  });
+
+  await assert.rejects(
+    store.saveCreatorProject(other.token, {
+      id: original.id,
+      revision: original.revision,
+      name: "Unauthorized Replacement",
+      description: "Another account must not overwrite this draft",
+      genre: "Adventure",
+      objects: []
+    }),
+    (error) => error.code === "creator_project_not_found" && error.status === 404
+  );
+
+  const unchanged = await store.getCreatorProject(owner.token, original.id);
+  assert.equal(unchanged.name, "Owner Only World");
+  assert.equal(unchanged.description, "Must remain private to its creator");
+  assert.equal(unchanged.revision, 1);
+  assert.equal((await store.listCreatorProjects(other.token)).length, 0);
+});
+
 test("simultaneous private cloud draft updates accept only one writer for a revision", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-cloud-concurrent-revision-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
