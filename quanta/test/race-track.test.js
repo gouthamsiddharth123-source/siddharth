@@ -26,3 +26,11 @@ test("Sky Racers track helper fails closed for malformed progress and coordinate
   assert.equal(isRacePositionOnTrack({ x: 0, y: 0, z: 0 }, 0, Infinity), false);
   assert.throws(() => getRaceTrackPosition(-0.1, 0), TypeError);
 });
+
+test("Sky Racers track helper rejects invalid lane offsets and unsafe tolerances", () => {
+  const position = getRaceTrackPosition(0.2, 0);
+  assert.equal(isRacePositionOnTrack(position, 0.2, 3.31), false);
+  assert.equal(isRacePositionOnTrack(position, 0.2, -3.31), false);
+  assert.equal(isRacePositionOnTrack(position, 0.2, 0, 3.01), false);
+  assert.equal(isRacePositionOnTrack(position, 0.2, 0, 3), true);
+});
