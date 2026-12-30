@@ -3759,7 +3759,7 @@ test("Sky Racers lap counter is derived from a validated progress wrap", async (
   await observerJoined;
 
   const firstBroadcast = waitForMessage(observer, (message) => message.type === "race-state");
-  pilot.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0, 0), progress: 0, lane: 0, speed: 0, laps: 0 }));
+  pilot.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0, 0), progress: 0, lane: 0, speed: 0, laps: 999 }));
   await firstBroadcast;
 
   const saved = service.rooms.get("race-server-laps-w2").racers.get(pilotWelcome.selfId);
