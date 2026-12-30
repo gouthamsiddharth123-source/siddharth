@@ -1781,8 +1781,9 @@ test("last-player disconnect preserves saved room progress for a later reconnect
   const blockSaved = waitForMessage(first, (message) => message.type === "build-block-placed" && message.block?.id === block.id);
   first.send(JSON.stringify({ type: "build", action: "place", block }));
   await blockSaved;
+  const disconnected = new Promise((resolve) => first.once("close", resolve));
   first.close();
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await disconnected;
   assert.equal(service.rooms.has("reconnect-room"), false);
 
   const returning = await connect(url);
