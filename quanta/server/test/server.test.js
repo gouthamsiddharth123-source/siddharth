@@ -2471,3 +2471,58 @@ test("logging out revokes every multiplayer connection using the same account se
   }
   assert.equal(service.rooms.size, 0);
 });
+
+test("expired account tokens cannot write profiles or access private creator drafts", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-expired-api-token-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const service = createMultiplayerServer({
+    authFilePath: join(directory, "accounts.json"),
+    sessionTtlMs: 300
+  });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const base = `http://127.0.0.1:${address.port}`;
+  const credentials = { username: "ExpiredApiPilot", password: "a-long-expired-api-password-123" };
+  const registration = await fetch(base + "/api/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(credentials)
+  });
+  assert.equal(registration.status, 201);
+  const { token } = await registration.json();
+  const originalProfile = { xp: 12, coins: 4 };
+  const saved = await fetch(base + "/api/profile", {
+    method: "PUT",
+    headers: { "content-type": "application/json", authorization: "Bearer " + token },
+    body: JSON.stringify({ profile: originalProfile })
+  });
+  assert.equal(saved.status, 200);
+
+  await new Promise((resolve) => setTimeout(resolve, 350));
+
+  const expiredWrite = await fetch(base + "/api/profile", {
+    method: "PUT",
+    headers: { "content-type": "application/json", authorization: "Bearer " + token },
+    body: JSON.stringify({ profile: { xp: 9999, coins: 9999 } })
+  });
+  assert.equal(expiredWrite.status, 401);
+  assert.deepEqual(await expiredWrite.json(), { error: "unauthorized" });
+
+  const expiredDraftRead = await fetch(base + "/api/creator-projects", {
+    headers: { authorization: "Bearer " + token }
+  });
+  assert.equal(expiredDraftRead.status, 401);
+
+  const login = await fetch(base + "/api/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(credentials)
+  });
+  assert.equal(login.status, 200);
+  const signedIn = await login.json();
+  const restored = await fetch(base + "/api/profile", {
+    headers: { authorization: "Bearer " + signedIn.token }
+  });
+  assert.equal(restored.status, 200);
+  assert.deepEqual((await restored.json()).profile, originalProfile);
+});
