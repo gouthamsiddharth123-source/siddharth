@@ -183,6 +183,27 @@ test("failed friend-request persistence removes the unsaved request from memory"
 
 
 
+test("friend removal applies one timestamp to every revoked room invitation", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-friend-remove-clock-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  let currentTime = 1_800_000_000_000;
+  const clock = () => currentTime++;
+  const store = createAuthStore({ filePath: join(directory, "accounts.json"), clock });
+  const sender = await store.register("RemoveClockSender", "a-long-remove-clock-sender-password");
+  const friend = await store.register("RemoveClockFriend", "a-long-remove-clock-friend-password");
+  const request = await store.requestFriend(sender.token, "RemoveClockFriend");
+  await store.respondFriendRequest(friend.token, request.id, true);
+  await store.createRoomInvite(sender.token, friend.id, "remove-room-one");
+  await store.createRoomInvite(sender.token, friend.id, "remove-room-two");
+
+  const expectedRevocation = new Date(currentTime).toISOString();
+  await store.removeFriend(sender.token, friend.id);
+  const persisted = JSON.parse(await readFile(join(directory, "accounts.json"), "utf8"));
+  const revoked = persisted.roomInvites.map((invite) => invite.revokedAt);
+  assert.equal(revoked.length, 2);
+  assert.deepEqual(revoked, [expectedRevocation, expectedRevocation]);
+});
+
 test("failed friend-removal persistence restores both friend lists", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-friend-remove-rollback-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
