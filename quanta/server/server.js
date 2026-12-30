@@ -12,6 +12,7 @@ import { isMovementWithinAllowance } from "./movement-validation.js";
 import { isRaceStateAllowed } from "./race-validation.js";
 import { removeClientFromRoom } from "./room-membership.js";
 import { getRoomJoinRejection } from "./room-join-policy.js";
+import { getExistingRoomForRejoin } from "./room-rejoin.js";
 
 const MAX_ROOMS = 500;
 const MAX_CONNECTED_CLIENTS = 500;
@@ -368,9 +369,10 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         }
         if (!client.connected) return;
         let room = rooms.get(message.room);
-        // A repeated join for the room already occupied is a snapshot refresh,
-        // not a room transition. Avoid deleting/recreating a last-player room.
-        if (client.room === message.room && room?.has(client.id)) {
+        // A repeated join refreshes the snapshot without changing room state.
+        const existingRoom = getExistingRoomForRejoin(rooms, client, message.room);
+        if (existingRoom) {
+          room = existingRoom;
           client.accountId = account?.id || null;
           client.sessionToken = message.token || null;
           client.name = account?.username || normalizeDisplayName(message.name);
