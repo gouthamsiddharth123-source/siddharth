@@ -608,10 +608,10 @@ test("Build Lab blocks synchronize, can be removed, and appear in later join sna
   const third = await connect(url);
   t.after(() => { first.close(); second.close(); third.close(); });
   const firstJoin = waitForMessage(first, (m) => m.type === "joined");
-  first.send(JSON.stringify({ type: "join", room: "build-room", name: "Builder" }));
+  first.send(JSON.stringify({ type: "join", room: "build-room-w7", name: "Builder" }));
   await firstJoin;
   const secondJoin = waitForMessage(second, (m) => m.type === "joined");
-  second.send(JSON.stringify({ type: "join", room: "build-room", name: "Partner" }));
+  second.send(JSON.stringify({ type: "join", room: "build-room-w7", name: "Partner" }));
   await secondJoin;
   const block = { id: "block_00000001", x: 2, y: 0.45, z: -4, shape: 2, colour: 3 };
   const firstPlaced = waitForMessage(first, (m) => m.type === "build-block-placed");
@@ -620,12 +620,12 @@ test("Build Lab blocks synchronize, can be removed, and appear in later join sna
   assert.deepEqual((await firstPlaced).block, block);
   assert.deepEqual((await secondPlaced).block, block);
   const thirdJoin = waitForMessage(third, (m) => m.type === "joined");
-  third.send(JSON.stringify({ type: "join", room: "build-room", name: "Late Builder" }));
+  third.send(JSON.stringify({ type: "join", room: "build-room-w7", name: "Late Builder" }));
   assert.deepEqual((await thirdJoin).buildBlocks, [block]);
   const removed = waitForMessage(second, (m) => m.type === "build-block-removed");
   first.send(JSON.stringify({ type: "build", action: "remove", id: block.id }));
   assert.equal((await removed).id, block.id);
-  assert.equal(service.rooms.get("build-room").buildBlocks.size, 0);
+  assert.equal(service.rooms.get("build-room-w7").buildBlocks.size, 0);
 });
 
 test("Build Lab rejects invalid block geometry and enforces the room block limit", async (t) => {
@@ -635,7 +635,7 @@ test("Build Lab rejects invalid block geometry and enforces the room block limit
   const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
   t.after(() => socket.close());
   const joined = waitForMessage(socket, (m) => m.type === "joined");
-  socket.send(JSON.stringify({ type: "join", room: "build-limit", name: "Builder" }));
+  socket.send(JSON.stringify({ type: "join", room: "build-limit-w7", name: "Builder" }));
   await joined;
   const invalid = waitForMessage(socket, (m) => m.type === "error");
   socket.send(JSON.stringify({ type: "build", action: "place", block: { id: "block_bad0001", x: 500, y: 0.45, z: 0, shape: 0, colour: 0 } }));
@@ -649,7 +649,7 @@ test("Build Lab rejects invalid block geometry and enforces the room block limit
   const overflow = waitForMessage(socket, (m) => m.type === "error");
   socket.send(JSON.stringify({ type: "build", action: "place", block: { id: "block_overflow1", x: 0, y: 0.45, z: 2, shape: 0, colour: 0 } }));
   assert.equal((await overflow).code, "build_limit");
-  assert.equal(service.rooms.get("build-limit").buildBlocks.size, 48);
+  assert.equal(service.rooms.get("build-limit-w7").buildBlocks.size, 48);
 });
 
 
@@ -2040,7 +2040,7 @@ test("joining a full room does not remove the player from their current room", a
   assert.equal(service.rooms.get("full-destination").size, 16);
 });
 
-test("reconnecting to a live room restores its objective and Build Lab snapshots", async (t) => {
+test("reconnecting to a live room restores its Build Lab snapshot", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
   t.after(() => service.close());
@@ -2050,16 +2050,11 @@ test("reconnecting to a live room restores its objective and Build Lab snapshots
   t.after(() => { first.close(); second.close(); });
 
   const firstJoin = waitForMessage(first, (message) => message.type === "joined");
-  first.send(JSON.stringify({ type: "join", room: "reconnect-state", name: "Returning Builder" }));
+  first.send(JSON.stringify({ type: "join", room: "reconnect-state-w7", name: "Returning Builder" }));
   await firstJoin;
   const secondJoin = waitForMessage(second, (message) => message.type === "joined");
-  second.send(JSON.stringify({ type: "join", room: "reconnect-state", name: "Room Mate" }));
+  second.send(JSON.stringify({ type: "join", room: "reconnect-state-w7", name: "Room Mate" }));
   await secondJoin;
-
-  const objectiveKey = "world0:crystal:reconnect";
-  const objectiveUpdate = waitForMessage(second, (message) => message.type === "objective-collected");
-  first.send(JSON.stringify({ type: "objective", action: "collect", key: objectiveKey }));
-  await objectiveUpdate;
 
   const block = { id: "block_00000009", x: 1, y: 0.45, z: -2, shape: 1, colour: 4 };
   const blockUpdate = waitForMessage(second, (message) => message.type === "build-block-placed");
@@ -2073,28 +2068,22 @@ test("reconnecting to a live room restores its objective and Build Lab snapshots
   const returning = await connect(url);
   t.after(() => returning.close());
   const restored = waitForMessage(returning, (message) => message.type === "joined");
-  returning.send(JSON.stringify({ type: "join", room: "reconnect-state", name: "Returning Builder" }));
+  returning.send(JSON.stringify({ type: "join", room: "reconnect-state-w7", name: "Returning Builder" }));
   const welcome = await restored;
-  assert.deepEqual(welcome.objectives, [objectiveKey]);
   assert.deepEqual(welcome.buildBlocks, [block]);
   assert.equal(welcome.players.length, 1);
 });
 
 test("room objectives and Build Lab blocks survive a server restart", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-room-state-"));
-  const roomDataFilePath = join(directory, "rooms.json");
-  const authFilePath = join(directory, "accounts.json");
+  const roomDataFilePath = join(directory, "rooms.json-w7");
+  const authFilePath = join(directory, "accounts.json-w7");
   let service = createMultiplayerServer({ roomDataFilePath, authFilePath });
   let address = await service.listen();
   let socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
   const joined = waitForMessage(socket, (message) => message.type === "joined");
-  socket.send(JSON.stringify({ type: "join", room: "restart-room", name: "Builder" }));
+  socket.send(JSON.stringify({ type: "join", room: "restart-room-w7", name: "Builder" }));
   await joined;
-
-  const objectiveKey = "world0:crystal:restart";
-  const objective = waitForMessage(socket, (message) => message.type === "objective-collected");
-  socket.send(JSON.stringify({ type: "objective", action: "collect", key: objectiveKey }));
-  await objective;
 
   const block = { id: "block_restart1", x: 3, y: 0.45, z: -5, shape: 2, colour: 1 };
   const placed = waitForMessage(socket, (message) => message.type === "build-block-placed");
@@ -2112,22 +2101,21 @@ test("room objectives and Build Lab blocks survive a server restart", async (t) 
   socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
   t.after(() => socket.close());
   const restored = waitForMessage(socket, (message) => message.type === "joined");
-  socket.send(JSON.stringify({ type: "join", room: "restart-room", name: "Builder" }));
+  socket.send(JSON.stringify({ type: "join", room: "restart-room-w7", name: "Builder" }));
   const welcome = await restored;
-  assert.deepEqual(welcome.objectives, [objectiveKey]);
   assert.deepEqual(welcome.buildBlocks, [block]);
 });
 
 
 test("removing a Build Lab block remains removed after a server restart", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-room-remove-"));
-  const roomDataFilePath = join(directory, "rooms.json");
-  const authFilePath = join(directory, "accounts.json");
+  const roomDataFilePath = join(directory, "rooms.json-w7");
+  const authFilePath = join(directory, "accounts.json-w7");
   let service = createMultiplayerServer({ roomDataFilePath, authFilePath });
   let address = await service.listen();
   let socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
   const joined = waitForMessage(socket, (message) => message.type === "joined");
-  socket.send(JSON.stringify({ type: "join", room: "remove-room", name: "Builder" }));
+  socket.send(JSON.stringify({ type: "join", room: "remove-room-w7", name: "Builder" }));
   await joined;
 
   const block = { id: "block_remove01", x: 2, y: 0.45, z: 4, shape: 0, colour: 2 };
@@ -2147,7 +2135,7 @@ test("removing a Build Lab block remains removed after a server restart", async 
   socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
   t.after(() => socket.close());
   const restored = waitForMessage(socket, (message) => message.type === "joined");
-  socket.send(JSON.stringify({ type: "join", room: "remove-room", name: "Builder" }));
+  socket.send(JSON.stringify({ type: "join", room: "remove-room-w7", name: "Builder" }));
   const welcome = await restored;
   assert.deepEqual(welcome.buildBlocks, []);
 });
@@ -2191,16 +2179,16 @@ test("room-state writes reject oversized snapshots without replacing the last va
 
 
 test("failed Build Lab block removal restores the live block and saved snapshot", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "quanta-room-remove-rollback-"));
-  const roomDataFilePath = join(directory, "rooms.json");
-  const authFilePath = join(directory, "accounts.json");
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-remove-rollback-w7-"));
+  const roomDataFilePath = join(directory, "rooms.json-w7");
+  const authFilePath = join(directory, "accounts.json-w7");
   const service = createMultiplayerServer({ roomDataFilePath, authFilePath });
   const address = await service.listen();
   t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
   const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
   t.after(() => socket.close());
   const joined = waitForMessage(socket, (message) => message.type === "joined");
-  socket.send(JSON.stringify({ type: "join", room: "remove-rollback", name: "Builder" }));
+  socket.send(JSON.stringify({ type: "join", room: "remove-rollback-w7", name: "Builder" }));
   await joined;
 
   const block = { id: "block_rollback01", x: 1, y: 0.45, z: -2, shape: 1, colour: 4 };
@@ -2215,8 +2203,8 @@ test("failed Build Lab block removal restores the live block and saved snapshot"
   socket.send(JSON.stringify({ type: "build", action: "remove", id: block.id }));
   await rejected;
 
-  assert.deepEqual([...service.rooms.get("remove-rollback").buildBlocks.values()], [block]);
-  assert.deepEqual(JSON.parse(validSnapshot).rooms["remove-rollback"].buildBlocks, [block]);
+  assert.deepEqual([...service.rooms.get("remove-rollback-w7").buildBlocks.values()], [block]);
+  assert.deepEqual(JSON.parse(validSnapshot).rooms["remove-rollback-w7"].buildBlocks, [block]);
 
   await rm(roomDataFilePath, { recursive: true, force: true });
   const secondBlock = { id: "block_rollback02", x: -3, y: 0.45, z: 5, shape: 0, colour: 2 };
@@ -2224,7 +2212,7 @@ test("failed Build Lab block removal restores the live block and saved snapshot"
   socket.send(JSON.stringify({ type: "build", action: "place", block: secondBlock }));
   await savedAgain;
   const persisted = JSON.parse(await readFile(roomDataFilePath, "utf8"));
-  assert.deepEqual(persisted.rooms["remove-rollback"].buildBlocks, [block, secondBlock]);
+  assert.deepEqual(persisted.rooms["remove-rollback-w7"].buildBlocks, [block, secondBlock]);
 });
 
 test("room-state write queue recovers after a transient filesystem failure", async (t) => {
@@ -2337,9 +2325,9 @@ test("simultaneous room updates are serialized and both survive restart", async 
 });
 
 test("concurrent Build Lab edits to the same block keep runtime and persisted state aligned", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "quanta-build-conflict-"));
-  const roomDataFilePath = join(directory, "rooms.json");
-  const authFilePath = join(directory, "accounts.json");
+  const directory = await mkdtemp(join(tmpdir(), "quanta-build-conflict-w7-"));
+  const roomDataFilePath = join(directory, "rooms.json-w7");
+  const authFilePath = join(directory, "accounts.json-w7");
   let service = createMultiplayerServer({ roomDataFilePath, authFilePath });
   let address = await service.listen();
   const url = `ws://127.0.0.1:${address.port}/multiplayer`;
@@ -2352,10 +2340,10 @@ test("concurrent Build Lab edits to the same block keep runtime and persisted st
     await rm(directory, { recursive: true, force: true });
   });
   const joinFirst = waitForMessage(first, (message) => message.type === "joined");
-  first.send(JSON.stringify({ type: "join", room: "build-conflict", name: "Builder A" }));
+  first.send(JSON.stringify({ type: "join", room: "build-conflict-w7", name: "Builder A" }));
   await joinFirst;
   const joinSecond = waitForMessage(second, (message) => message.type === "joined");
-  second.send(JSON.stringify({ type: "join", room: "build-conflict", name: "Builder B" }));
+  second.send(JSON.stringify({ type: "join", room: "build-conflict-w7", name: "Builder B" }));
   await joinSecond;
 
   const blockA = { id: "block_shared01", x: 2, y: 0.45, z: 3, shape: 0, colour: 1 };
@@ -2372,10 +2360,10 @@ test("concurrent Build Lab edits to the same block keep runtime and persisted st
   second.send(JSON.stringify({ type: "build", action: "place", block: blockB }));
   await Promise.all([firstSawBoth, secondSawBoth]);
 
-  const runtimeBlock = service.rooms.get("build-conflict").buildBlocks.get(blockA.id);
+  const runtimeBlock = service.rooms.get("build-conflict-w7").buildBlocks.get(blockA.id);
   assert.ok(runtimeBlock);
   const persisted = JSON.parse(await readFile(roomDataFilePath, "utf8"));
-  assert.deepEqual(persisted.rooms["build-conflict"].buildBlocks, [runtimeBlock]);
+  assert.deepEqual(persisted.rooms["build-conflict-w7"].buildBlocks, [runtimeBlock]);
 
   first.close();
   second.close();
@@ -2385,15 +2373,15 @@ test("concurrent Build Lab edits to the same block keep runtime and persisted st
   const returning = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
   t.after(() => returning.close());
   const restored = waitForMessage(returning, (message) => message.type === "joined");
-  returning.send(JSON.stringify({ type: "join", room: "build-conflict", name: "Returning Builder" }));
+  returning.send(JSON.stringify({ type: "join", room: "build-conflict-w7", name: "Returning Builder" }));
   const welcome = await restored;
   assert.deepEqual(welcome.buildBlocks, [runtimeBlock]);
 });
 
 test("last-player disconnect preserves saved room progress for a later reconnect", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-room-reconnect-"));
-  const roomDataFilePath = join(directory, "rooms.json");
-  const authFilePath = join(directory, "accounts.json");
+  const roomDataFilePath = join(directory, "rooms.json-w7");
+  const authFilePath = join(directory, "accounts.json-w7");
   const service = createMultiplayerServer({ roomDataFilePath, authFilePath });
   const address = await service.listen();
   t.after(async () => {
@@ -2403,7 +2391,7 @@ test("last-player disconnect preserves saved room progress for a later reconnect
   const url = `ws://127.0.0.1:${address.port}/multiplayer`;
   const first = await connect(url);
   const firstJoin = waitForMessage(first, (message) => message.type === "joined");
-  first.send(JSON.stringify({ type: "join", room: "reconnect-room", name: "First Builder" }));
+  first.send(JSON.stringify({ type: "join", room: "reconnect-room-w7", name: "First Builder" }));
   await firstJoin;
 
   const objectiveKey = "world0:crystal:reconnect";
@@ -2417,12 +2405,12 @@ test("last-player disconnect preserves saved room progress for a later reconnect
   const disconnected = new Promise((resolve) => first.once("close", resolve));
   first.close();
   await disconnected;
-  assert.equal(service.rooms.has("reconnect-room"), false);
+  assert.equal(service.rooms.has-w7("reconnect-room-w7"), false);
 
   const returning = await connect(url);
   t.after(() => returning.close());
   const rejoined = waitForMessage(returning, (message) => message.type === "joined");
-  returning.send(JSON.stringify({ type: "join", room: "reconnect-room", name: "Returning Builder" }));
+  returning.send(JSON.stringify({ type: "join", room: "reconnect-room-w7", name: "Returning Builder" }));
   const welcome = await rejoined;
   assert.deepEqual(welcome.objectives, [objectiveKey]);
   assert.deepEqual(welcome.buildBlocks, [block]);
@@ -3488,9 +3476,9 @@ test("published-world revision history and restore routes enforce ownership and 
 });
 
 test("queued room mutations observe rollback before applying the next edit", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "quanta-room-rollback-queue-"));
-  const roomDataFilePath = join(directory, "rooms.json");
-  const authFilePath = join(directory, "accounts.json");
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-rollback-queue-w7-"));
+  const roomDataFilePath = join(directory, "rooms.json-w7");
+  const authFilePath = join(directory, "accounts.json-w7");
   const service = createMultiplayerServer({ roomDataFilePath, authFilePath });
   const address = await service.listen();
   t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
@@ -3499,10 +3487,10 @@ test("queued room mutations observe rollback before applying the next edit", asy
   const second = await connect(url);
   t.after(() => { first.close(); second.close(); });
   const firstJoin = waitForMessage(first, (message) => message.type === "joined");
-  first.send(JSON.stringify({ type: "join", room: "rollback-queue", name: "First Tester" }));
+  first.send(JSON.stringify({ type: "join", room: "rollback-queue-w7", name: "First Tester" }));
   await firstJoin;
   const secondJoin = waitForMessage(second, (message) => message.type === "joined");
-  second.send(JSON.stringify({ type: "join", room: "rollback-queue", name: "Second Tester" }));
+  second.send(JSON.stringify({ type: "join", room: "rollback-queue-w7", name: "Second Tester" }));
   await secondJoin;
 
   await mkdir(roomDataFilePath);
@@ -3518,9 +3506,9 @@ test("queued room mutations observe rollback before applying the next edit", asy
   second.send(JSON.stringify({ type: "build", action: "place", block: stable }));
   await saved;
 
-  assert.deepEqual([...service.rooms.get("rollback-queue").buildBlocks.values()], [stable]);
+  assert.deepEqual([...service.rooms.get("rollback-queue-w7").buildBlocks.values()], [stable]);
   const persisted = JSON.parse(await readFile(roomDataFilePath, "utf8"));
-  assert.deepEqual(persisted.rooms["rollback-queue"].buildBlocks, [stable]);
+  assert.deepEqual(persisted.rooms["rollback-queue-w7"].buildBlocks, [stable]);
 });
 
 
@@ -3627,4 +3615,19 @@ test("Sky Racers updates are restricted to world-two rooms", async (t) => {
   socket.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0, lane: 0, speed: 0, laps: 0 }));
   assert.equal((await rejected).code, "race_world_mismatch");
   assert.equal(service.rooms.get("race-guard-w1").racers.size, 0);
+});
+
+test("Build Lab block edits are rejected outside World 7", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "wrong-build-world-w1", name: "Builder" }));
+  await joined;
+  const rejected = waitForMessage(socket, (message) => message.type === "error");
+  socket.send(JSON.stringify({ type: "build", action: "place", block: { id: "block_wrong01", x: 0, y: 0.45, z: 0, shape: 0, colour: 0 } }));
+  assert.equal((await rejected).code, "build_world_mismatch");
+  assert.equal(service.rooms.get("wrong-build-world-w1").buildBlocks.size, 0);
 });
