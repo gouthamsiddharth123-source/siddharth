@@ -2,6 +2,7 @@ import { getRemoteInterpolationAlpha } from "./remote-interpolation.js";
 import { normalizeRemotePosition } from "./remote-position.js";
 import { getReconnectDelay } from "./connection-retry.js";
 import { normalizeMultiplayerAddress } from "./multiplayer-address.js";
+import { sendMultiplayerMessage } from "./multiplayer-send.js";
 import { createJoinSyncMessage } from "./join-sync.js";
 import { getMultiplayerErrorStatus, isTerminalMultiplayerError } from "./multiplayer-status.js";
 
@@ -108,8 +109,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
       status.textContent = "QUICK CHAT · Connect to a room first.";
       return false;
     }
-    socket.send(JSON.stringify({ type: "quick-chat", key }));
-    return true;
+    return sendMultiplayerMessage(socket, { type: "quick-chat", key });
   }
   function showQuickChat(message) {
     const phrase = QUICK_CHAT_TEXT[message.key];
@@ -224,7 +224,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
       const saved=JSON.parse(sessionStorage.getItem("quanta_account_session_v1")||"null");
       if(saved&&typeof saved.token==="string"&&/^[A-Za-z0-9_-]{30,80}$/.test(saved.token))accountToken=saved.token;
     } catch {}
-    socket.send(JSON.stringify({ type: "join", room, name: getName(), ...(accountToken?{token:accountToken}:{}) }));
+    if (!sendMultiplayerMessage(socket, { type: "join", room, name: getName(), ...(accountToken?{token:accountToken}:{}) })) return false;
     status.textContent = "Joining " + room + "…";
     lastWorld = getWorld();
     return true;
@@ -297,7 +297,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
           onBuildSnapshot(Array.isArray(message.buildBlocks) ? message.buildBlocks : []);
           status.textContent = "ONLINE · " + message.room;
           const syncMessage = createJoinSyncMessage({ active: getActive(), world: getWorld(), player: getPlayer(), yaw: getYaw(), raceState: getRaceState() });
-          if (syncMessage && socket === connection && connection.readyState === WebSocket.OPEN) connection.send(JSON.stringify(syncMessage));
+          if (syncMessage && socket === connection) sendMultiplayerMessage(connection, syncMessage);
           updateRoster();
         } else if (message.type === "race-state" && message.racer) { addRemoteRacer(message.racer);
         } else if (message.type === "player-joined") {
@@ -440,13 +440,13 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     }
     if (socket && socket.readyState === WebSocket.OPEN && joined && getActive() && getWorld() === 2) {
       const now = performance.now();
-      if (now - lastSent >= 80) { const state = getRaceState(); if (state) socket.send(JSON.stringify({ type: "race", ...state })); lastSent = now; }
+      if (now - lastSent >= 80) { const state = getRaceState(); if (state) sendMultiplayerMessage(socket, { type: "race", ...state }); lastSent = now; }
     }
     if (socket && socket.readyState === WebSocket.OPEN && joined && getActive() && getWorld() !== 2) {
       const now = performance.now();
       if (now - lastSent >= 80) {
         const player = getPlayer();
-        socket.send(JSON.stringify({ type: "move", position: { x: player.position.x, y: player.position.y, z: player.position.z, yaw: Math.atan2(Math.sin(getYaw()), Math.cos(getYaw())) } }));
+        sendMultiplayerMessage(socket, { type: "move", position: { x: player.position.x, y: player.position.y, z: player.position.z, yaw: Math.atan2(Math.sin(getYaw()), Math.cos(getYaw())) } });
         lastSent = now;
       }
     }
@@ -463,18 +463,15 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
   }
   function placeBuildBlock(block) {
     if (!joined || !socket || socket.readyState !== WebSocket.OPEN || !block) return false;
-    socket.send(JSON.stringify({ type: "build", action: "place", block }));
-    return true;
+    return sendMultiplayerMessage(socket, { type: "build", action: "place", block });
   }
   function removeBuildBlock(id) {
     if (!joined || !socket || socket.readyState !== WebSocket.OPEN || typeof id !== "string") return false;
-    socket.send(JSON.stringify({ type: "build", action: "remove", id }));
-    return true;
+    return sendMultiplayerMessage(socket, { type: "build", action: "remove", id });
   }
   function collectObjective(key) {
     if (!joined || !socket || socket.readyState !== WebSocket.OPEN || typeof key !== "string") return false;
-    socket.send(JSON.stringify({ type: "objective", action: "collect", key }));
-    return true;
+    return sendMultiplayerMessage(socket, { type: "objective", action: "collect", key });
   }
   return { update, disconnect, collectObjective, placeBuildBlock, removeBuildBlock, createPrivateRoom, joinPrivateRoom, sendQuickChat };
 }
