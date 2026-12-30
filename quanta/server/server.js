@@ -9,6 +9,7 @@ import { AuthError, createAuthStore } from "./auth-store.js";
 import { sendSocketMessage } from "./socket-send.js";
 import { consumeActionRateLimit } from "./action-rate-limit.js";
 import { isMovementWithinAllowance } from "./movement-validation.js";
+import { isRaceStateAllowed } from "./race-validation.js";
 
 const MAX_ROOMS = 500;
 const MAX_CONNECTED_CLIENTS = 500;
@@ -468,32 +469,9 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         const room = rooms.get(client.room);
         if (!room) return;
         const previous = room.racers.get(client.id);
-        // A newly joined racer must begin at the start line; never trust a
-        // first packet that claims completed laps or substantial progress.
-        if (!previous && (message.laps !== 0 || message.progress > 0.025 || message.speed > 5)) {
+        if (!isRaceStateAllowed(previous, message, now)) {
           send(socket, { type: "error", code: "race_state_rejected" });
           return;
-        }
-        if (previous) {
-          const elapsed = Math.min(2, Math.max(0, (now - previous.updatedAt) / 1000));
-          const lapDelta = message.laps - previous.laps;
-          const wrappedProgress = message.progress - previous.progress;
-          const travelled = lapDelta === 1 ? (1 - previous.progress) + message.progress : wrappedProgress;
-          const maxTravel = (40 * elapsed / 260) + 0.025;
-          const laneChange = Math.abs(message.lane - previous.lane);
-          const speedIncrease = message.speed - previous.speed;
-          const speedDecrease = previous.speed - message.speed;
-          // Sky Racers accelerates at up to 22 units/s, brakes at 30 units/s,
-          // and boost gates can add up to 9 units instantly.
-          const maxSpeedIncrease = (22 * elapsed) + 9.5;
-          const maxSpeedDecrease = (30 * elapsed) + 0.5;
-          const maxLaneChange = (7 * elapsed) + 0.2;
-          if (lapDelta < 0 || lapDelta > 1 || (lapDelta === 0 && wrappedProgress < -0.0001) ||
-              travelled < 0 || travelled > maxTravel || laneChange > maxLaneChange ||
-              speedIncrease > maxSpeedIncrease || speedDecrease > maxSpeedDecrease) {
-            send(socket, { type: "error", code: "race_state_rejected" });
-            return;
-          }
         }
         const state = { id: client.id, name: client.name, position: message.position, progress: message.progress, lane: message.lane, speed: message.speed, laps: message.laps, updatedAt: now };
         room.racers.set(client.id, state);
