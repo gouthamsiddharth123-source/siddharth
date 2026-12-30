@@ -18,7 +18,13 @@ export function summarizeCreatorWorlds(worlds, ownerName) {
     objectCount += count;
 
     const genre = typeof world.genre === "string" && world.genre.trim() ? world.genre.trim() : "Other";
-    genreCounts[genre] = (genreCounts[genre] || 0) + 1;
+    const nextCount = (Object.hasOwn(genreCounts, genre) ? genreCounts[genre] : 0) + 1;
+    Object.defineProperty(genreCounts, genre, {
+      value: nextCount,
+      enumerable: true,
+      configurable: true,
+      writable: true
+    });
 
     const updatedAt = typeof world.updatedAt === "string" ? world.updatedAt : world.publishedAt;
     const timestamp = typeof updatedAt === "string" ? Date.parse(updatedAt) : NaN;
