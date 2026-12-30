@@ -4,6 +4,7 @@ import { findSpawnHeight, clampPlayCameraDistance } from "../src/creator-physics
 import { normalizeGameSettings, DEFAULT_GAME_SETTINGS } from "../src/game-settings.js";
 import { AVATAR_IDS, normalizeAvatar, isKnownAvatar, pickRandomAvatar } from "../src/avatar-catalog.js";
 import { normalizePlaytestStats, updatePlaytestStats } from "../src/creator-progress.js";
+import { createHistory } from "../src/creator-history.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
   const platforms = [
@@ -122,4 +123,54 @@ test("playtest record updates reject invalid IDs, times, and star counts", () =>
   assert.throws(() => updatePlaytestStats({}, "world", -1, 1), RangeError);
   assert.throws(() => updatePlaytestStats({}, "world", 10, 1.5), RangeError);
   assert.throws(() => updatePlaytestStats({}, "world", 10, 121), RangeError);
+});
+
+
+test("Creator Studio history supports undo and redo without sharing mutable snapshots", () => {
+  const history = createHistory(3);
+  const first = { name: "First", objects: [{ type: "box", x: 0 }] };
+  const second = { name: "Second", objects: [{ type: "box", x: 1 }] };
+  const third = { name: "Third", objects: [{ type: "box", x: 2 }] };
+
+  assert.equal(history.canUndo, false);
+  assert.equal(history.canRedo, false);
+  history.record(first);
+  history.record(second);
+  assert.equal(history.canUndo, true);
+  const undone = history.undo(third);
+  assert.deepEqual(undone, second);
+  assert.equal(history.canRedo, true);
+  undone.objects[0].x = 99;
+  assert.deepEqual(history.redo(second), third);
+  assert.equal(history.canRedo, false);
+  assert.deepEqual(history.undo(third), second);
+  assert.deepEqual(history.undo(second), first);
+  assert.equal(history.canUndo, false);
+});
+
+test("Creator Studio history ignores duplicate snapshots and caps its undo depth", () => {
+  const history = createHistory(2);
+  history.record({ value: 1 });
+  assert.equal(history.record({ value: 1 }), false);
+  history.record({ value: 2 });
+  history.record({ value: 3 });
+  assert.equal(history.undoCount, 2);
+  assert.deepEqual(history.undo({ value: 4 }), { value: 3 });
+  assert.deepEqual(history.undo({ value: 3 }), { value: 2 });
+  assert.equal(history.canUndo, false);
+  history.record({ value: 5 });
+  assert.equal(history.canRedo, false);
+  history.clear();
+  assert.equal(history.canUndo, false);
+  assert.equal(history.canRedo, false);
+});
+
+test("Creator Studio history enforces a valid bounded history size", () => {
+  const history = createHistory(0);
+  history.record({ value: "before" });
+  history.record({ value: "after" });
+  assert.equal(history.undoCount, 1);
+  const fallback = createHistory("untrusted");
+  fallback.record({ value: 1 });
+  assert.equal(fallback.undoCount, 1);
 });
