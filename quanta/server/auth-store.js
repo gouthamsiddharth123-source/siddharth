@@ -117,6 +117,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
             try {
               await copyFile(backupFilePath, recoveryTemp);
               await rename(recoveryTemp, filePath);
+              await syncDatabaseDirectory();
             } catch {
               await import("node:fs/promises").then(({ unlink }) => unlink(recoveryTemp).catch(() => {}));
               throw new Error("account_store_recovery_failed");
@@ -135,6 +136,18 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     }
     try { return await databaseLoadPromise; }
     finally { databaseLoadPromise = null; }
+  }
+
+  async function syncDatabaseDirectory() {
+    // On POSIX, syncing the containing directory makes completed rename operations
+    // durable across a sudden power loss, not merely the file contents.
+    if (process.platform === "win32") return;
+    const directory = await open(dirname(filePath), "r");
+    try {
+      await directory.sync();
+    } finally {
+      await directory.close();
+    }
   }
 
   async function persist() {
@@ -156,6 +169,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         if (hasValidPrimary) {
           await copyFile(filePath, backupTemporary);
           await rename(backupTemporary, backupFilePath);
+          await syncDatabaseDirectory();
         }
         const temporaryFile = await open(temporary, "wx", 0o600);
         try {
@@ -165,6 +179,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
           await temporaryFile.close();
         }
         await rename(temporary, filePath);
+        await syncDatabaseDirectory();
       } catch (error) {
         await Promise.all([
           unlink(temporary).catch(() => {}),
