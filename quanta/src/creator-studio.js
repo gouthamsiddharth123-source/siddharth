@@ -438,7 +438,10 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
    else if(pointerDown?.mode==='move'){setStatus('Object moved. Save the project to keep the change.');if(pointerDown.moved&&moveBaseline)recordHistoryState(moveBaseline)}
    pointerDown=null;moveState=null;moveBaseline=null;
   });
-  renderer.domElement.addEventListener('pointercancel',()=>{if(pointerDown?.mode==='terrain')finishTerrainStroke();if(pointerDown?.mode==='move'&&pointerDown.moved&&moveBaseline)recordHistoryState(moveBaseline);pointerDown=null;moveState=null;moveBaseline=null});
+  const cancelCanvasPointer=()=>{if(pointerDown?.mode==='terrain')finishTerrainStroke();if(pointerDown?.mode==='move'&&pointerDown.moved&&moveBaseline)recordHistoryState(moveBaseline);pointerDown=null;moveState=null;moveBaseline=null};
+  renderer.domElement.addEventListener('pointercancel',cancelCanvasPointer);
+  renderer.domElement.addEventListener('lostpointercapture',cancelCanvasPointer);
+  window.addEventListener('blur',()=>{if(pointerDown?.mode==='terrain'){finishTerrainStroke();pointerDown=null}});
   renderer.domElement.addEventListener('wheel',event=>{event.preventDefault();if(playMode)playCameraDistance=clampPlayCameraDistance(playCameraDistance+Math.sign(event.deltaY)*1.25);else distance=THREE.MathUtils.clamp(distance+Math.sign(event.deltaY)*1.5,7,45)},{passive:false});
  }
  playControls.querySelector('[data-play-action="respawn"]').addEventListener('click',respawnPlaytest);
