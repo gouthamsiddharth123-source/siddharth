@@ -141,6 +141,24 @@ test("concurrent listen calls share one server startup", async (t) => {
   assert.deepEqual(await service.listen(), first);
 });
 
+test("server can be closed before its first listen call", async () => {
+  const service = createMultiplayerServer();
+  await service.close();
+  assert.equal(service.httpServer.listening, false);
+  await assert.rejects(service.listen(), /closing or closed/);
+});
+
+test("server can be closed after a failed bind attempt", async (t) => {
+  const first = createMultiplayerServer();
+  const address = await first.listen();
+  t.after(() => first.close());
+
+  const second = createMultiplayerServer({ port: address.port });
+  await assert.rejects(second.listen());
+  await second.close();
+  assert.equal(second.httpServer.listening, false);
+});
+
 test("server shutdown is safe to await more than once", async () => {
   const service = createMultiplayerServer();
   await service.listen();
