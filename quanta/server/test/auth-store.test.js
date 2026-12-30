@@ -57,6 +57,24 @@ test("account registration validates usernames and passwords and prevents duplic
 
 
 
+test("session issuance uses one consistent clock reading", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-session-clock-sample-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  let clockCalls = 0;
+  const store = createAuthStore({
+    filePath: join(directory, "accounts.json"),
+    clock: () => {
+      clockCalls += 1;
+      return 1_800_000_000_000 + clockCalls * 100;
+    }
+  });
+
+  const account = await store.register("ClockSample", "a-long-clock-sample-password-123");
+  assert.equal(clockCalls, 1);
+  assert.equal((await store.getAccount(account.token)).username, "ClockSample");
+  assert.equal(clockCalls, 2);
+});
+
 test("auth store prunes expired sessions and enforces an active session limit", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-session-cap-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
