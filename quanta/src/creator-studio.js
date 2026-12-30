@@ -7,7 +7,7 @@ import { clampGroupTranslation } from './creator-selection.js';
 import { traceTerrainCells, expandTerrainBrushCells, sculptTerrainHeights, computeTerrainCornerHeights } from './terrain-brush.js';
 import { normalizeAtmosphere } from './creator-atmosphere.js';
 import { createOperationGate } from './creator-operations.js';
-import { filterCreatorWorlds } from './creator-worlds.js';
+import { filterCreatorWorlds, summarizeCreatorWorlds } from './creator-worlds.js';
 
 const PROJECTS_KEY='quanta_creator_projects_v1';
 const SHOWCASE_KEY='quanta_creator_showcase_v1';
@@ -52,7 +52,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  const showcaseCard=$('#qsShowcaseList').parentElement;
  const apiField=document.createElement('div');apiField.className='qs-field';const apiLabel=document.createElement('label');apiLabel.textContent='ACCOUNT SERVER ORIGIN';const apiInput=document.createElement('input');apiInput.type='url';apiInput.value=localStorage.getItem('quanta_account_api_v1')||'http://localhost:8787';apiInput.placeholder='https://your-quanta-server.example';apiField.append(apiLabel,apiInput);
  const onlineActions=document.createElement('div');onlineActions.className='qs-toolbar';const publishOnlineButton=document.createElement('button');publishOnlineButton.type='button';publishOnlineButton.textContent='PUBLISH ONLINE';publishOnlineButton.className='qs-primary';const refreshOnlineButton=document.createElement('button');refreshOnlineButton.type='button';refreshOnlineButton.textContent='REFRESH ONLINE';const myWorldsButton=document.createElement('button');myWorldsButton.type='button';myWorldsButton.textContent='MY WORLDS: 0/5';myWorldsButton.setAttribute('aria-pressed','false');const unpublishOnlineButton=document.createElement('button');unpublishOnlineButton.type='button';unpublishOnlineButton.textContent='UNPUBLISH';unpublishOnlineButton.className='qs-danger';unpublishOnlineButton.disabled=true;onlineActions.append(publishOnlineButton,refreshOnlineButton,myWorldsButton,unpublishOnlineButton);
- const onlineCatalog=document.createElement('div');onlineCatalog.className='qs-object-list';onlineCatalog.style.maxHeight='150px';onlineCatalog.textContent='Connect a hosted server to browse public worlds.';showcaseCard.append(apiField,onlineActions,onlineCatalog);
+ const creatorAnalytics=document.createElement('div');creatorAnalytics.className='qs-status';creatorAnalytics.setAttribute('aria-live','polite');creatorAnalytics.textContent='CREATOR SNAPSHOT · refresh the catalog to calculate your published-world summary.';const onlineCatalog=document.createElement('div');onlineCatalog.className='qs-object-list';onlineCatalog.style.maxHeight='150px';onlineCatalog.textContent='Connect a hosted server to browse public worlds.';showcaseCard.append(apiField,onlineActions,creatorAnalytics,onlineCatalog);
  const cloudCard=document.createElement('div');cloudCard.className='qs-card';cloudCard.innerHTML='<h3>PRIVATE CLOUD DRAFTS</h3><div class="qs-field"><label for="qsCloudProjects">YOUR SAVED DRAFTS</label><select id="qsCloudProjects"><option value="">Sign in to see cloud drafts</option></select></div><div class="qs-toolbar"><button type="button" id="qsCloudSave" class="qs-primary">SAVE CLOUD DRAFT</button><button type="button" id="qsCloudLoad">OPEN DRAFT</button><button type="button" id="qsCloudDelete" class="qs-danger">DELETE DRAFT</button></div><div class="qs-status" id="qsCloudStatus">Private to your QUANTA account · up to 30 drafts.</div>';panel.querySelector('.qs-side').append(cloudCard);
  const cloudProjectSelect=cloudCard.querySelector('#qsCloudProjects'),cloudStatus=cloudCard.querySelector('#qsCloudStatus'),cloudSaveButton=cloudCard.querySelector('#qsCloudSave'),cloudLoadButton=cloudCard.querySelector('#qsCloudLoad'),cloudDeleteButton=cloudCard.querySelector('#qsCloudDelete');
  const playtestRecordCard=document.createElement('div');playtestRecordCard.className='qs-card';playtestRecordCard.innerHTML='<h3>PLAYTEST RECORD</h3><div class="qs-status" id="qsPlaytestRecord" role="status">Save or playtest a project to build a record.</div>';panel.querySelector('.qs-side').append(playtestRecordCard);
@@ -284,6 +284,10 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  panel.append(importInput);
  async function renderOnlineCatalog(){
   const session=getSession(),ownedWorlds=filterCreatorWorlds(onlineCatalogWorlds,session?.username);
+  const summary=summarizeCreatorWorlds(onlineCatalogWorlds,session?.username);
+  const genreSummary=Object.entries(summary.genreCounts).map(([genre,count])=>genre+' '+count).join(' · ')||'none yet';
+  const lastUpdated=summary.latestUpdatedAt?new Date(summary.latestUpdatedAt).toLocaleDateString():'not available';
+  creatorAnalytics.textContent=session?.username?'CREATOR SNAPSHOT · '+summary.worldCount+'/5 PUBLIC WORLDS · '+summary.objectCount+' SCENE OBJECTS · '+summary.worldCount+' WORLDS ACROSS '+Object.keys(summary.genreCounts).length+' GENRES ('+genreSummary+') · LAST UPDATED '+lastUpdated:'CREATOR SNAPSHOT · sign in to view your published-world summary.';
   myWorldsButton.textContent='MY WORLDS: '+ownedWorlds.length+'/5';
   myWorldsButton.setAttribute('aria-pressed',String(showingMyWorldsOnly));
   onlineCatalog.replaceChildren();

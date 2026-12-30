@@ -10,7 +10,7 @@ import { clampGroupTranslation } from "../src/creator-selection.js";
 import { traceTerrainCells, expandTerrainBrushCells, sculptTerrainHeights, computeTerrainCornerHeights } from "../src/terrain-brush.js";
 import { normalizeAtmosphere, ATMOSPHERE_PRESETS } from "../src/creator-atmosphere.js";
 import { createOperationGate } from "../src/creator-operations.js";
-import { filterCreatorWorlds } from "../src/creator-worlds.js";
+import { filterCreatorWorlds, summarizeCreatorWorlds } from "../src/creator-worlds.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
   const platforms = [
@@ -536,4 +536,23 @@ test("creator world filtering returns only the signed-in creator's worlds", () =
   assert.deepEqual(filterCreatorWorlds(worlds, " BUILDER ").map(world => world.id), ["one", "three"]);
   assert.deepEqual(filterCreatorWorlds(worlds, null), []);
   assert.deepEqual(filterCreatorWorlds(null, "Builder"), []);
+});
+
+
+test("creator world summary counts only owned worlds and uses real catalog fields", () => {
+  const worlds = [
+    { id: "a", ownerName: "Builder", objectCount: 12, genre: "Obby", updatedAt: "2026-12-28T10:00:00.000Z" },
+    { id: "b", ownerName: "builder", objectCount: 8, genre: "Racing", updatedAt: "2026-12-29T10:00:00.000Z" },
+    { id: "c", ownerName: "Other", objectCount: 500, genre: "Adventure", updatedAt: "2026-12-30T10:00:00.000Z" },
+    { id: "d", ownerName: "Builder", objectCount: -2, genre: "", updatedAt: "invalid-date" }
+  ];
+  assert.deepEqual(summarizeCreatorWorlds(worlds, "Builder"), {
+    worldCount: 3,
+    objectCount: 20,
+    genreCounts: { Obby: 1, Racing: 1, Other: 1 },
+    latestUpdatedAt: "2026-12-29T10:00:00.000Z"
+  });
+  assert.deepEqual(summarizeCreatorWorlds(worlds, null), {
+    worldCount: 0, objectCount: 0, genreCounts: {}, latestUpdatedAt: null
+  });
 });
