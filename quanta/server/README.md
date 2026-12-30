@@ -2,6 +2,12 @@
 
 This is a WebSocket room relay for small live play sessions. It provides room joins, guest or account-authenticated player names, movement plausibility checks, player join/leave events, shared objectives, collaborative Build Lab blocks, a health endpoint, room limits, a 500-connection global cap, payload limits, origin checks, API rate limiting and heartbeat cleanup. Each WebSocket client is limited to 40 inbound messages per second and 80 queued messages; exceeding the message-rate limit closes that connection with WebSocket code `1008`, while a full pending queue closes it with `1013`. Movement updates use a 35-units-per-second envelope with a 2.5-unit startup grace; this helps reject obvious teleports but is not server-authoritative physics.
 
+## Account database recovery and file safety
+
+The account store uses a versioned JSON file and a last-known-good `.bak` snapshot. Both paths must resolve to regular files; directories and other filesystem entry types are rejected as invalid database sources. Files larger than the configured `maxDatabaseFileBytes` limit are rejected before parsing. A corrupt or otherwise invalid primary can be recovered from a valid backup, but a future schema version is never silently rolled back. Recovery writes through a temporary file and atomic rename; if replacement fails, the store reports `account_store_recovery_failed` and leaves the backup intact.
+
+The default account database size limit is 32 MiB. For tests and controlled deployments, `createAuthStore({ maxDatabaseFileBytes })` can set a positive safe-integer limit. Keep the data directory on persistent private storage, restrict filesystem permissions, and use an external backup/restore procedure for production operations: the local `.bak` file is not a substitute for off-host backups.
+
 ## Run locally
 
 ```sh
