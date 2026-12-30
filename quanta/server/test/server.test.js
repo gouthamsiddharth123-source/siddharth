@@ -3391,11 +3391,8 @@ test("API rejects oversized declared content length before parsing the body", as
   t.after(() => service.close());
   const response = await fetch(`http://127.0.0.1:${address.port}/api/login`, {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "content-length": "40001"
-    },
-    body: "{}"
+    headers: { "content-type": "application/json" },
+    body: "x".repeat(40001)
   });
   assert.equal(response.status, 413);
   assert.deepEqual(await response.json(), { error: "request_too_large" });
