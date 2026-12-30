@@ -336,7 +336,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
 
   wss.on("connection", (socket) => {
     if (clients.size >= MAX_CONNECTED_CLIENTS) { socket.close(1013, "server busy"); return; }
-    const client = { id: randomUUID(), name: "Explorer", room: null, accountId: null, sessionToken: null, position: { x: 0, y: 0, z: 0, yaw: 0 }, socket, connected: true, alive: true, messageWindow: Date.now(), messageCount: 0, raceWindow: Date.now(), raceCount: 0, lastQuickChatAt: 0 };
+    const client = { id: randomUUID(), name: "Explorer", room: null, accountId: null, sessionToken: null, position: { x: 0, y: 0, z: 0, yaw: 0 }, socket, connected: true, alive: true, messageWindow: Date.now(), messageCount: 0, lastQuickChatAt: 0 };
     clients.add(client);
     let messageQueue = Promise.resolve();
     let pendingMessages = 0;
@@ -460,9 +460,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       if (message.type === "race") {
         const now = Date.now();
         if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
-        if (now - client.raceWindow >= 1000) { client.raceWindow = now; client.raceCount = 0; }
-        client.raceCount += 1;
-        if (client.raceCount > MAX_RACE_UPDATES_PER_SECOND) {
+        if (!consumeActionRateLimit(client, now, MAX_RACE_UPDATES_PER_SECOND, 1000)) {
           send(socket, { type: "error", code: "race_rate_limited" });
           return;
         }
