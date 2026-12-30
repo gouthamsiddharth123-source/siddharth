@@ -4,7 +4,7 @@ import { normalizePlaytestStats, updatePlaytestStats } from './creator-progress.
 import { createHistory } from './creator-history.js';
 import { createPastedDescriptor } from './creator-clipboard.js';
 import { clampGroupTranslation } from './creator-selection.js';
-import { traceTerrainCells, expandTerrainBrushCells, sculptTerrainHeights } from './terrain-brush.js';
+import { traceTerrainCells, expandTerrainBrushCells, sculptTerrainHeights, computeTerrainCornerHeights } from './terrain-brush.js';
 import { normalizeAtmosphere } from './creator-atmosphere.js';
 
 const PROJECTS_KEY='quanta_creator_projects_v1';
@@ -88,17 +88,21 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  const makeMesh=item=>{const terrain=item.type==='box'&&item.name==='Terrain Tile',finish=terrain?terrainFinish(item.color):null;const material=new THREE.MeshStandardMaterial({color:item.color,roughness:finish?.roughness??.55,metalness:finish?.metalness??.12,emissive:terrain&&item.color==='#c95c37'?item.color:['spawn','checkpoint','star','key','goal'].includes(item.type)?item.color:0x000000,emissiveIntensity:terrain&&item.color==='#c95c37'?.16:['spawn','checkpoint','star','key','goal'].includes(item.type)?.28:0});const mesh=new THREE.Mesh(geometryFor(item.type),material);mesh.position.set(item.x,item.y,item.z);mesh.scale.setScalar(item.scale);mesh.rotation.y=THREE.MathUtils.degToRad(Number(item.rotationY)||0);if(item.type==='spawn'||item.type==='checkpoint')mesh.rotation.x=Math.PI/2;mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.objectId=item.id||makeId();mesh.userData.type=item.type;mesh.userData.name=item.name||item.type;mesh.userData.terrainTile=item.type==='box'&&mesh.userData.name==='Terrain Tile';return mesh};
  const refreshTerrainGeometry=()=>{
   const tiles=objects.filter(mesh=>mesh.userData.terrainTile);
-  const byCell=new Map(tiles.map(mesh=>[Math.round(mesh.position.x)+','+Math.round(mesh.position.z),mesh]));
+  const corners=computeTerrainCornerHeights(tiles.map(mesh=>({x:mesh.position.x,z:mesh.position.z,y:mesh.position.y})));
+  const byCell=new Map(corners.map(tile=>[Math.round(tile.x)+','+Math.round(tile.z),tile]));
   for(const mesh of tiles){
    const geometry=new THREE.BoxGeometry(1.25,1.25,1.25);
    const position=geometry.attributes.position;
-   for(let i=0;i<position.count;i++){
-    if(position.getY(i)<.62)continue;
-    const sx=position.getX(i)>=0?1:-1,sz=position.getZ(i)>=0?1:-1;
-    const x=Math.round(mesh.position.x),z=Math.round(mesh.position.z);
-    const neighbours=[[x,z],[x+sx,z],[x,z+sz],[x+sx,z+sz]].map(([tx,tz])=>byCell.get(tx+','+tz)).filter(Boolean);
-    const average=neighbours.length?neighbours.reduce((sum,tile)=>sum+tile.position.y,0)/neighbours.length:mesh.position.y;
-    position.setY(i,.625+(average-mesh.position.y)/Math.max(.01,mesh.scale.y));
+   const corner=byCell.get(Math.round(mesh.position.x)+','+Math.round(mesh.position.z));
+   if(corner){
+    for(let i=0;i<position.count;i++){
+     if(position.getY(i)<.62)continue;
+     const positiveX=position.getX(i)>=0,positiveZ=position.getZ(i)>=0;
+     const height=positiveX
+      ?(positiveZ?corner.positiveXPositiveZ:corner.positiveXNegativeZ)
+      :(positiveZ?corner.negativeXPositiveZ:corner.negativeXNegativeZ);
+     position.setY(i,(height-mesh.position.y)/Math.max(.01,mesh.scale.y));
+    }
    }
    position.needsUpdate=true;geometry.computeVertexNormals();
    mesh.geometry.dispose();mesh.geometry=geometry;
