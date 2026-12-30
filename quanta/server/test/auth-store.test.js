@@ -152,6 +152,24 @@ test("profile save queue recovers after a failed persistence attempt", async (t)
   assert.deepEqual(persisted.accounts.profileretry.profile, recovered);
 });
 
+test("a rejected profile save does not poison later queued saves", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-profile-queue-validation-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+  const account = await store.register("ProfileQueue", "a-long-profile-queue-password-123");
+  const validProfile = { displayName: "Queue recovered", xp: 55 };
+
+  const rejected = store.saveProfile(account.token, null);
+  const accepted = store.saveProfile(account.token, validProfile);
+  await assert.rejects(rejected, (error) => error.code === "invalid_profile");
+  assert.deepEqual(await accepted, validProfile);
+  assert.deepEqual(await store.getProfile(account.token), validProfile);
+
+  const persisted = JSON.parse(await readFile(filePath, "utf8"));
+  assert.deepEqual(persisted.accounts.profilequeue.profile, validProfile);
+});
+
 test("account database writes reject oversized snapshots without replacing existing data", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-auth-write-limit-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
