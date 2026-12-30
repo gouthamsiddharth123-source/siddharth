@@ -11,6 +11,7 @@ import { consumeActionRateLimit } from "./action-rate-limit.js";
 import { isMovementWithinAllowance } from "./movement-validation.js";
 import { isRaceStateAllowed } from "./race-validation.js";
 import { isObjectiveAllowedInRoom } from "./objective-validation.js";
+import { isRaceAllowedInRoom } from "./race-room-validation.js";
 import { removeClientFromRoom } from "./room-membership.js";
 import { cleanupDisconnectedClient } from "./connection-cleanup.js";
 import { getRoomJoinRejection } from "./room-join-policy.js";
@@ -531,6 +532,10 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       if (message.type === "race") {
         const now = clock();
         if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
+        if (!isRaceAllowedInRoom(client.room)) {
+          send(socket, { type: "error", code: "race_world_mismatch" });
+          return;
+        }
         if (!consumeActionRateLimit(client, now, MAX_RACE_UPDATES_PER_SECOND, 1000)) {
           send(socket, { type: "error", code: "race_rate_limited" });
           return;
