@@ -315,7 +315,7 @@ test("server rejects race clients that join with completed laps", async (t) => {
   const rejected = waitForMessage(socket, (message) => message.type === "error");
   socket.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0, lane: 0, speed: 0, laps: 3 }));
   assert.equal((await rejected).code, "race_state_rejected");
-  assert.equal(service.rooms.get("race-start").racers.has([...service.clients][0].id), false);
+  assert.equal(service.rooms.get("race-start-w2").racers.has([...service.clients][0].id), false);
 });
 
 test("server rejects implausible race speed and lane changes", async (t) => {
@@ -338,7 +338,7 @@ test("server rejects implausible race speed and lane changes", async (t) => {
   await initialState;
 
   const racer = [...service.clients].find((client) => client.name === "Racer");
-  const savedState = service.rooms.get("race-validation").racers.get(racer.id);
+  const savedState = service.rooms.get("race-validation-w2").racers.get(racer.id);
   savedState.updatedAt = Date.now();
   const rejectedLane = waitForMessage(player, (message) => message.type === "error");
   player.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.001, lane: 3.3, speed: 0, laps: 0 }));
@@ -372,7 +372,7 @@ test("race validation uses the injected server clock", async (t) => {
   const firstBroadcast = waitForMessage(observer, (message) => message.type === "race-state");
   player.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0, lane: 0, speed: 0, laps: 0 }));
   await firstBroadcast;
-  const racers = service.rooms.get("race-clock").racers;
+  const racers = service.rooms.get("race-clock-w2").racers;
   assert.equal(racers.get(welcome.selfId).updatedAt, 5000);
 
   currentTime = 6000;
@@ -678,7 +678,7 @@ test("Sky Racers state is relayed and included for late joiners", async (t) => {
   const lateJoin = waitForMessage(late, (m) => m.type === "joined");
   late.send(JSON.stringify({ type: "join", room: "race-room-w2", name: "Late Pilot" }));
   assert.equal((await lateJoin).racePlayers.length, 1);
-  assert.equal(service.rooms.get("race-room").racers.size, 1);
+  assert.equal(service.rooms.get("race-room-w2").racers.size, 1);
 });
 
 test("Sky Racers rejects out-of-range race state", async (t) => {
@@ -693,7 +693,7 @@ test("Sky Racers rejects out-of-range race state", async (t) => {
   const error = waitForMessage(socket, (m) => m.type === "error");
   socket.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 1.4, lane: 0, speed: 10, laps: 0 }));
   assert.equal((await error).code, "invalid_message");
-  assert.equal(service.rooms.get("race-invalid").racers.size, 0);
+  assert.equal(service.rooms.get("race-invalid-w2").racers.size, 0);
 });
 
 
@@ -2004,7 +2004,7 @@ test("Sky Racers rejects impossible progress jumps and lap rollback", async (t) 
   const jumpRejected = waitForMessage(first, (m) => m.type === "error" && m.code === "race_state_rejected");
   first.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.8, lane: 0, speed: 20, laps: 0 }));
   assert.equal((await jumpRejected).code, "race_state_rejected");
-  assert.equal(service.rooms.get("race-sanity").racers.get([...service.rooms.get("race-sanity").keys()][0]).progress, 0.2);
+  assert.equal(service.rooms.get("race-sanity-w2").racers.get([...service.rooms.get("race-sanity-w2").keys()][0]).progress, 0.2);
 
   const rollbackRejected = waitForMessage(first, (m) => m.type === "error" && m.code === "race_state_rejected");
   first.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0.1, lane: 0, speed: 20, laps: 0 }));
@@ -2447,13 +2447,13 @@ test("explicitly leaving a room removes race state and notifies observers", asyn
   const raceUpdate = waitForMessage(observer, (message) => message.type === "race-state");
   racer.send(JSON.stringify({ type: "race", position: { x: 0, y: 0, z: 0, yaw: 0 }, progress: 0, lane: 0, speed: 0, laps: 0 }));
   await raceUpdate;
-  assert.equal(service.rooms.get("race-explicit-leave").racers.has(racerWelcome.selfId), true);
+  assert.equal(service.rooms.get("race-explicit-leave-w2").racers.has(racerWelcome.selfId), true);
 
   const left = waitForMessage(observer, (message) => message.type === "player-left" && message.id === racerWelcome.selfId);
   const acknowledgement = waitForMessage(racer, (message) => message.type === "left");
   racer.send(JSON.stringify({ type: "leave" }));
   await Promise.all([left, acknowledgement]);
-  assert.equal(service.rooms.get("race-explicit-leave").racers.has(racerWelcome.selfId), false);
+  assert.equal(service.rooms.get("race-explicit-leave-w2").racers.has(racerWelcome.selfId), false);
 });
 
 
@@ -2636,7 +2636,7 @@ test("disconnecting a racer removes it from live and late-join room state", asyn
   const left = waitForMessage(observer, (message) => message.type === "player-left" && message.id === racerWelcome.selfId);
   racer.close();
   await left;
-  assert.equal(service.rooms.get("race-lifecycle").racers.has(racerWelcome.selfId), false);
+  assert.equal(service.rooms.get("race-lifecycle-w2").racers.has(racerWelcome.selfId), false);
 
   const late = await connect(url);
   t.after(() => late.close());
@@ -2662,7 +2662,7 @@ test("Sky Racers limits excessive state updates without changing the last accept
   socket.send(JSON.stringify(packet));
   await limited;
 
-  const racer = [...service.rooms.get("race-rate-limit").racers.values()][0];
+  const racer = [...service.rooms.get("race-rate-limit-w2").racers.values()][0];
   assert.equal(racer.speed, 0);
   assert.equal(racer.laps, 0);
 });
@@ -3609,7 +3609,7 @@ test("Sky Racers rejects a world-space teleport even when progress is plausible"
   socket.send(JSON.stringify({ type: "race", position: { x: 100, y: 0, z: 0, yaw: 0 }, progress: 0.001, lane: 0, speed: 0, laps: 0 }));
   assert.equal((await rejected).code, "race_state_rejected");
   const racer = [...service.clients][0];
-  const saved = service.rooms.get("race-position-guard").racers.get(racer.id);
+  const saved = service.rooms.get("race-position-guard-w2").racers.get(racer.id);
   assert.deepEqual(saved.position, { x: 0, y: 0, z: 0, yaw: 0 });
 });
 
