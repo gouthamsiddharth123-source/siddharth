@@ -629,6 +629,24 @@ test("account database snapshots are private regular files", async (t) => {
   if (process.platform !== "win32") assert.equal(details.mode & 0o777, 0o600);
 });
 
+test("account primary and verified backup snapshots keep private permissions", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-auth-private-backup-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+  const account = await store.register("PrivateBackup", "a-long-private-backup-password-123");
+  await store.saveProfile(account.token, { displayName: "Private Backup Pilot" });
+
+  const primary = await stat(filePath);
+  const backup = await stat(filePath + ".bak");
+  assert.equal(primary.isFile(), true);
+  assert.equal(backup.isFile(), true);
+  if (process.platform !== "win32") {
+    assert.equal(primary.mode & 0o777, 0o600);
+    assert.equal(backup.mode & 0o777, 0o600);
+  }
+});
+
 test("failed profile persistence does not poison the shared account mutation queue", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-profile-queue-recovery-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
