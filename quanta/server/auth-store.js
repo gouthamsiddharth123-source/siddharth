@@ -128,7 +128,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
           await copyFile(filePath, backupTemporary);
           await rename(backupTemporary, backupFilePath);
         }
-        await writeFile(temporary, snapshot, { mode: "600" });
+        await writeFile(temporary, snapshot, { mode: 0o600 });
         await rename(temporary, filePath);
       } catch (error) {
         await import("node:fs/promises").then(({ unlink }) => Promise.all([
