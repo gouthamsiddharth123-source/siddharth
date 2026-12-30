@@ -62,3 +62,10 @@ test("track position helper follows the visible loop and lane offset", () => {
   assert.ok(Math.hypot(lane.x - center.x, lane.z - center.z) > 1.9);
   assert.equal(lane.y, center.y);
 });
+
+test("race validation rejects updates while the server clock is behind the accepted state", () => {
+  const previous = { ...initial, speed: 0, updatedAt: 5000 };
+  assert.equal(isRaceStateAllowed(previous, { ...initial, progress: 0.001 }, 4000), false);
+  assert.equal(isRaceStateAllowed(previous, { ...initial, progress: 0 }, 5000), true);
+  assert.equal(isRaceStateAllowed(previous, { ...initial, progress: 0 }, 5001), true);
+});
