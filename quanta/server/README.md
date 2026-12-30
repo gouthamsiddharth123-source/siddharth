@@ -39,6 +39,8 @@ Sky Racers clients also send `race` state updates. The server accepts at most 30
 
 This is a synchronization primitive only: it does not award XP or coins and does not verify that a player legitimately reached an objective.
 
+Room-state persistence also requires the configured path to be a regular file; a directory or other filesystem entry at that path causes startup to fail clearly instead of attempting to parse it as saved room data. The room-state snapshot is bounded by `maxRoomStateFileBytes` (8 MiB by default) and written via a temporary file plus rename. Keep this file on private persistent storage and back it up independently for production use.
+
 ## Account and cloud-profile API foundation
 
 The server now exposes a basic account API on the same HTTP origin:
