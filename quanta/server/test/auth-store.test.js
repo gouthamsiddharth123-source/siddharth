@@ -117,3 +117,38 @@ test("cloud draft revisions prevent stale devices from overwriting newer saves",
   });
   assert.equal(finalSave.revision, 3);
 });
+
+
+test("published world revisions reject stale devices and preserve the newest world", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-publish-revisions-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const account = await store.register("PublishPilot", "a-long-publish-password-456");
+  const original = { name: "First Public Build", description: "", genre: "Obby", objects: [] };
+
+  const created = await store.publishWorld(account.token, original);
+  assert.equal(created.revision, 1);
+  const firstRead = await store.getPublishedWorld(created.id);
+  assert.equal(firstRead.revision, 1);
+
+  const updated = await store.publishWorld(account.token, {
+    ...original, id: created.id, revision: firstRead.revision, name: "Newer Public Build"
+  });
+  assert.equal(updated.revision, 2);
+
+  await assert.rejects(
+    store.publishWorld(account.token, {
+      ...original, id: created.id, revision: firstRead.revision, name: "Stale Public Build"
+    }),
+    (error) => error instanceof AuthError && error.code === "world_publish_conflict" && error.status === 409
+  );
+
+  const latest = await store.getPublishedWorld(created.id);
+  assert.equal(latest.name, "Newer Public Build");
+  assert.equal(latest.revision, 2);
+
+  const finalPublish = await store.publishWorld(account.token, {
+    ...original, id: created.id, revision: latest.revision, name: "Final Public Build"
+  });
+  assert.equal(finalPublish.revision, 3);
+});

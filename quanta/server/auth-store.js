@@ -393,7 +393,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (!Array.isArray(db.publishedWorlds)) db.publishedWorlds = [];
       return db.publishedWorlds.slice().sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 100).map((world) => ({
         id: world.id, name: world.name, description: world.description, ownerName: world.ownerName,
-        genre: world.genre || "Other", objectCount: world.objects.length, thumbnail: world.thumbnail || "", publishedAt: world.publishedAt, updatedAt: world.updatedAt
+        genre: world.genre || "Other", objectCount: world.objects.length, thumbnail: world.thumbnail || "", revision: Number.isInteger(world.revision) && world.revision > 0 ? world.revision : 1, publishedAt: world.publishedAt, updatedAt: world.updatedAt
       }));
     },
     async getPublishedWorld(worldId) {
@@ -401,7 +401,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const db = await load();
       const world = (db.publishedWorlds || []).find((item) => item.id === worldId);
       if (!world) throw new AuthError("world_not_found", 404);
-      return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, genre: world.genre || "Other", objects: world.objects, thumbnail: world.thumbnail || "", atmosphere: normalizeAtmosphere(world.atmosphere), publishedAt: world.publishedAt, updatedAt: world.updatedAt };
+      return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, genre: world.genre || "Other", objects: world.objects, thumbnail: world.thumbnail || "", atmosphere: normalizeAtmosphere(world.atmosphere), revision: Number.isInteger(world.revision) && world.revision > 0 ? world.revision : 1, publishedAt: world.publishedAt, updatedAt: world.updatedAt };
     },
     async publishWorld(token, project) {
       const session = sessions.get(token);
@@ -413,14 +413,17 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const { name, description, genre, thumbnail, atmosphere, objects } = cleanProject;
       if (!Array.isArray(db.publishedWorlds)) db.publishedWorlds = [];
       const existing = typeof project.id === "string" ? db.publishedWorlds.find((item) => item.id === project.id && item.ownerId === account.id) : null;
+      const currentRevision = existing ? (Number.isInteger(existing.revision) && existing.revision > 0 ? existing.revision : 1) : 0;
+      if (existing && (!Number.isInteger(project.revision) || project.revision !== currentRevision)) throw new AuthError("world_publish_conflict", 409);
       if (!existing && db.publishedWorlds.filter((item) => item.ownerId === account.id).length >= 5) throw new AuthError("creator_publish_limit", 409);
       if (!existing && db.publishedWorlds.length >= 500) throw new AuthError("world_catalog_full", 503);
       const now = new Date().toISOString();
       const world = existing || { id: randomUUID(), ownerId: account.id, ownerName: account.username, publishedAt: now };
-      Object.assign(world, { name, description, genre, thumbnail, atmosphere, objects, ownerName: account.username, updatedAt: now });
+      const revision = existing ? currentRevision + 1 : 1;
+      Object.assign(world, { name, description, genre, thumbnail, atmosphere, objects, ownerName: account.username, revision, updatedAt: now });
       if (!existing) db.publishedWorlds.push(world);
       await persist();
-      return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, genre: world.genre || "Other", objectCount: world.objects.length, thumbnail: world.thumbnail || "", publishedAt: world.publishedAt, updatedAt: world.updatedAt };
+      return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, genre: world.genre || "Other", objectCount: world.objects.length, thumbnail: world.thumbnail || "", revision: Number.isInteger(world.revision) && world.revision > 0 ? world.revision : 1, publishedAt: world.publishedAt, updatedAt: world.updatedAt };
     },
     async reportPublishedWorld(token, worldId, reason, note = "") {
       const session = sessions.get(token);
