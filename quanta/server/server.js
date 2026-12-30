@@ -457,6 +457,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         }
       }
       if (message.type === "race") {
+        const now = Date.now();
         if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
         if (now - client.raceWindow >= 1000) { client.raceWindow = now; client.raceCount = 0; }
         client.raceCount += 1;
@@ -467,7 +468,6 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         const room = rooms.get(client.room);
         if (!room) return;
         const previous = room.racers.get(client.id);
-        const now = Date.now();
         // A newly joined racer must begin at the start line; never trust a
         // first packet that claims completed laps or substantial progress.
         if (!previous && (message.laps !== 0 || message.progress > 0.025 || message.speed > 5)) {
