@@ -131,6 +131,23 @@ test("playtest stats remain bounded to the most recent 200 projects", () => {
   assert.equal(Object.hasOwn(normalized, "project-0"), false);
 });
 
+test("playtest completion count saturates instead of resetting at its storage limit", () => {
+  const records = {
+    marathon: {
+      bestTime: 100,
+      lastTime: 100,
+      starsCollected: 2,
+      bestStars: 2,
+      completions: 1000000,
+      completedAt: "2026-12-29T10:00:00.000Z"
+    }
+  };
+  const result = updatePlaytestStats(records, "marathon", 99, 3, "2026-12-30T10:00:00.000Z");
+  assert.equal(result.record.completions, 1000000);
+  assert.equal(result.record.bestTime, 99);
+  assert.equal(result.record.bestStars, 3);
+});
+
 test("playtest record updates reject invalid IDs, times, and star counts", () => {
   assert.throws(() => updatePlaytestStats({}, "", 10, 1), TypeError);
   assert.throws(() => updatePlaytestStats({}, "world", -1, 1), RangeError);
