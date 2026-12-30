@@ -276,10 +276,10 @@ test("two guest players can join a room and exchange movement", async (t) => {
   await firstSeesSecond;
   assert.equal(secondWelcome.players.length, 1);
   const movement = waitForMessage(second, (m) => m.type === "player-moved");
-  first.send(JSON.stringify({ type: "move", position: { x: 4, y: 1, z: -2, yaw: 0.5 } }));
+  first.send(JSON.stringify({ type: "move", position: { x: 2, y: 0, z: -1, yaw: 0.5 } }));
   const update = await movement;
   assert.equal(update.id, firstWelcome.selfId);
-  assert.deepEqual(update.position, { x: 4, y: 1, z: -2, yaw: 0.5 });
+  assert.deepEqual(update.position, { x: 2, y: 0, z: -1, yaw: 0.5 });
 });
 
 test("server rejects race clients that join with completed laps", async (t) => {
