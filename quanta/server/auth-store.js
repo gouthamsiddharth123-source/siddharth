@@ -206,9 +206,19 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const db = await load();
       const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
       if (!account) throw new AuthError("unauthorized", 401);
+      const previousProfile = account.profile;
+      const previousProfileUpdatedAt = account.profileUpdatedAt;
       account.profile = JSON.parse(encoded);
       account.profileUpdatedAt = new Date().toISOString();
-      await persist();
+      try {
+        await persist();
+      } catch (error) {
+        if (previousProfile === undefined) delete account.profile;
+        else account.profile = previousProfile;
+        if (previousProfileUpdatedAt === undefined) delete account.profileUpdatedAt;
+        else account.profileUpdatedAt = previousProfileUpdatedAt;
+        throw error;
+      }
       return account.profile;
     },
     async listFriends(token) {
