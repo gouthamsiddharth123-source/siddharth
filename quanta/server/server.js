@@ -554,7 +554,8 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           send(socket, { type: "error", code: "race_state_rejected" });
           return;
         }
-        const state = { id: client.id, name: client.name, position: message.position, progress: message.progress, lane: message.lane, speed: message.speed, laps: message.laps, updatedAt: now };
+        const laps = previous ? previous.laps + (message.progress < previous.progress ? 1 : 0) : 0;
+        const state = { id: client.id, name: client.name, position: message.position, progress: message.progress, lane: message.lane, speed: message.speed, laps, updatedAt: now };
         room.racers.set(client.id, state);
         const publicState = { id: state.id, name: state.name, position: state.position, progress: state.progress, lane: state.lane, speed: state.speed, laps: state.laps };
         for (const peer of room.values()) if (peer !== client) send(peer.socket, { type: "race-state", racer: publicState });
