@@ -223,6 +223,32 @@ test("failed room-invite persistence removes the unsaved invite from memory", as
   assert.deepEqual(invites.outgoing, []);
 });
 
+test("room invite acceptance uses one clock snapshot for session and invite expiry", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-invite-clock-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  let currentTime = 1_800_000_000_000;
+  let advanceAfterFirstRead = false;
+  const clock = () => {
+    const value = currentTime;
+    if (advanceAfterFirstRead) {
+      currentTime += 24 * 60 * 60 * 1000;
+      advanceAfterFirstRead = false;
+    }
+    return value;
+  };
+  const store = createAuthStore({ filePath: join(directory, "accounts.json"), clock });
+  const sender = await store.register("InviteClockSender", "a-long-invite-clock-sender-password");
+  const recipient = await store.register("InviteClockTarget", "a-long-invite-clock-target-password");
+  const request = await store.requestFriend(sender.token, "InviteClockTarget");
+  await store.respondFriendRequest(recipient.token, request.id, true);
+  const invite = await store.createRoomInvite(sender.token, recipient.id, "clock-room");
+
+  currentTime = invite.expiresAt - 1;
+  advanceAfterFirstRead = true;
+  const accepted = await store.acceptRoomInvite(recipient.token, invite.id);
+  assert.equal(accepted.accepted, true);
+});
+
 test("account database loading rejects files above its configured size limit", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-auth-oversize-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
