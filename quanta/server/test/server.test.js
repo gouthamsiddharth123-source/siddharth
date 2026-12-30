@@ -1258,6 +1258,48 @@ test("private Creator Studio cloud drafts are account-scoped and survive server 
   assert.equal((await empty.json()).projects.length, 0);
 });
 
+test("stale private Creator Studio drafts cannot overwrite a newer cloud revision", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-cloud-revision-conflict-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const owner = await store.register("CloudRevisionGuard", "a-long-password-for-cloud-revision");
+
+  const original = await store.saveCreatorProject(owner.token, {
+    name: "First Private Draft",
+    description: "Original cloud copy",
+    genre: "Adventure",
+    objects: []
+  });
+  assert.equal(original.revision, 1);
+
+  const updated = await store.saveCreatorProject(owner.token, {
+    id: original.id,
+    revision: original.revision,
+    name: "Second Private Draft",
+    description: "Newer cloud copy",
+    genre: "Adventure",
+    objects: []
+  });
+  assert.equal(updated.revision, 2);
+
+  await assert.rejects(
+    store.saveCreatorProject(owner.token, {
+      id: original.id,
+      revision: original.revision,
+      name: "Stale Private Draft",
+      description: "An older device must not replace revision two",
+      genre: "Adventure",
+      objects: []
+    }),
+    (error) => error.code === "creator_draft_conflict" && error.status === 409
+  );
+
+  const current = await store.getCreatorProject(owner.token, original.id);
+  assert.equal(current.name, "Second Private Draft");
+  assert.equal(current.revision, 2);
+  assert.equal(current.description, "Newer cloud copy");
+});
+
 test("creator accounts can publish at most five public worlds", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-world-quota-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
