@@ -443,3 +443,37 @@ test("oversized account backup is rejected during recovery without being modifie
   );
   assert.equal(await readFile(filePath + ".bak", "utf8"), oversizedBackup);
 });
+
+test("future account database versions are not silently rolled back to an older backup", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-auth-future-primary-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const futurePrimary = JSON.stringify({ version: 2, accounts: {}, futureField: "preserve-me" });
+  await writeFile(filePath, futurePrimary, "utf8");
+  await writeFile(filePath + ".bak", JSON.stringify({ version: 1, accounts: {} }), "utf8");
+  const store = createAuthStore({ filePath });
+
+  await assert.rejects(
+    store.login("FuturePilot", "a-long-test-password-123"),
+    (error) => error.code === "unsupported_store_version"
+  );
+  assert.equal(await readFile(filePath, "utf8"), futurePrimary);
+});
+
+test("future account backup versions are rejected instead of being treated as recovery data", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-auth-future-backup-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const corruptPrimary = "{broken";
+  const futureBackup = JSON.stringify({ version: 2, accounts: {}, futureField: "preserve-me" });
+  await writeFile(filePath, corruptPrimary, "utf8");
+  await writeFile(filePath + ".bak", futureBackup, "utf8");
+  const store = createAuthStore({ filePath });
+
+  await assert.rejects(
+    store.login("FuturePilot", "a-long-test-password-123"),
+    (error) => error.code === "unsupported_store_version"
+  );
+  assert.equal(await readFile(filePath, "utf8"), corruptPrimary);
+  assert.equal(await readFile(filePath + ".bak", "utf8"), futureBackup);
+});
