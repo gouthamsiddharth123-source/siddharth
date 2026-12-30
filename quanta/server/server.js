@@ -54,6 +54,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     let raw;
     try {
       const details = await stat(roomDataFilePath);
+      if (!details.isFile()) throw new Error("Invalid QUANTA room-state file type");
       if (details.size > maxRoomStateFileBytes) throw new Error("QUANTA room-state file exceeds the size limit");
       raw = await readFile(roomDataFilePath, "utf8");
     }
