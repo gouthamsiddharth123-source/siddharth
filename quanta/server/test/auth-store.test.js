@@ -101,6 +101,30 @@ test("failed friend-request persistence removes the unsaved request from memory"
   assert.deepEqual(friends.incoming, []);
 });
 
+
+
+test("failed friend-removal persistence restores both friend lists", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-friend-remove-rollback-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+  const first = await store.register("RemoveFirst", "a-long-first-password-123");
+  const second = await store.register("RemoveSecond", "a-long-second-password-123");
+  const request = await store.requestFriend(first.token, "RemoveSecond");
+  await store.respondFriendRequest(second.token, request.id, true);
+
+  await rename(filePath, filePath + ".backup");
+  await mkdir(filePath);
+
+  await assert.rejects(store.removeFriend(first.token, second.id));
+  const firstFriends = await store.listFriends(first.token);
+  const secondFriends = await store.listFriends(second.token);
+  assert.equal(firstFriends.friends.length, 1);
+  assert.equal(secondFriends.friends.length, 1);
+  assert.equal(firstFriends.friends[0].id, second.id);
+  assert.equal(secondFriends.friends[0].id, first.id);
+});
+
 test("failed room-invite persistence removes the unsaved invite from memory", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-room-invite-rollback-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
