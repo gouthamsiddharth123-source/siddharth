@@ -902,3 +902,17 @@ test("multiplayer addresses accept only clean ws and wss endpoints", () => {
     "wss://example.com/socket#fragment", "x".repeat(2049)
   ]) assert.equal(normalizeMultiplayerAddress(address), null);
 });
+
+import { sendMultiplayerMessage } from "../src/multiplayer-send.js";
+
+test("multiplayer sends fail safely for closed sockets and serialization or transport errors", () => {
+  const sent = [];
+  const socket = { readyState: 1, send: (payload) => sent.push(JSON.parse(payload)) };
+  assert.equal(sendMultiplayerMessage(socket, { type: "move", x: 2 }), true);
+  assert.deepEqual(sent, [{ type: "move", x: 2 }]);
+  assert.equal(sendMultiplayerMessage({ ...socket, readyState: 0 }, { type: "move" }), false);
+  assert.equal(sendMultiplayerMessage({ readyState: 1 }, { type: "move" }), false);
+  assert.equal(sendMultiplayerMessage({ readyState: 1, send() { throw new Error("socket closed"); } }, { type: "move" }), false);
+  const circular = {}; circular.self = circular;
+  assert.equal(sendMultiplayerMessage(socket, circular), false);
+});
