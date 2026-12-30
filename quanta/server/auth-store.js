@@ -20,7 +20,7 @@ export class AuthError extends Error {
 
 const MAX_PUBLISHED_WORLD_REVISIONS = 10;
 
-function snapshotPublishedWorld(world) {
+function snapshotPublishedWorld(world, clock = Date.now) {
   return {
     revision: Number.isInteger(world.revision) && world.revision > 0 ? world.revision : 1,
     name: world.name,
@@ -29,7 +29,7 @@ function snapshotPublishedWorld(world) {
     thumbnail: world.thumbnail || "",
     atmosphere: normalizeAtmosphere(world.atmosphere),
     objects: JSON.parse(JSON.stringify(Array.isArray(world.objects) ? world.objects : [])),
-    updatedAt: world.updatedAt || world.publishedAt || new Date().toISOString()
+    updatedAt: world.updatedAt || world.publishedAt || new Date(clock()).toISOString()
   };
 }
 
@@ -341,7 +341,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         const previousProfile = account.profile;
         const previousProfileUpdatedAt = account.profileUpdatedAt;
         account.profile = JSON.parse(encoded);
-        account.profileUpdatedAt = new Date().toISOString();
+        account.profileUpdatedAt = new Date(clock()).toISOString();
         try {
           await persist();
         } catch (error) {
@@ -388,7 +388,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const targetPending = db.friendRequests.filter((item) => item.fromId === target.id || item.toId === target.id).length;
       if (accountPending >= MAX_PENDING_FRIEND_REQUESTS_PER_ACCOUNT || targetPending >= MAX_PENDING_FRIEND_REQUESTS_PER_ACCOUNT) throw new AuthError("friend_request_limit", 429);
       if (db.friendRequests.length >= MAX_PENDING_FRIEND_REQUESTS_TOTAL) throw new AuthError("friend_request_storage_full", 503);
-      const request = { id: randomUUID(), fromId: account.id, toId: target.id, createdAt: new Date().toISOString() };
+      const request = { id: randomUUID(), fromId: account.id, toId: target.id, createdAt: new Date(clock()).toISOString() };
       db.friendRequests.push(request);
       await persistWithRollback(() => {
         db.friendRequests = db.friendRequests.filter((item) => item.id !== request.id);
@@ -499,7 +499,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const recipient = Object.values(db.accounts).find((item) => item.id === invite.toId);
       if (!sender?.friends?.includes(invite.toId) || !recipient?.friends?.includes(invite.fromId)) throw new AuthError("friend_not_found", 404);
       const previousAcceptedAt = invite.acceptedAt;
-      invite.acceptedAt = invite.acceptedAt || new Date().toISOString();
+      invite.acceptedAt = invite.acceptedAt || new Date(clock()).toISOString();
       await persistWithRollback(() => {
         invite.acceptedAt = previousAcceptedAt;
       });
@@ -517,7 +517,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const invite = db.roomInvites.find((item) => item.id === inviteId && item.fromId === session.accountId && !item.revokedAt);
       if (!invite) throw new AuthError("room_invite_not_found", 404);
       const previousRevokedAt = invite.revokedAt;
-      invite.revokedAt = new Date().toISOString();
+      invite.revokedAt = new Date(clock()).toISOString();
       await persistWithRollback(() => {
         if (previousRevokedAt === undefined) delete invite.revokedAt;
         else invite.revokedAt = previousRevokedAt;
@@ -554,7 +554,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         friend.friends = (friend.friends || []).filter((id) => id !== account.id);
         db.roomInvites.forEach((item) => {
           if ((item.fromId === account.id && item.toId === friend.id) || (item.fromId === friend.id && item.toId === account.id)) {
-            item.revokedAt = item.revokedAt || new Date().toISOString();
+            item.revokedAt = item.revokedAt || new Date(clock()).toISOString();
           }
         });
         await persistWithRollback(() => {
@@ -605,7 +605,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (existing && (!Number.isInteger(projectData.revision) || projectData.revision !== currentRevision)) throw new AuthError("creator_draft_conflict", 409);
       if (!existing && db.creatorProjects.filter((item) => item.ownerId === account.id).length >= 30) throw new AuthError("creator_draft_limit", 409);
       if (!existing && db.creatorProjects.length >= 5000) throw new AuthError("creator_draft_storage_full", 503);
-      const now = new Date().toISOString();
+      const now = new Date(clock()).toISOString();
       const draft = existing || { id: randomUUID(), ownerId: account.id, createdAt: now };
       const previousDraft = existing ? JSON.parse(JSON.stringify(existing)) : null;
       const revision = existing ? currentRevision + 1 : 1;
@@ -678,7 +678,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (!world) throw new AuthError("world_not_found", 404);
       const currentRevision = Number.isInteger(world.revision) && world.revision > 0 ? world.revision : 1;
       const versions = [
-        snapshotPublishedWorld(world),
+        snapshotPublishedWorld(world, clock),
         ...(Array.isArray(world.revisionHistory) ? world.revisionHistory : [])
       ];
       return versions
@@ -704,8 +704,8 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (!target) throw new AuthError("world_revision_not_found", 404);
 
       const previousWorld = JSON.parse(JSON.stringify(world));
-      const now = new Date().toISOString();
-      const nextHistory = [snapshotPublishedWorld(world), ...history]
+      const now = new Date(clock()).toISOString();
+      const nextHistory = [snapshotPublishedWorld(world, clock), ...history]
         .filter((version, index, list) => list.findIndex((item) => item.revision === version.revision) === index)
         .sort((a, b) => b.revision - a.revision)
         .slice(0, MAX_PUBLISHED_WORLD_REVISIONS);
@@ -754,13 +754,13 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (existing && (!Number.isInteger(project.revision) || project.revision !== currentRevision)) throw new AuthError("world_publish_conflict", 409);
       if (!existing && db.publishedWorlds.filter((item) => item.ownerId === account.id).length >= 5) throw new AuthError("creator_publish_limit", 409);
       if (!existing && db.publishedWorlds.length >= 500) throw new AuthError("world_catalog_full", 503);
-      const now = new Date().toISOString();
+      const now = new Date(clock()).toISOString();
       const world = existing || { id: randomUUID(), ownerId: account.id, ownerName: account.username, publishedAt: now };
       const revision = existing ? currentRevision + 1 : 1;
       const previousWorld = existing ? JSON.parse(JSON.stringify(existing)) : null;
       if (existing) {
         const history = Array.isArray(existing.revisionHistory) ? existing.revisionHistory : [];
-        existing.revisionHistory = [snapshotPublishedWorld(existing), ...history]
+        existing.revisionHistory = [snapshotPublishedWorld(existing, clock), ...history]
           .filter((version, index, list) => list.findIndex((item) => item.revision === version.revision) === index)
           .sort((a, b) => b.revision - a.revision)
           .slice(0, MAX_PUBLISHED_WORLD_REVISIONS);
