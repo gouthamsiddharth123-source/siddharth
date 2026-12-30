@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
@@ -1459,6 +1459,27 @@ test("account database rejects recovery when both primary and backup are invalid
 
   assert.equal(await readFile(filePath, "utf8"), primaryContent);
   assert.equal(await readFile(filePath + ".bak", "utf8"), backupContent);
+});
+
+test("account database reports recovery failure when the restored primary cannot be replaced", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-account-restore-failure-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+  await store.register("RestoreFailurePilot", "a-long-password-for-restore-failure");
+  const backupPath = filePath + ".bak";
+  const backup = JSON.parse(await readFile(backupPath, "utf8"));
+  assert.equal(backup.version, 1);
+
+  await rm(filePath);
+  await mkdir(filePath);
+  await assert.rejects(
+    createAuthStore({ filePath }).login("RestoreFailurePilot", "a-long-password-for-restore-failure"),
+    (error) => error.message === "account_store_recovery_failed"
+  );
+
+  assert.equal((await stat(filePath)).isDirectory(), true);
+  assert.deepEqual(JSON.parse(await readFile(backupPath, "utf8")), backup);
 });
 
 test("account store recovers from a failed disk write and retries registration", async (t) => {
