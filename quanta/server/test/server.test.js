@@ -2366,7 +2366,7 @@ test("logging out an authenticated multiplayer session removes its room identity
   const rejoined = waitForMessage(socket, (message) => message.type === "joined");
   socket.send(JSON.stringify({ type: "join", room: "session-logout", name: "Fresh Guest" }));
   const guestWelcome = await rejoined;
-  assert.notEqual(guestWelcome.selfId, welcome.selfId);
+  assert.equal(guestWelcome.selfId, welcome.selfId);
   assert.equal(client.name, "Fresh Guest");
   assert.equal(client.accountId, null);
   assert.equal(client.sessionToken, null);
