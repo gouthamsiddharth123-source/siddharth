@@ -58,6 +58,11 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
   const backupFilePath = filePath + ".bak";
 
   function normalizeDatabase(parsed) {
+    if (parsed && Number.isInteger(parsed.version) && parsed.version > 1) {
+      const error = new Error("unsupported_store_version");
+      error.code = "unsupported_store_version";
+      throw error;
+    }
     if (!parsed || parsed.version !== 1 || !parsed.accounts || typeof parsed.accounts !== "object" || Array.isArray(parsed.accounts)) {
       throw new Error("invalid_store");
     }
@@ -83,6 +88,8 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         try {
           database = await readDatabaseFile(filePath);
         } catch (primaryError) {
+          // Never silently roll back a database written by a newer application.
+          if (primaryError.code === "unsupported_store_version") throw primaryError;
           try {
             database = await readDatabaseFile(backupFilePath);
             await mkdir(dirname(filePath), { recursive: true });
@@ -94,6 +101,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
               await import("node:fs/promises").then(({ unlink }) => unlink(recoveryTemp).catch(() => {}));
             }
           } catch (backupError) {
+            if (backupError.code === "unsupported_store_version") throw backupError;
             if (primaryError.code === "ENOENT" && backupError.code === "ENOENT") {
               database = { version: 1, accounts: {}, friendRequests: [], roomInvites: [], publishedWorlds: [], creatorProjects: [], worldReports: [] };
             } else {
