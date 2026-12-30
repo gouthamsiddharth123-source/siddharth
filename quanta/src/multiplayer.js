@@ -1,6 +1,6 @@
 import { getRemoteInterpolationAlpha } from "./remote-interpolation.js";
 import { normalizeRemotePosition } from "./remote-position.js";
-import { normalizeRemoteActor, normalizeRemoteActors } from "./remote-actor.js";
+import { normalizeRemoteActor, normalizeRemoteActors, normalizeRemoteName } from "./remote-actor.js";
 import { getReconnectDelay } from "./connection-retry.js";
 import { normalizeMultiplayerAddress } from "./multiplayer-address.js";
 import { sendMultiplayerMessage } from "./multiplayer-send.js";
@@ -199,7 +199,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     group.position.set(player.position.x, player.position.y, player.position.z);
     group.rotation.y = player.position.yaw || 0;
     scene.add(group);
-    remotes.set(player.id, { group, target: { ...player.position }, name: displayName });
+    remotes.set(player.id, { group, target: { ...player.position }, name: displayName, labelContext, labelTexture });
     updateRoster();
   }
   function addRemoteRacer(racer) {
@@ -322,7 +322,27 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
           const position = normalizeRemotePosition(message.position);
           if (remote && position) {
             remote.target = position;
-            if (message.name) remote.name = message.name;
+            if (typeof message.name === "string") {
+              const nextName = normalizeRemoteName(message.name);
+              if (nextName !== remote.name) {
+                remote.name = nextName;
+                remote.labelContext.clearRect(0, 0, 512, 128);
+                remote.labelContext.fillStyle = "rgba(4,17,31,.82)";
+                remote.labelContext.beginPath();
+                remote.labelContext.roundRect(12, 12, 488, 104, 28);
+                remote.labelContext.fill();
+                remote.labelContext.strokeStyle = "#79dfff";
+                remote.labelContext.lineWidth = 5;
+                remote.labelContext.stroke();
+                remote.labelContext.fillStyle = "#eafaff";
+                remote.labelContext.font = "bold 48px system-ui";
+                remote.labelContext.textAlign = "center";
+                remote.labelContext.textBaseline = "middle";
+                remote.labelContext.fillText(nextName, 256, 64, 450);
+                remote.labelTexture.needsUpdate = true;
+                updateRoster();
+              }
+            }
           }
         } else if (message.type === "objective-collected" && typeof message.key === "string") {
           onObjectiveCollected(message.key, message.collectorId || null);
