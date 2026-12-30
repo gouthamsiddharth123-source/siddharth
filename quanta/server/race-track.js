@@ -12,7 +12,7 @@ const trackPoints = [
   new Vector3(-35, 9, 18),
   new Vector3(-17, 7, 36)
 ];
-const raceCurve = new CatmullRomCurve3(trackPoints, true, "catmullrom", 0.35);
+export const raceCurve = new CatmullRomCurve3(trackPoints, true, "catmullrom", 0.35);
 
 export function getRaceTrackPosition(progress, lane = 0, verticalOffset = 0.5) {
   if (![progress, lane, verticalOffset].every(Number.isFinite) || progress < 0 || progress >= 1) {
