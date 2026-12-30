@@ -152,7 +152,10 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           }
         }
         if (authAttempts.size >= MAX_AUTH_ATTEMPT_BUCKETS) {
-          const earliestWindowExpiry = Math.min(...[...authAttempts.values()].map((bucket) => bucket.start + 60000));
+          let earliestWindowExpiry = Number.POSITIVE_INFINITY;
+          for (const bucket of authAttempts.values()) {
+            earliestWindowExpiry = Math.min(earliestWindowExpiry, bucket.start + 60000);
+          }
           const retryAfterSeconds = Math.max(1, Math.ceil((earliestWindowExpiry - now) / 1000));
           sendJson(429, { error: "rate_limited" }, { "retry-after": String(retryAfterSeconds) });
           return;
