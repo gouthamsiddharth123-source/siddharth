@@ -13,6 +13,7 @@ import { createOperationGate } from "../src/creator-operations.js";
 import { filterCreatorWorlds, summarizeCreatorWorlds, removeCreatorWorld } from "../src/creator-worlds.js";
 import { validateWorldForPublishing, validatePlaytestEvidence } from "../src/creator-publish-checks.js";
 import { analyzeWorldPerformance } from "../src/creator-performance.js";
+import { validateCreatorImport } from "../src/creator-import.js";
 import { getDeviceRenderProfile } from "../src/device-performance.js";
 import { getJoystickDirections } from "../src/mobile-joystick.js";
 import { getCameraDragDelta } from "../src/mobile-camera.js";
@@ -596,6 +597,32 @@ test("removing a creator world only removes the matching world owned by that cre
   assert.deepEqual(removeCreatorWorld(worlds, "two", "Builder"), worlds);
   assert.deepEqual(removeCreatorWorld(worlds, "", "Builder"), worlds);
   assert.deepEqual(removeCreatorWorld(null, "one", "Builder"), []);
+});
+
+test("Creator Studio import accepts valid portable projects and rejects malformed payloads", () => {
+  const project = {
+    name: "Crystal Run",
+    description: "A small world",
+    genre: "Adventure",
+    objects: [
+      { type: "spawn", x: 0, y: 1, z: 0, scale: 1, rotationY: 0, color: "#67dfff" },
+      { type: "goal", x: 8, y: 1, z: 0, scale: 1, rotationY: 90, color: "#6ee7a8" }
+    ]
+  };
+  assert.deepEqual(validateCreatorImport({ format: "quanta-creator-project", version: 1, project }), project);
+  for (const payload of [
+    null,
+    [],
+    { format: "other", version: 1, project },
+    { format: "quanta-creator-project", version: 2, project },
+    { format: "quanta-creator-project", version: 1, project: [] },
+    { format: "quanta-creator-project", version: 1, project: { ...project, name: "x".repeat(37) } },
+    { format: "quanta-creator-project", version: 1, project: { ...project, objects: [] } },
+    { format: "quanta-creator-project", version: 1, project: { ...project, objects: Array(121).fill(project.objects[0]) } },
+    { format: "quanta-creator-project", version: 1, project: { ...project, objects: [{ ...project.objects[0], x: 40.01 }] } },
+    { format: "quanta-creator-project", version: 1, project: { ...project, objects: [{ ...project.objects[0], color: "red" }] } },
+    { format: "quanta-creator-project", version: 1, project: { ...project, objects: [Object.assign([], project.objects[0])] } }
+  ]) assert.equal(validateCreatorImport(payload), null);
 });
 
 test("pre-publish validation requires a name, supported genre, spawn and goal", () => {
