@@ -10,7 +10,7 @@ import { createOperationGate } from './creator-operations.js';
 import { filterCreatorWorlds, summarizeCreatorWorlds, removeCreatorWorld } from './creator-worlds.js';
 import { validateWorldForPublishing, validatePlaytestEvidence } from './creator-publish-checks.js';
 import { analyzeWorldPerformance } from './creator-performance.js';
-import { validateCreatorImport, serializeCreatorProject } from './creator-import.js';
+import { validateCreatorImport, serializeCreatorProject, validateCreatorDraftList, validateCreatorCloudDraft } from './creator-import.js';
 import { getDeviceRenderProfile } from './device-performance.js';
 
 const PROJECTS_KEY='quanta_creator_projects_v1';
@@ -428,7 +428,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
   try{
    const result=await requestApi('/api/creator-projects',{method:'GET',base});
    if(!isCurrent())return;
-   const projects=Array.isArray(result.projects)?result.projects:[];
+   const projects=validateCreatorDraftList(result.projects);if(!projects)throw new Error('Cloud draft list returned invalid data.');
    if(!projects.length){const option=document.createElement('option');option.value='';option.textContent='No cloud drafts yet';cloudProjectSelect.append(option)}
    else projects.forEach(project=>{const option=document.createElement('option');option.value=project.id;option.textContent=project.name+' · '+project.objectCount+' objects · v'+(Number.isInteger(project.revision)?project.revision:1);cloudProjectSelect.append(option)});
    if(cloudProjectId&&projects.some(project=>project.id===cloudProjectId))cloudProjectSelect.value=cloudProjectId;
@@ -447,6 +447,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
     const current=snapshot(),project={id:cloudProjectId||undefined,revision:cloudProjectId?cloudProjectRevision:undefined,name:current.name,description:current.description,genre:current.genre,thumbnail:captureThumbnail(),atmosphere:current.atmosphere,objects:current.objects};
     const result=await requestApi('/api/creator-projects',{method:'PUT',base,body:{project}});
     if(!isAccountContextCurrent(session,base))return;
+    if(!result?.project||typeof result.project.id!=='string'||!Number.isInteger(result.project.revision)||result.project.revision<1||!Number.isInteger(result.project.objectCount)||result.project.objectCount<0||result.project.objectCount>MAX_OBJECTS||typeof result.project.name!=='string'){throw new Error('Cloud save returned an invalid confirmation.');}
     cloudProjectId=result.project.id;cloudProjectRevision=result.project.revision;saveProject();
     cloudStatus.textContent='Private cloud draft saved · '+result.project.objectCount+' objects · '+result.project.name;
     await refreshCloudDrafts();
@@ -463,7 +464,8 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
    try{
     const result=await requestApi('/api/creator-projects/'+encodeURIComponent(id),{method:'GET',base});
     if(!isAccountContextCurrent(session,base))return;
-    loadProject(result.project,false);
+    const cloudDraft=validateCreatorCloudDraft(result.project);if(!cloudDraft)throw new Error('Cloud draft data is invalid or unsupported.');
+    loadProject(cloudDraft,false);
     activeProjectId=null;cloudProjectId=result.project.id;cloudProjectRevision=result.project.revision;publishedWorldId=null;unpublishOnlineButton.disabled=true;
     projectInfo.textContent='Opened private cloud draft · '+result.project.objects.length+' scene objects.';
     cloudStatus.textContent='Draft opened. Save cloud draft again to update your account copy.';
