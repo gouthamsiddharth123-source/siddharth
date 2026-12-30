@@ -1,5 +1,6 @@
 import { getRemoteInterpolationAlpha } from "./remote-interpolation.js";
 import { normalizeRemotePosition } from "./remote-position.js";
+import { normalizeRemoteActor } from "./remote-actor.js";
 import { getReconnectDelay } from "./connection-retry.js";
 import { normalizeMultiplayerAddress } from "./multiplayer-address.js";
 import { sendMultiplayerMessage } from "./multiplayer-send.js";
@@ -158,7 +159,8 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     for (const id of [...new Set([...remotes.keys(), ...remoteRacers.keys()])]) removeRemote(id);
   }
   function addRemote(player) {
-    if (!player || typeof player.id !== "string" || player.id === selfId) return;
+    player = normalizeRemoteActor(player, "Guest");
+    if (!player || player.id === selfId) return;
     removeRemote(player.id);
     const group = new THREE.Group();
     const suit = new THREE.Mesh(new THREE.CapsuleGeometry(.42, .78, 4, 8), new THREE.MeshStandardMaterial({ color: 0x36a9ce, roughness: .55, metalness: .18 }));
@@ -197,7 +199,9 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     updateRoster();
   }
   function addRemoteRacer(racer) {
-    if (!racer || typeof racer.id !== "string" || racer.id === selfId || !racer.position) return;
+    const actor = normalizeRemoteActor(racer, "Pilot");
+    if (!actor || actor.id === selfId) return;
+    racer = { ...racer, ...actor };
     const existing = remoteRacers.get(racer.id);
     if (existing) { existing.target = { ...racer.position }; existing.progress = racer.progress; existing.lane = racer.lane; existing.speed = racer.speed; existing.laps = racer.laps; return; }
     removeRemote(racer.id);
