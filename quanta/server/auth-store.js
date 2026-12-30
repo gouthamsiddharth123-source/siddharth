@@ -285,7 +285,15 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const db = await load();
       const key = typeof username === "string" ? username.toLowerCase() : "";
       const account = db.accounts[key];
-      if (!account || typeof password !== "string") throw new AuthError("invalid_credentials", 401);
+      if (typeof password !== "string" || password.length < 1 || password.length > PASSWORD_MAX) {
+        throw new AuthError("invalid_credentials", 401);
+      }
+      if (!account) {
+        // Perform the same password-hash work for unknown usernames so the
+        // response path does not reveal whether an account exists.
+        await scrypt(password, Buffer.alloc(16), 64);
+        throw new AuthError("invalid_credentials", 401);
+      }
       const expected = Buffer.from(account.passwordHash, "hex");
       const actual = Buffer.from(await scrypt(password, Buffer.from(account.salt, "hex"), 64));
       if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) throw new AuthError("invalid_credentials", 401);
