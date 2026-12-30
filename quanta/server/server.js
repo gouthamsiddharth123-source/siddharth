@@ -355,6 +355,13 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       response.end(body);
       return;
     }
+    if (request.method === "GET" && request.url === "/ready") {
+      const ready = !closing;
+      const body = JSON.stringify({ ready, service: "quanta-multiplayer" });
+      response.writeHead(ready ? 200 : 503, { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+      response.end(body);
+      return;
+    }
     response.writeHead(404, { "content-type": "application/json" });
     response.end(JSON.stringify({ error: "not_found" }));
   });
