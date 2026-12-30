@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isRaceStateAllowed } from "../server/race-validation.js";
+import { getRaceTrackPosition } from "../server/race-track.js";
 
-const initial = { position: { x: 0, y: 0, z: 0 }, progress: 0, lane: 0, speed: 0, laps: 0 };
+const initial = { position: getRaceTrackPosition(0, 0), progress: 0, lane: 0, speed: 0, laps: 0 };
 
 test("race validation accepts a valid start state and rejects forged starts", () => {
   assert.equal(isRaceStateAllowed(null, initial, 1000), true);
@@ -18,14 +19,14 @@ test("race validation accepts plausible progress and rejects excessive progress"
 });
 
 test("race validation rejects lap rollback, skipped laps and excessive lane changes", () => {
-  const previous = { position: { x: 0, y: 0, z: 0 }, progress: 0.9, lane: 0, speed: 10, laps: 2, updatedAt: 1000 };
+  const previous = { position: getRaceTrackPosition(0, 0), progress: 0.9, lane: 0, speed: 10, laps: 2, updatedAt: 1000 };
   assert.equal(isRaceStateAllowed(previous, { ...previous, progress: 0.01, laps: 1 }, 1500), false);
   assert.equal(isRaceStateAllowed(previous, { ...previous, progress: 0.01, laps: 4 }, 1500), false);
   assert.equal(isRaceStateAllowed(previous, { ...previous, progress: 0.91, lane: 3 }, 1100), false);
 });
 
 test("race validation permits a single plausible lap wrap", () => {
-  const previous = { position: { x: 0, y: 0, z: 0 }, progress: 0.99, lane: 0, speed: 10, laps: 0, updatedAt: 1000 };
+  const previous = { position: getRaceTrackPosition(0, 0), progress: 0.99, lane: 0, speed: 10, laps: 0, updatedAt: 1000 };
   assert.equal(isRaceStateAllowed(previous, { ...previous, progress: 0.005, laps: 1 }, 1400), true);
 });
 
@@ -53,4 +54,11 @@ test("race progress is limited by accepted vehicle speed", () => {
   assert.equal(isRaceStateAllowed(stopped, { ...initial, speed: 20, progress: 0.07 }, 2000), true);
   const moving = { ...initial, speed: 10, updatedAt: 1000 };
   assert.equal(isRaceStateAllowed(moving, { ...initial, speed: 10, progress: 0.04 }, 1200), false);
+});
+
+test("track position helper follows the visible loop and lane offset", () => {
+  const center = getRaceTrackPosition(0.25, 0);
+  const lane = getRaceTrackPosition(0.25, 2);
+  assert.ok(Math.hypot(lane.x - center.x, lane.z - center.z) > 1.9);
+  assert.equal(lane.y, center.y);
 });
