@@ -171,9 +171,15 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  }
  function clearObjects(){while(objects.length){const mesh=objects.pop();objectsRoot.remove(mesh);mesh.geometry.dispose();mesh.material.dispose()}selected=null;renderInspector()}
  function saveProject(){
-  const project=snapshot(),projects=readProjects(),index=projects.findIndex(p=>p.id===activeProjectId);
-  if(index>=0)projects[index]=project;else{if(projects.length>=30)projects.pop();activeProjectId=project.id;projects.unshift(project)}
-  try{localStorage.setItem(PROJECTS_KEY,JSON.stringify(projects));projectInfo.textContent='Saved locally · '+project.objects.length+' scene objects.';setStatus('Saved "'+project.name+'" on this browser.');refreshProjectList();renderPlaytestRecord()}catch{setStatus('Save failed. Browser storage may be full or disabled.')}
+  const project=snapshot(),stored=readProjects(),projects=stored.slice(),index=projects.findIndex(p=>p.id===activeProjectId);
+  if(index>=0)projects[index]=project;else{projects.unshift(project);if(projects.length>30)projects.pop()}
+  try{localStorage.setItem(PROJECTS_KEY,JSON.stringify(projects))}
+  catch{setStatus('Save failed. Your current project remains open and the saved-project list was not changed. Browser storage may be full or disabled.');return false}
+  activeProjectId=project.id;
+  projectInfo.textContent='Saved locally · '+project.objects.length+' scene objects.';
+  setStatus('Saved "'+project.name+'" on this browser.');
+  refreshProjectList();renderPlaytestRecord();
+  return true;
  }
  function loadProject(project,fromLocal=true){
   const cleanProject=normalizeProject(project);clearObjects();cleanProject.objects.forEach(item=>{const mesh=makeMesh(item);objectsRoot.add(mesh);objects.push(mesh)});
