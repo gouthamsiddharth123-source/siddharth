@@ -3770,7 +3770,7 @@ test("Sky Racers lap counter is derived from a validated progress wrap", async (
   currentTime = 1200;
 
   const wrapBroadcast = waitForMessage(observer, (message) => message.type === "race-state");
-  pilot.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0.005, 0), progress: 0.005, lane: 0, speed: 20, laps: 1 }));
+  pilot.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0.005, 0), progress: 0.005, lane: 0, speed: 20, laps: 999 }));
   const wrapped = await wrapBroadcast;
   assert.equal(wrapped.racer.laps, 1);
   assert.equal(saved.laps, 1);
