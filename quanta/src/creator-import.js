@@ -14,7 +14,7 @@ export function validateCreatorImport(data) {
   if (typeof project.name !== "string" || project.name.length > 36 ||
       typeof project.description !== "string" || project.description.length > 180 ||
       !VALID_GENRES.has(project.genre) ||
-      !Array.isArray(project.objects) || project.objects.length < 1 || project.objects.length > MAX_OBJECTS) return null;
+      !Array.isArray(project.objects) || project.objects.length > MAX_OBJECTS) return null;
 
   for (const item of project.objects) {
     if (!isRecord(item) || !VALID_TYPES.has(item.type) ||
@@ -26,4 +26,15 @@ export function validateCreatorImport(data) {
         (item.name !== undefined && (typeof item.name !== "string" || item.name.length > 28))) return null;
   }
   return project;
+}
+
+export function serializeCreatorProject(project) {
+  const payload = { format: "quanta-creator-project", version: 1, project };
+  if (!validateCreatorImport(payload)) return null;
+  try {
+    const serialized = JSON.stringify(payload, null, 2);
+    return new TextEncoder().encode(serialized).length <= 200000 ? serialized : null;
+  } catch {
+    return null;
+  }
 }
