@@ -148,7 +148,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       if (!window) {
         if (authAttempts.size >= MAX_AUTH_ATTEMPT_BUCKETS) {
           for (const [address, bucket] of authAttempts) {
-            if (now - bucket.start > 60000) authAttempts.delete(address);
+            if (now - bucket.start >= 60000) authAttempts.delete(address);
           }
         }
         if (authAttempts.size >= MAX_AUTH_ATTEMPT_BUCKETS) {
@@ -163,7 +163,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         window = { start: now, count: 0 };
         authAttempts.set(ip, window);
       }
-      if (now - window.start > 60000) { window.start = now; window.count = 0; }
+      if (now - window.start >= 60000) { window.start = now; window.count = 0; }
       window.count += 1;
       if (window.count > 20) {
         const retryAfterSeconds = Math.max(1, Math.ceil((window.start + 60000 - now) / 1000));
