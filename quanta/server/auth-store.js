@@ -330,8 +330,9 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     },
     async saveProfile(token, profile) {
       return serializeAccountMutation(async () => {
+        const now = clock();
         const session = sessions.get(token);
-        if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+        if (!session || session.expiresAt <= now) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
         if (!profile || typeof profile !== "object" || Array.isArray(profile)) throw new AuthError("invalid_profile");
         const encoded = JSON.stringify(profile);
         if (Buffer.byteLength(encoded, "utf8") > 32768) throw new AuthError("profile_too_large", 413);
@@ -341,7 +342,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         const previousProfile = account.profile;
         const previousProfileUpdatedAt = account.profileUpdatedAt;
         account.profile = JSON.parse(encoded);
-        account.profileUpdatedAt = new Date(clock()).toISOString();
+        account.profileUpdatedAt = new Date(now).toISOString();
         try {
           await persist();
         } catch (error) {
