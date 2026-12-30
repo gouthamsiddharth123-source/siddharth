@@ -368,6 +368,15 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         }
         if (!client.connected) return;
         let room = rooms.get(message.room);
+        // A repeated join for the room already occupied is a snapshot refresh,
+        // not a room transition. Avoid deleting/recreating a last-player room.
+        if (client.room === message.room && room?.has(client.id)) {
+          client.accountId = account?.id || null;
+          client.sessionToken = message.token || null;
+          client.name = account?.username || normalizeDisplayName(message.name);
+          send(socket, { type: "joined", room: client.room, selfId: client.id, players: [...room.values()].filter((peer) => peer !== client).map(({ id, name, position }) => ({ id, name, position })), objectives: [...room.objectives], buildBlocks: [...room.buildBlocks.values()], racePlayers: [...room.racers.values()].filter((racer) => racer.id !== client.id) });
+          return;
+        }
         // Evaluate admission before leaving the current room so a rejected
         // destination never drops an already-connected player.
         const currentRoom = client.room ? rooms.get(client.room) : null;
