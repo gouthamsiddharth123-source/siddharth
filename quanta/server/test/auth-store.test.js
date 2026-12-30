@@ -61,6 +61,24 @@ test("failed friend-request persistence removes the unsaved request from memory"
   assert.deepEqual(friends.incoming, []);
 });
 
+test("failed room-invite persistence removes the unsaved invite from memory", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-room-invite-rollback-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+  const sender = await store.register("InviteSender", "a-long-sender-password-123");
+  const recipient = await store.register("InviteTarget", "a-long-target-password-123");
+  const request = await store.requestFriend(sender.token, "InviteTarget");
+  await store.respondFriendRequest(recipient.token, request.id, true);
+
+  await rename(filePath, filePath + ".backup");
+  await mkdir(filePath);
+
+  await assert.rejects(store.createRoomInvite(sender.token, recipient.id, "private-room"));
+  const invites = await store.listRoomInvites(sender.token);
+  assert.deepEqual(invites.outgoing, []);
+});
+
 test("account database loading rejects files above its configured size limit", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-auth-oversize-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
