@@ -6,7 +6,11 @@ const MULTIPLAYER_ERROR_MESSAGES = Object.freeze({
   quick_chat_cooldown: "QUICK CHAT · Wait a moment before sending another phrase."
 });
 
+const UNKNOWN_MULTIPLAYER_ERROR = "ROOM ERROR · Something went wrong. Try reconnecting.";
+
 export function getMultiplayerErrorStatus(code) {
-  const normalized = typeof code === "string" ? code : "unknown";
-  return MULTIPLAYER_ERROR_MESSAGES[normalized] || "ROOM ERROR · " + normalized;
+  if (typeof code !== "string") return UNKNOWN_MULTIPLAYER_ERROR;
+  return Object.hasOwn(MULTIPLAYER_ERROR_MESSAGES, code)
+    ? MULTIPLAYER_ERROR_MESSAGES[code]
+    : UNKNOWN_MULTIPLAYER_ERROR;
 }
