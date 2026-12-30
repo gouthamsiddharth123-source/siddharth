@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeRemoteActor, normalizeRemoteActors } from "../src/remote-actor.js";
+import { normalizeRemoteActor, normalizeRemoteActors, normalizeRemoteName } from "../src/remote-actor.js";
 
 test("remote actor snapshots require a safe ID and bounded finite position", () => {
   assert.deepEqual(normalizeRemoteActor({
@@ -44,4 +44,11 @@ test("remote actor collections reject non-arrays, self entries and duplicate IDs
   ];
   assert.deepEqual(normalizeRemoteActors(actors, "Guest", "self", 2).map((actor) => actor.id), ["one", "two"]);
   assert.equal(normalizeRemoteActors(actors, "Guest", null, 99).length, 3);
+});
+
+test("remote display names are sanitized consistently when they change in a live room", () => {
+  assert.equal(normalizeRemoteName("<Pilot>\\u0000"), "Pilot");
+  assert.equal(normalizeRemoteName("  "), "Guest");
+  assert.equal(normalizeRemoteName("R".repeat(80)), "R".repeat(20));
+  assert.equal(normalizeRemoteName(null, "Racer"), "Racer");
 });
