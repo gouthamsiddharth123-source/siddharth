@@ -5,6 +5,7 @@ import { getReconnectDelay } from "./connection-retry.js";
 import { normalizeMultiplayerAddress } from "./multiplayer-address.js";
 import { sendMultiplayerMessage } from "./multiplayer-send.js";
 import { createJoinSyncMessage } from "./join-sync.js";
+import { isExpectedJoinResponse } from "./join-response.js";
 import { normalizeObjectiveSnapshot, normalizeBuildSnapshot } from "./room-snapshot.js";
 import { getMultiplayerErrorStatus, isTerminalMultiplayerError } from "./multiplayer-status.js";
 
@@ -23,6 +24,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
   let lastWorld = getWorld();
   let selfId = null;
   let joinedRoomName = null;
+  let requestedRoomName = null;
   let privateRoomName = null;
   let privateRoomOwner = false;
   const remotes = new Map();
@@ -225,6 +227,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     clearRemotes();
     joined = false;
     joinedRoomName = null;
+    requestedRoomName = room;
     let accountToken=null;
     try {
       const saved=JSON.parse(sessionStorage.getItem("quanta_account_session_v1")||"null");
@@ -246,6 +249,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     joined = false;
     selfId = null;
     joinedRoomName = null;
+    requestedRoomName = null;
     if (socket) {
       const old = socket;
       socket = null;
@@ -295,6 +299,8 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         try { message = JSON.parse(event.data); } catch { return; }
         if (!message || typeof message !== "object" || Array.isArray(message)) return;
         if (message.type === "joined") {
+          if (!isExpectedJoinResponse(requestedRoomName, message.room)) return;
+          requestedRoomName = null;
           if (joinTimeout) { clearTimeout(joinTimeout); joinTimeout = null; }
           joined = true;
           reconnectAttempts = 0;
@@ -354,6 +360,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         joined = false;
         selfId = null;
         joinedRoomName = null;
+        requestedRoomName = null;
         clearRemotes();
         status.textContent = terminalConnectionStatus || "DISCONNECTED";
         terminalConnectionStatus = null;
@@ -389,6 +396,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
       joined = false;
       selfId = null;
       joinedRoomName = null;
+      requestedRoomName = null;
       clearRemotes();
       updateRoster();
       status.textContent = "Could not open the connection. Check the URL and browser support.";
