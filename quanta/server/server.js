@@ -7,6 +7,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { BUILD_BLOCK_ID_PATTERN, MAX_PLAYERS_PER_ROOM, OBJECTIVE_KEY_PATTERN, QUICK_CHAT_MESSAGES, ROOM_ID_PATTERN, normalizeDisplayName, parseClientMessage } from "./protocol.js";
 import { AuthError, createAuthStore } from "./auth-store.js";
 import { sendSocketMessage } from "./socket-send.js";
+import { consumeActionRateLimit } from "./action-rate-limit.js";
 
 const MAX_ROOMS = 500;
 const MAX_CONNECTED_CLIENTS = 500;
@@ -418,6 +419,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         return;
       }
       if (message.type === "objective") {
+        if (!consumeActionRateLimit(client, now)) { send(socket, { type: "error", code: "world_action_rate_limited" }); return; }
         if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
         const room = rooms.get(client.room);
         if (!room) return;
@@ -430,6 +432,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         return;
       }
       if (message.type === "build") {
+        if (!consumeActionRateLimit(client, now)) { send(socket, { type: "error", code: "world_action_rate_limited" }); return; }
         if (!client.room) { send(socket, { type: "error", code: "join_room_first" }); return; }
         const room = rooms.get(client.room);
         if (!room) return;
