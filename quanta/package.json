@@ -7,7 +7,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "check": "node --check src/main.js && node --check src/multiplayer.js && node --check src/creator-studio.js && node --check src/creator-physics.js && node --check src/creator-progress.js && node --check src/avatar-catalog.js && node --check src/community-worlds.js && node --check src/game-settings.js",
+    "check": "node --check src/main.js && node --check src/multiplayer.js && node --check src/creator-studio.js && node --check src/creator-physics.js && node --check src/creator-progress.js && node --check src/creator-history.js && node --check src/avatar-catalog.js && node --check src/community-worlds.js && node --check src/game-settings.js",
     "test": "node --test test/client-systems.test.js"
   },
   "devDependencies": {
