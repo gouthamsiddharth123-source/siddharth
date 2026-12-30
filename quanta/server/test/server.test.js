@@ -1521,6 +1521,29 @@ test("account database reports recovery failure when the restored primary cannot
   assert.deepEqual(JSON.parse(await readFile(backupPath, "utf8")), backup);
 });
 
+test("account writes preserve the last verified backup when the primary becomes invalid", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-account-preserve-backup-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+  await store.register("BackupPreservePilot", "a-long-password-for-backup-preserve");
+  const backupPath = filePath + ".bak";
+  const verifiedBackup = await readFile(backupPath, "utf8");
+
+  await writeFile(filePath, "{externally corrupted primary", "utf8");
+  await assert.rejects(
+    store.register("BackupPreserveNext", "a-long-password-for-backup-next"),
+    (error) => error instanceof SyntaxError
+  );
+
+  assert.equal(await readFile(filePath, "utf8"), "{externally corrupted primary");
+  assert.equal(await readFile(backupPath, "utf8"), verifiedBackup);
+  await assert.rejects(
+    createAuthStore({ filePath }).login("BackupPreservePilot", "a-long-password-for-backup-preserve"),
+    (error) => error.code === undefined && error instanceof SyntaxError
+  );
+});
+
 test("account store recovers from a failed disk write and retries registration", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-write-recovery-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
