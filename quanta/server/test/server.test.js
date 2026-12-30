@@ -3706,3 +3706,37 @@ test("Sky Racers rejects a position that does not match its claimed lane", async
   assert.equal(racer.lane, 0);
   assert.deepEqual(racer.position, getRaceTrackPosition(0, 0));
 });
+
+test("Sky Racers rejects a race update after the injected server clock moves backward", async (t) => {
+  let currentTime = 5000;
+  const service = createMultiplayerServer({ clock: () => currentTime });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const pilot = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  const observer = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => pilot.close());
+  t.after(() => observer.close());
+
+  const pilotJoined = waitForMessage(pilot, (message) => message.type === "joined");
+  pilot.send(JSON.stringify({ type: "join", room: "race-clock-rollback-w2", name: "Pilot" }));
+  await pilotJoined;
+  const observerJoined = waitForMessage(observer, (message) => message.type === "joined");
+  observer.send(JSON.stringify({ type: "join", room: "race-clock-rollback-w2", name: "Observer" }));
+  await observerJoined;
+
+  const initialState = waitForMessage(observer, (message) => message.type === "race-state");
+  const start = { type: "race", position: getRaceTrackPosition(0, 0), progress: 0, lane: 0, speed: 0, laps: 0 };
+  pilot.send(JSON.stringify(start));
+  await initialState;
+
+  const acceptedAt = service.rooms.get("race-clock-rollback-w2").racers.get([...service.rooms.get("race-clock-rollback-w2").racers.keys()][0]).updatedAt;
+  assert.equal(acceptedAt, 5000);
+
+  currentTime = 4000;
+  const rejected = waitForMessage(pilot, (message) => message.type === "error" && message.code === "race_state_rejected");
+  pilot.send(JSON.stringify(start));
+  assert.equal((await rejected).code, "race_state_rejected");
+  const racer = [...service.rooms.get("race-clock-rollback-w2").racers.values()][0];
+  assert.equal(racer.updatedAt, 5000);
+  assert.equal(racer.progress, 0);
+});
