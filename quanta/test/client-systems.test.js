@@ -569,6 +569,20 @@ test("creator world summary counts only owned worlds and uses real catalog field
 });
 
 
+test("creator world summaries safely count prototype-like genre labels", () => {
+  const summary = summarizeCreatorWorlds([
+    { id: "a", ownerName: "Builder", genre: "__proto__", objectCount: 1 },
+    { id: "b", ownerName: "Builder", genre: "constructor", objectCount: 1 },
+    { id: "c", ownerName: "Builder", genre: "toString", objectCount: 1 },
+    { id: "d", ownerName: "Builder", genre: "__proto__", objectCount: 1 }
+  ], "Builder");
+  assert.equal(summary.worldCount, 4);
+  assert.equal(summary.genreCounts["__proto__"], 2);
+  assert.equal(summary.genreCounts.constructor, 1);
+  assert.equal(summary.genreCounts.toString, 1);
+  assert.equal(Object.getPrototypeOf(summary.genreCounts), Object.prototype);
+});
+
 test("removing a creator world only removes the matching world owned by that creator", () => {
   const worlds = [
     { id: "one", ownerName: "Builder" },
