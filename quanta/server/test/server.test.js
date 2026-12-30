@@ -2526,3 +2526,50 @@ test("expired account tokens cannot write profiles or access private creator dra
   assert.equal(restored.status, 200);
   assert.deepEqual((await restored.json()).profile, originalProfile);
 });
+
+test("graceful multiplayer shutdown closes active sockets and releases the listening port", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-graceful-shutdown-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const service = createMultiplayerServer({
+    authFilePath: join(directory, "accounts.json"),
+    roomDataFilePath: join(directory, "rooms.json")
+  });
+  t.after(async () => {
+    if (service.httpServer.listening) await service.close();
+  });
+  const address = await service.listen();
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => {
+    if (socket.readyState === WebSocket.OPEN) socket.terminate();
+  });
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "shutdown-check" }));
+  await joined;
+  assert.equal(service.rooms.size, 1);
+  assert.equal(service.clients.size, 1);
+
+  const closed = once(socket, "close");
+  await service.close();
+  await closed;
+  assert.equal(service.httpServer.listening, false);
+  assert.equal(service.rooms.size, 0);
+  assert.equal(service.clients.size, 0);
+
+  const replacement = createMultiplayerServer({
+    host: "127.0.0.1",
+    port: address.port,
+    authFilePath: join(directory, "replacement-accounts.json"),
+    roomDataFilePath: join(directory, "replacement-rooms.json")
+  });
+  t.after(() => replacement.close());
+  const replacementAddress = await replacement.listen();
+  assert.equal(replacementAddress.port, address.port);
+  const health = await fetch(`http://127.0.0.1:${address.port}/health`);
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), {
+    ok: true,
+    service: "quanta-multiplayer",
+    rooms: 0,
+    players: 0
+  });
+});
