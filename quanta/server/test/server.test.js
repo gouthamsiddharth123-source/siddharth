@@ -1617,6 +1617,62 @@ test("explicitly leaving a room removes race state and notifies observers", asyn
 
 
 
+test("simultaneous player disconnects preserve remaining room members and clear race state", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const first = await connect(url);
+  const second = await connect(url);
+  const observer = await connect(url);
+  t.after(() => { first.close(); second.close(); observer.close(); });
+
+  const firstJoin = waitForMessage(first, (message) => message.type === "joined");
+  first.send(JSON.stringify({ type: "join", room: "parallel-disconnects", name: "Racer One" }));
+  const firstWelcome = await firstJoin;
+
+  const secondJoin = waitForMessage(second, (message) => message.type === "joined");
+  second.send(JSON.stringify({ type: "join", room: "parallel-disconnects", name: "Racer Two" }));
+  const secondWelcome = await secondJoin;
+
+  const observerJoin = waitForMessage(observer, (message) => message.type === "joined");
+  observer.send(JSON.stringify({ type: "join", room: "parallel-disconnects", name: "Observer" }));
+  const observerWelcome = await observerJoin;
+  const room = service.rooms.get("parallel-disconnects");
+  assert.equal(room.size, 3);
+
+  const firstRace = waitForMessage(observer, (message) => message.type === "race-state" && message.racer.id === firstWelcome.selfId);
+  const secondRace = waitForMessage(observer, (message) => message.type === "race-state" && message.racer.id === secondWelcome.selfId);
+  const packet = {
+    type: "race",
+    position: { x: 0, y: 0, z: 0, yaw: 0 },
+    progress: 0,
+    lane: 0,
+    speed: 0,
+    laps: 0
+  };
+  first.send(JSON.stringify(packet));
+  second.send(JSON.stringify(packet));
+  await Promise.all([firstRace, secondRace]);
+  assert.equal(room.racers.size, 2);
+
+  const firstLeft = waitForMessage(observer, (message) => message.type === "player-left" && message.id === firstWelcome.selfId);
+  const secondLeft = waitForMessage(observer, (message) => message.type === "player-left" && message.id === secondWelcome.selfId);
+  first.terminate();
+  second.terminate();
+  await Promise.all([firstLeft, secondLeft]);
+
+  const cleanupDeadline = Date.now() + 1000;
+  while (service.clients.size !== 1 && Date.now() < cleanupDeadline) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(service.clients.size, 1);
+  assert.equal(room.size, 1);
+  assert.equal(room.has(observerWelcome.selfId), true);
+  assert.equal(room.racers.size, 0);
+  assert.equal([...service.clients][0].id, observerWelcome.selfId);
+});
+
 test("the final disconnected player removes the empty room before a clean rejoin", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
