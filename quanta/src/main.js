@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AVATAR_IDS, AVATAR_OPTIONS, isKnownAvatar, pickRandomAvatar } from './avatar-catalog.js';
+import { raceCurve } from '../shared/race-track.js';
 import { createMultiplayerPanel } from './multiplayer.js';
 import { createCreatorStudio } from './creator-studio.js';
 import { createCommunityWorlds } from './community-worlds.js';
@@ -52,8 +53,7 @@ for(let i=0;i<10;i++){const shard=new THREE.Mesh(new THREE.OctahedronGeometry(.8
 let shardsCollected=0;
 // Sky Racers: suspended circuit, player hovercraft, gates and lap objective.
 const racerWorld=new THREE.Group();racerWorld.name="QUANTA_RACER_WORLD";scene.add(racerWorld);racerWorld.visible=false;
-const trackPoints=[new THREE.Vector3(0,7,38),new THREE.Vector3(25,10,29),new THREE.Vector3(39,12,7),new THREE.Vector3(34,9,-20),new THREE.Vector3(12,8,-39),new THREE.Vector3(-18,10,-35),new THREE.Vector3(-39,13,-12),new THREE.Vector3(-35,9,18),new THREE.Vector3(-17,7,36)];
-const raceCurve=new THREE.CatmullRomCurve3(trackPoints,true,'catmullrom',.35);
+/* Sky Racers uses the same shared curve as the server-side position validator. */
 const trackMat=new THREE.MeshStandardMaterial({color:0x172a40,roughness:.48,metalness:.55});
 const trackMesh=new THREE.Mesh(new THREE.TubeGeometry(raceCurve,240,5.8,12,true),trackMat);trackMesh.castShadow=true;trackMesh.receiveShadow=true;racerWorld.add(trackMesh);
 const railMat=new THREE.MeshStandardMaterial({color:0x49dcff,emissive:0x087bba,emissiveIntensity:1.7,metalness:.5});
