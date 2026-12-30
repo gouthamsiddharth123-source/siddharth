@@ -20,11 +20,14 @@ export function clampGroupTranslation(items, delta, {
   let maxX = horizontalBound;
   let minZ = -horizontalBound;
   let maxZ = horizontalBound;
-  let minDeltaY = minY - Infinity;
-  let maxDeltaY = maxY - (-Infinity);
+  let minDeltaY = -Infinity;
+  let maxDeltaY = Infinity;
 
   for (const item of items) {
     if (!item || ![item.x, item.y, item.z].every(Number.isFinite)) return null;
+    if (item.x < -horizontalBound || item.x > horizontalBound ||
+        item.z < -horizontalBound || item.z > horizontalBound ||
+        item.y < minY || item.y > maxY) return null;
     minX = Math.max(minX, -horizontalBound - item.x);
     maxX = Math.min(maxX, horizontalBound - item.x);
     minZ = Math.max(minZ, -horizontalBound - item.z);

@@ -364,7 +364,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
   });
   renderer.domElement.addEventListener('pointerup',event=>{
    if(playMode&&pointerDown?.mode==='playLook'){pointerDown=null;return}
-   if(pointerDown&&!pointerDown.moved&&pointerDown.mode!=='select'){setPointer(event);raycaster.setFromCamera(pointer,camera);const hit=raycaster.intersectObjects(objects,false)[0];selectObject(hit?hit.object:null)}
+   if(pointerDown&&!pointerDown.moved&&pointerDown.mode==='orbit'){setPointer(event);raycaster.setFromCamera(pointer,camera);const hit=raycaster.intersectObjects(objects,false)[0];selectObject(hit?hit.object:null)}
    else if(pointerDown?.mode==='move'){setStatus('Object moved. Save the project to keep the change.');if(pointerDown.moved&&moveBaseline)recordHistoryState(moveBaseline)}
    pointerDown=null;moveState=null;moveBaseline=null;
   });
