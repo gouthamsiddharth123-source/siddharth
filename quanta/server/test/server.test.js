@@ -3740,3 +3740,38 @@ test("Sky Racers rejects a race update after the injected server clock moves bac
   assert.equal(racer.updatedAt, 5000);
   assert.equal(racer.progress, 0);
 });
+
+test("Sky Racers lap counter is derived from a validated progress wrap", async (t) => {
+  let currentTime = 1000;
+  const service = createMultiplayerServer({ clock: () => currentTime });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const pilot = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  const observer = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => pilot.close());
+  t.after(() => observer.close());
+
+  const pilotJoined = waitForMessage(pilot, (message) => message.type === "joined");
+  pilot.send(JSON.stringify({ type: "join", room: "race-server-laps-w2", name: "Pilot" }));
+  const pilotWelcome = await pilotJoined;
+  const observerJoined = waitForMessage(observer, (message) => message.type === "joined");
+  observer.send(JSON.stringify({ type: "join", room: "race-server-laps-w2", name: "Observer" }));
+  await observerJoined;
+
+  const firstBroadcast = waitForMessage(observer, (message) => message.type === "race-state");
+  pilot.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0, 0), progress: 0, lane: 0, speed: 0, laps: 0 }));
+  await firstBroadcast;
+
+  const saved = service.rooms.get("race-server-laps-w2").racers.get(pilotWelcome.selfId);
+  saved.progress = 0.99;
+  saved.speed = 20;
+  saved.position = getRaceTrackPosition(0.99, 0);
+  saved.updatedAt = 1000;
+  currentTime = 1200;
+
+  const wrapBroadcast = waitForMessage(observer, (message) => message.type === "race-state");
+  pilot.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0.005, 0), progress: 0.005, lane: 0, speed: 20, laps: 1 }));
+  const wrapped = await wrapBroadcast;
+  assert.equal(wrapped.racer.laps, 1);
+  assert.equal(saved.laps, 1);
+});
