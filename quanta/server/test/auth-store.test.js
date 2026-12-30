@@ -649,3 +649,27 @@ test("failed profile persistence does not poison the shared account mutation que
   assert.equal(friends.outgoing.length, 1);
   assert.equal(await store.getProfile(sender.token), null);
 });
+
+test("concurrent registrations preserve every account in the durable database", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-register-queue-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const store = createAuthStore({ filePath });
+
+  const accounts = await Promise.all([
+    store.register("QueuePilotA", "a-long-queue-password-123"),
+    store.register("QueuePilotB", "a-long-queue-password-456"),
+    store.register("QueuePilotC", "a-long-queue-password-789")
+  ]);
+  assert.deepEqual(accounts.map((account) => account.username), ["QueuePilotA", "QueuePilotB", "QueuePilotC"]);
+
+  const restartedStore = createAuthStore({ filePath });
+  for (const [username, password] of [
+    ["QueuePilotA", "a-long-queue-password-123"],
+    ["QueuePilotB", "a-long-queue-password-456"],
+    ["QueuePilotC", "a-long-queue-password-789"]
+  ]) {
+    const login = await restartedStore.login(username, password);
+    assert.equal(login.username, username);
+  }
+});
