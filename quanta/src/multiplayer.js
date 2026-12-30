@@ -2,7 +2,7 @@ import { getRemoteInterpolationAlpha } from "./remote-interpolation.js";
 import { normalizeRemotePosition } from "./remote-position.js";
 import { getReconnectDelay } from "./connection-retry.js";
 import { createJoinSyncMessage } from "./join-sync.js";
-import { getMultiplayerErrorStatus } from "./multiplayer-status.js";
+import { getMultiplayerErrorStatus, isTerminalMultiplayerError } from "./multiplayer-status.js";
 
 export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, getWorld, getActive, getName, getRaceState = () => null, getAccountSession = () => null, getAccountApiBase = () => "", requestAccountApi = async () => ({}), onWorldChange = () => true, onObjectiveSnapshot = () => {}, onObjectiveCollected = () => {}, onBuildSnapshot = () => {}, onBuildEvent = () => {} }) {
   let socket = null;
@@ -12,6 +12,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
   let connectionTimeout = null;
   let joinTimeout = null;
   let reconnectAttempts = 0;
+  let terminalConnectionStatus = null;
   let lastServerAddress = "";
   let lastSent = 0;
   let lastWorld = getWorld();
@@ -249,6 +250,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
   function connectToServer(address, preservePrivateRoom = false, isRetry = false) {
     if (!isRetry) {
       disconnect(!preservePrivateRoom);
+      terminalConnectionStatus = null;
       reconnectEnabled = true;
       reconnectAttempts = 0;
       lastServerAddress = address;
@@ -316,8 +318,14 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
           removeRemote(message.id);
         } else if (message.type === "error") {
           if (joinTimeout) { clearTimeout(joinTimeout); joinTimeout = null; }
-          const code=String(message.code||"unknown");
-          status.textContent=getMultiplayerErrorStatus(code);
+          const code = typeof message.code === "string" ? message.code : "unknown";
+          status.textContent = getMultiplayerErrorStatus(code);
+          if (isTerminalMultiplayerError(code)) {
+            reconnectEnabled = false;
+            if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+            terminalConnectionStatus = status.textContent;
+            connection.close();
+          }
         } else if (message.type === "left") {
           joined = false;
           joinedRoomName = null;
@@ -333,7 +341,8 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         selfId = null;
         joinedRoomName = null;
         clearRemotes();
-        status.textContent = "DISCONNECTED";
+        status.textContent = terminalConnectionStatus || "DISCONNECTED";
+        terminalConnectionStatus = null;
         updateRoster();
         socket = null;
         if (reconnectEnabled && lastServerAddress && reconnectAttempts < 5) {
