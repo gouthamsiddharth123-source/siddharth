@@ -30,6 +30,26 @@ async function connect(url) {
   return socket;
 }
 
+
+test("WebSocket clients are disconnected after exceeding the per-second message limit", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  const closed = once(socket, "close");
+  for (let index = 0; index < 41; index += 1) {
+    socket.send(JSON.stringify({ type: "leave" }));
+  }
+  const [code, reason] = await closed;
+  assert.equal(code, 1008);
+  assert.equal(reason.toString(), "rate limit");
+  const cleanupDeadline = Date.now() + 1000;
+  while (service.clients.size !== 0 && Date.now() < cleanupDeadline) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(service.clients.size, 0);
+});
+
 test("multiplayer heartbeat interval rejects invalid values", () => {
   assert.throws(() => createMultiplayerServer({ heartbeatIntervalMs: 0 }), {
     name: "RangeError",
