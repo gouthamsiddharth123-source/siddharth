@@ -540,8 +540,9 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     },
     async removeFriend(token, friendId) {
       return serializeAccountMutation(async () => {
+        const now = clock();
         const session = sessions.get(token);
-        if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+        if (!session || session.expiresAt <= now) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
         const db = await load();
         const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
         const friend = Object.values(db.accounts).find((item) => item.id === friendId);
@@ -555,7 +556,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         friend.friends = (friend.friends || []).filter((id) => id !== account.id);
         db.roomInvites.forEach((item) => {
           if ((item.fromId === account.id && item.toId === friend.id) || (item.fromId === friend.id && item.toId === account.id)) {
-            item.revokedAt = item.revokedAt || new Date(clock()).toISOString();
+            item.revokedAt = item.revokedAt || new Date(now).toISOString();
           }
         });
         await persistWithRollback(() => {
