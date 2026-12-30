@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAuthStore } from "../auth-store.js";
@@ -61,7 +61,7 @@ test("backup recovery fails closed when the primary path cannot be replaced", as
   const directory = await mkdtemp(join(tmpdir(), "quanta-recovery-replace-failure-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const filePath = join(directory, "accounts.json");
-  await (await import("node:fs/promises")).mkdir(filePath);
+  await mkdir(filePath);
   const validBackup = JSON.stringify({ version: 1, accounts: {} });
   await writeFile(filePath + ".bak", validBackup, "utf8");
 
@@ -71,4 +71,5 @@ test("backup recovery fails closed when the primary path cannot be replaced", as
     (error) => error.message === "account_store_recovery_failed"
   );
   assert.equal(await (await import("node:fs/promises")).readFile(filePath + ".bak", "utf8"), validBackup);
+  assert.equal((await stat(filePath)).isDirectory(), true);
 });
