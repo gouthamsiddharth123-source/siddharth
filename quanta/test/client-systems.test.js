@@ -844,6 +844,7 @@ test("multiplayer reconnect delays use bounded jitter and reject invalid attempt
   assert.equal(getReconnectDelay(5, () => 1), 19200);
   assert.equal(getReconnectDelay(2, () => Number.NaN), 2000);
   assert.equal(getReconnectDelay(2, null), 2000);
+  assert.equal(getReconnectDelay(2, () => { throw new Error("random unavailable"); }), 2000);
   assert.equal(getReconnectDelay(6), null);
   assert.equal(getReconnectDelay(0), null);
   assert.equal(getReconnectDelay(Number.NaN), null);
