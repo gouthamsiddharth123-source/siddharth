@@ -339,6 +339,20 @@ test("terrain corner blending handles sparse edges and rejects malformed collect
   assert.deepEqual(computeTerrainCornerHeights(null), []);
 });
 
+
+test("terrain corner blending keeps stacked height layers separate", () => {
+  const corners = computeTerrainCornerHeights([
+    { x: 0, z: 0, y: 1 },
+    { x: 0, z: 0, y: 3 },
+    { x: 1, z: 0, y: 1.2 },
+    { x: 1, z: 0, y: 3.2 }
+  ]);
+  const lower = corners.find(tile => tile.x === 0 && tile.z === 0 && tile.y === 1);
+  const upper = corners.find(tile => tile.x === 0 && tile.z === 0 && tile.y === 3);
+  assert.equal(lower.positiveXNegativeZ, 1.6);
+  assert.equal(upper.positiveXNegativeZ, 3.6);
+});
+
 test("terrain sculpt raises and lowers with soft radial falloff", () => {
   const tiles = [{ x: 0, z: 0, y: 1 }, { x: 1, z: 0, y: 1 }, { x: 2, z: 0, y: 1 }];
   const raised = sculptTerrainHeights(tiles, { x: 0, z: 0 }, 2, "raise", 0.4);
