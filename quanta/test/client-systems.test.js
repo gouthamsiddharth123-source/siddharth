@@ -228,5 +228,8 @@ test("Creator Studio copy and paste rejects invalid descriptors or options", () 
   assert.equal(createPastedDescriptor([]), null);
   assert.equal(createPastedDescriptor({ type: "box", color: "#fff", x: 0, y: 0, z: 0, scale: 1 }), null);
   assert.equal(createPastedDescriptor({ type: "box", color: "#ffffff", x: Number.NaN, y: 0, z: 0, scale: 1 }), null);
+  assert.equal(createPastedDescriptor({ type: "script", color: "#ffffff", x: 0, y: 0, z: 0, scale: 1 }), null);
+  assert.equal(createPastedDescriptor({ type: "door", color: "red", x: 0, y: 0, z: 0, scale: 1 }), null);
+  assert.equal(createPastedDescriptor({ type: "box", color: "#ffffff", x: 0, y: 0, z: 0, scale: 20 }), null);
   assert.equal(createPastedDescriptor({ type: "box", color: "#ffffff", x: 0, y: 0, z: 0, scale: 1 }, { offset: Number.NaN }), null);
 });
