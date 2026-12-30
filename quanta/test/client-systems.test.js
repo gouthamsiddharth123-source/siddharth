@@ -10,7 +10,7 @@ import { clampGroupTranslation } from "../src/creator-selection.js";
 import { traceTerrainCells, expandTerrainBrushCells, sculptTerrainHeights, computeTerrainCornerHeights } from "../src/terrain-brush.js";
 import { normalizeAtmosphere, ATMOSPHERE_PRESETS } from "../src/creator-atmosphere.js";
 import { createOperationGate } from "../src/creator-operations.js";
-import { filterCreatorWorlds, summarizeCreatorWorlds } from "../src/creator-worlds.js";
+import { filterCreatorWorlds, summarizeCreatorWorlds, removeCreatorWorld } from "../src/creator-worlds.js";
 
 test("spawn placement chooses the closest overlapping platform within its vertical window", () => {
   const platforms = [
@@ -555,4 +555,20 @@ test("creator world summary counts only owned worlds and uses real catalog field
   assert.deepEqual(summarizeCreatorWorlds(worlds, null), {
     worldCount: 0, objectCount: 0, genreCounts: {}, latestUpdatedAt: null
   });
+});
+
+
+test("removing a creator world only removes the matching world owned by that creator", () => {
+  const worlds = [
+    { id: "one", ownerName: "Builder" },
+    { id: "two", ownerName: "Other" },
+    { id: "three", ownerName: "builder" }
+  ];
+  assert.deepEqual(removeCreatorWorld(worlds, "one", " builder "), [
+    { id: "two", ownerName: "Other" },
+    { id: "three", ownerName: "builder" }
+  ]);
+  assert.deepEqual(removeCreatorWorld(worlds, "two", "Builder"), worlds);
+  assert.deepEqual(removeCreatorWorld(worlds, "", "Builder"), worlds);
+  assert.deepEqual(removeCreatorWorld(null, "one", "Builder"), []);
 });

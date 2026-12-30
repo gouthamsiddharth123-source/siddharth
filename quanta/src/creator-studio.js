@@ -7,7 +7,7 @@ import { clampGroupTranslation } from './creator-selection.js';
 import { traceTerrainCells, expandTerrainBrushCells, sculptTerrainHeights, computeTerrainCornerHeights } from './terrain-brush.js';
 import { normalizeAtmosphere } from './creator-atmosphere.js';
 import { createOperationGate } from './creator-operations.js';
-import { filterCreatorWorlds, summarizeCreatorWorlds } from './creator-worlds.js';
+import { filterCreatorWorlds, summarizeCreatorWorlds, removeCreatorWorld } from './creator-worlds.js';
 
 const PROJECTS_KEY='quanta_creator_projects_v1';
 const SHOWCASE_KEY='quanta_creator_showcase_v1';
@@ -295,7 +295,8 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
   const worlds=showingMyWorldsOnly?ownedWorlds:onlineCatalogWorlds;
   if(!worlds.length){onlineCatalog.textContent=showingMyWorldsOnly?'You have no public worlds yet.':'No public worlds yet. Be the first creator!';return}
   worlds.forEach(world=>{
-   const b=document.createElement('button');b.type='button';b.className='qs-object';b.textContent=world.name+' · '+world.ownerName+' · '+world.objectCount+' objects · v'+(Number.isInteger(world.revision)?world.revision:1);
+   const row=document.createElement('div');row.className='qs-world-row';row.style.display='flex';row.style.alignItems='center';row.style.gap='6px';
+   const b=document.createElement('button');b.type='button';b.className='qs-object';b.style.flex='1';b.textContent=world.name+' · '+world.ownerName+' · '+world.objectCount+' objects · v'+(Number.isInteger(world.revision)?world.revision:1);
    b.addEventListener('click',async()=>{
     const activeSession=getSession(),sessionToken=activeSession?.token??null,base=apiInput.value.trim(),requestVersion=onlineCatalogRequestVersion;
     try{
@@ -308,7 +309,29 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
      setStatus('Online world copied into the editor. Save it to your local projects before making changes.');
     }catch(error){if(requestVersion===onlineCatalogRequestVersion&&(getSession()?.token??null)===sessionToken&&apiInput.value.trim()===base)setStatus(error.message||'Could not load this world.')}
    });
-   onlineCatalog.append(b);
+   row.append(b);
+   if(showingMyWorldsOnly&&session?.token&&session.username?.toLowerCase()===world.ownerName?.toLowerCase()){
+    const removeButton=document.createElement('button');removeButton.type='button';removeButton.className='qs-danger';removeButton.textContent='UNPUBLISH';removeButton.setAttribute('aria-label','Unpublish '+world.name);
+    removeButton.addEventListener('click',async()=>{
+     const activeSession=getSession(),base=apiInput.value.trim();
+     if(!activeSession||activeSession.username?.toLowerCase()!==world.ownerName?.toLowerCase()){setStatus('Sign in as the world owner to unpublish it.');return}
+     if(!window.confirm('Unpublish "'+world.name+'" from the public QUANTA catalog?'))return;
+     if(!onlineMutationGate.acquire())return;
+     removeButton.disabled=true;setOnlineMutationBusy(true);
+     try{
+      await requestApi('/api/worlds',{method:'DELETE',base,body:{id:world.id}});
+      if(!isAccountContextCurrent(activeSession,base))return;
+      onlineCatalogWorlds=removeCreatorWorld(onlineCatalogWorlds,world.id,activeSession.username);
+      if(publishedWorldId===world.id){publishedWorldId=null;publishedWorldRevision=null;unpublishOnlineButton.disabled=true}
+      renderOnlineCatalog();
+      setStatus('Unpublished "'+world.name+'". Your local project remains saved.');
+     }catch(error){
+      if(isAccountContextCurrent(activeSession,base)){removeButton.disabled=false;setStatus(error.message||'Could not unpublish this world.')}
+     }finally{setOnlineMutationBusy(false);onlineMutationGate.release()}
+    });
+    row.append(removeButton);
+   }
+   onlineCatalog.append(row);
   });
  }
  async function refreshOnlineCatalog(){

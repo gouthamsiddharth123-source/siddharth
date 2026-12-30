@@ -35,3 +35,16 @@ export function summarizeCreatorWorlds(worlds, ownerName) {
     latestUpdatedAt
   };
 }
+
+export function removeCreatorWorld(worlds, worldId, ownerName) {
+  if (!Array.isArray(worlds) || typeof worldId !== "string" || !worldId ||
+      typeof ownerName !== "string" || !ownerName.trim()) {
+    return Array.isArray(worlds) ? worlds.slice() : [];
+  }
+  const owner = ownerName.trim().toLowerCase();
+  return worlds.filter((world) => !(
+    world && world.id === worldId &&
+    typeof world.ownerName === "string" &&
+    world.ownerName.trim().toLowerCase() === owner
+  ));
+}
