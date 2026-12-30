@@ -315,6 +315,9 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
           if (syncMessage && socket === connection) sendMultiplayerMessage(connection, syncMessage);
           updateRoster();
         } else if (message.type === "race-state" && message.racer) { addRemoteRacer(message.racer);
+        } else if (message.type === "race-finished" && typeof message.elapsedMs === "number" && Number.isFinite(message.elapsedMs) && message.elapsedMs >= 0) {
+          const seconds = (message.elapsedMs / 1000).toFixed(2);
+          status.textContent = "RACE FINISHED · " + normalizeRemoteName(message.name || "Pilot") + " · " + message.laps + " LAPS · " + seconds + "s";
         } else if (message.type === "player-joined") {
           addRemote(message.player);
         } else if (message.type === "player-moved") {
