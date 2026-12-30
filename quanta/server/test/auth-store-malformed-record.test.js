@@ -20,3 +20,19 @@ test("version-one database rejects malformed account records without modifying t
   );
   assert.equal(await (await import("node:fs/promises")).readFile(filePath, "utf8"), original);
 });
+test("malformed primary account records recover only from a valid verified backup", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-invalid-primary-backup-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = join(directory, "accounts.json");
+  const malformed = JSON.stringify({ version: 1, accounts: { broken: null } });
+  const validBackup = JSON.stringify({ version: 1, accounts: {} });
+  await writeFile(filePath, malformed, "utf8");
+  await writeFile(filePath + ".bak", validBackup, "utf8");
+
+  const store = createAuthStore({ filePath });
+  await assert.rejects(
+    store.login("broken", "a-long-test-password-123"),
+    (error) => error.message === "invalid_credentials"
+  );
+  assert.equal(await (await import("node:fs/promises")).readFile(filePath, "utf8"), validBackup);
+});
