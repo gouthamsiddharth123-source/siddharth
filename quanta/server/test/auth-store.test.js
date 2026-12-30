@@ -262,6 +262,31 @@ test("failed room-invite persistence removes the unsaved invite from memory", as
   assert.deepEqual(invites.outgoing, []);
 });
 
+test("friend-request creation uses one clock snapshot for session and audit timestamp", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-friend-request-clock-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const baseTime = 1_800_000_000_000;
+  let currentTime = baseTime;
+  let advanceAfterNextRead = false;
+  const clock = () => {
+    const value = currentTime;
+    if (advanceAfterNextRead) {
+      currentTime += 24 * 60 * 60 * 1000;
+      advanceAfterNextRead = false;
+    }
+    return value;
+  };
+  const store = createAuthStore({ filePath: join(directory, "accounts.json"), clock });
+  const sender = await store.register("RequestClockSender", "a-long-request-clock-sender-password");
+  await store.register("RequestClockTarget", "a-long-request-clock-target-password");
+
+  advanceAfterNextRead = true;
+  const request = await store.requestFriend(sender.token, "RequestClockTarget");
+  assert.equal(request.createdAt, new Date(baseTime).toISOString());
+  const persisted = JSON.parse(await readFile(join(directory, "accounts.json"), "utf8"));
+  assert.equal(persisted.friendRequests[0].createdAt, new Date(baseTime).toISOString());
+});
+
 test("room invite creation uses one clock snapshot for session and expiry", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-room-create-clock-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
