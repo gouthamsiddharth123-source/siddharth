@@ -40,7 +40,17 @@ export function normalizeMovement(value) {
 
 export function parseClientMessage(raw) {
   try {
-    const message = JSON.parse(typeof raw === "string" ? raw : raw.toString("utf8"));
+    let source;
+    if (typeof raw === "string") {
+      if (Buffer.byteLength(raw, "utf8") > 2048) return null;
+      source = raw;
+    } else if (Buffer.isBuffer(raw)) {
+      if (raw.length > 2048) return null;
+      source = raw.toString("utf8");
+    } else {
+      return null;
+    }
+    const message = JSON.parse(source);
     if (!message || typeof message !== "object" || Array.isArray(message)) return null;
     if (message.type === "join") {
       const room = normalizeRoomId(message.room);
