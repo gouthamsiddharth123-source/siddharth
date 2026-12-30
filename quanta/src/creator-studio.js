@@ -292,7 +292,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
   const session=getSession();
   if(!session||typeof session.token!=='string'){cloudStatus.textContent='Sign in from Avatar Studio before saving cloud drafts.';return}
   try{
-   const current=snapshot(),project={id:cloudProjectId||undefined,name:current.name,description:current.description,genre:current.genre,thumbnail:captureThumbnail(),objects:current.objects};
+   const current=snapshot(),project={id:cloudProjectId||undefined,name:current.name,description:current.description,genre:current.genre,thumbnail:captureThumbnail(),atmosphere:current.atmosphere,objects:current.objects};
    const result=await requestApi('/api/creator-projects',{method:'PUT',base:apiInput.value.trim(),body:{project}});
    cloudProjectId=result.project.id;
    saveProject();
@@ -327,7 +327,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
   try{
    const base=apiInput.value.trim();localStorage.setItem('quanta_account_api_v1',base);
    const current=snapshot();
-   const project={id:publishedWorldId||undefined,name:current.name,description:current.description,genre:current.genre,thumbnail:captureThumbnail(),objects:current.objects};
+   const project={id:publishedWorldId||undefined,name:current.name,description:current.description,genre:current.genre,thumbnail:captureThumbnail(),atmosphere:current.atmosphere,objects:current.objects};
    const result=await requestApi('/api/worlds',{method:'POST',base,body:{project}});
    publishedWorldId=result.world.id;unpublishOnlineButton.disabled=false;saveProject();
    projectInfo.textContent='Public online world · '+result.world.objectCount+' objects · owner '+result.world.ownerName;
