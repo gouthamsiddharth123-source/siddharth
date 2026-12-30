@@ -705,7 +705,7 @@ test("camera follow blend is smooth, frame-rate aware, and bounded", () => {
   assert.ok(getFollowCameraBlend(0.1, 100) < 1);
 });
 
-import { getAvatarMotionPose, getAvatarLandingPose, getAvatarMotionStyle, getAvatarIdlePose } from "../src/avatar-motion.js";
+import { getAvatarMotionPose, getAvatarLandingPose, getAvatarMotionStyle, getAvatarIdlePose, getAvatarAirPose } from "../src/avatar-motion.js";
 
 test("avatar motion blends walking, sprinting, idle, and invalid inputs safely", () => {
   const walk = getAvatarMotionPose(Math.PI / 2, 0, 1);
@@ -760,4 +760,19 @@ test("avatar idle sway varies by avatar while staying subtle and finite", () => 
   assert.ok(Math.abs(robot) <= 0.035 * 1.3);
   assert.equal(getAvatarIdlePose(Number.NaN, "🧑‍🚀"), 0);
   assert.equal(getAvatarIdlePose(2, "unknown"), explorer);
+});
+
+
+test("avatar airborne poses vary by avatar and transition between rising and falling", () => {
+  const robot = getAvatarAirPose("🤖", 12);
+  const frog = getAvatarAirPose("🐸", 12);
+  const falling = getAvatarAirPose("🐸", -12);
+  assert.notEqual(robot.armPitch, frog.armPitch);
+  assert.notEqual(frog.legPitch, falling.legPitch);
+  for (const pose of [robot, frog, falling, getAvatarAirPose("unknown", Number.NaN)]) {
+    assert.ok(Number.isFinite(pose.armPitch));
+    assert.ok(Number.isFinite(pose.legPitch));
+    assert.ok(Math.abs(pose.armPitch) <= 1);
+    assert.ok(Math.abs(pose.legPitch) <= 1);
+  }
 });
