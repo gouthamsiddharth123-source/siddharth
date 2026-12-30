@@ -75,6 +75,10 @@ test("session issuance uses one consistent clock reading", async (t) => {
   assert.equal(persisted.accounts.clocksample.createdAt, new Date(1_800_000_000_100).toISOString());
   assert.equal((await store.getAccount(account.token)).username, "ClockSample");
   assert.equal(clockCalls, 2);
+  await store.saveProfile(account.token, { displayName: "Clock Sample" });
+  const updated = JSON.parse(await readFile(join(directory, "accounts.json"), "utf8"));
+  assert.equal(updated.accounts.clocksample.profileUpdatedAt, new Date(1_800_000_000_400).toISOString());
+  assert.equal(clockCalls, 4);
 });
 
 test("auth store prunes expired sessions and enforces an active session limit", async (t) => {
