@@ -394,7 +394,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     socket.on("pong", () => { client.alive = true; });
     socket.on("message", (raw) => {
       const receivedAt = clock();
-      if (receivedAt - client.messageWindow >= 1000) { client.messageWindow = receivedAt; client.messageCount = 0; }
+      if (receivedAt < client.messageWindow || receivedAt - client.messageWindow >= 1000) { client.messageWindow = receivedAt; client.messageCount = 0; }
       client.messageCount += 1;
       if (client.messageCount > MAX_MESSAGES_PER_SECOND) { socket.close(1008, "rate limit"); return; }
       if (pendingMessages >= MAX_PENDING_MESSAGES_PER_CLIENT) { socket.close(1013, "message queue full"); return; }
