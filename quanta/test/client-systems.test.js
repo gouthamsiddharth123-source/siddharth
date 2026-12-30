@@ -705,7 +705,7 @@ test("camera follow blend is smooth, frame-rate aware, and bounded", () => {
   assert.ok(getFollowCameraBlend(0.1, 100) < 1);
 });
 
-import { getAvatarMotionPose, getAvatarLandingPose, getAvatarMotionStyle } from "../src/avatar-motion.js";
+import { getAvatarMotionPose, getAvatarLandingPose, getAvatarMotionStyle, getAvatarIdlePose } from "../src/avatar-motion.js";
 
 test("avatar motion blends walking, sprinting, idle, and invalid inputs safely", () => {
   const walk = getAvatarMotionPose(Math.PI / 2, 0, 1);
@@ -747,4 +747,17 @@ test("avatar motion styles provide distinct bounded locomotion profiles with a s
     assert.ok(style.swingScale >= 0.7 && style.swingScale <= 1.3);
   }
   assert.deepEqual(getAvatarMotionStyle("unknown"), explorer);
+});
+
+
+test("avatar idle sway varies by avatar while staying subtle and finite", () => {
+  const explorer = getAvatarIdlePose(2, "🧑‍🚀");
+  const robot = getAvatarIdlePose(2, "🤖");
+  const frog = getAvatarIdlePose(2, "🐸");
+  assert.ok(Number.isFinite(explorer));
+  assert.notEqual(robot, frog);
+  assert.ok(Math.abs(explorer) <= 0.035);
+  assert.ok(Math.abs(robot) <= 0.035 * 1.3);
+  assert.equal(getAvatarIdlePose(Number.NaN, "🧑‍🚀"), 0);
+  assert.equal(getAvatarIdlePose(2, "unknown"), explorer);
 });

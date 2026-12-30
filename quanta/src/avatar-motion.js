@@ -27,21 +27,29 @@ export function getAvatarLandingPose(impact = 0) {
 
 
 const AVATAR_MOTION_STYLES = Object.freeze({
-  "🧑‍🚀": Object.freeze({ strideRate: 1, swingScale: 1 }),
-  "🦊": Object.freeze({ strideRate: 1.12, swingScale: 0.92 }),
-  "🐉": Object.freeze({ strideRate: 0.88, swingScale: 1.2 }),
-  "🤖": Object.freeze({ strideRate: 0.82, swingScale: 0.78 }),
-  "🐼": Object.freeze({ strideRate: 0.9, swingScale: 1.08 }),
-  "🦄": Object.freeze({ strideRate: 1.04, swingScale: 0.9 }),
-  "🐺": Object.freeze({ strideRate: 1.16, swingScale: 1.08 }),
-  "🐸": Object.freeze({ strideRate: 0.96, swingScale: 1.14 }),
-  "🐱": Object.freeze({ strideRate: 1.1, swingScale: 0.86 }),
-  "🦈": Object.freeze({ strideRate: 1.08, swingScale: 1.12 }),
-  "🐙": Object.freeze({ strideRate: 0.78, swingScale: 0.72 }),
-  "🦖": Object.freeze({ strideRate: 0.86, swingScale: 1.22 })
+  "🧑‍🚀": Object.freeze({ strideRate: 1, swingScale: 1, idleRate: 1, idleScale: 1 }),
+  "🦊": Object.freeze({ strideRate: 1.12, swingScale: 0.92, idleRate: 1.2, idleScale: 0.8 }),
+  "🐉": Object.freeze({ strideRate: 0.88, swingScale: 1.2, idleRate: 0.72, idleScale: 1.25 }),
+  "🤖": Object.freeze({ strideRate: 0.82, swingScale: 0.78, idleRate: 0.55, idleScale: 0.45 }),
+  "🐼": Object.freeze({ strideRate: 0.9, swingScale: 1.08, idleRate: 0.8, idleScale: 1.2 }),
+  "🦄": Object.freeze({ strideRate: 1.04, swingScale: 0.9, idleRate: 1.3, idleScale: 0.85 }),
+  "🐺": Object.freeze({ strideRate: 1.16, swingScale: 1.08, idleRate: 1.15, idleScale: 1.05 }),
+  "🐸": Object.freeze({ strideRate: 0.96, swingScale: 1.14, idleRate: 1.45, idleScale: 1.15 }),
+  "🐱": Object.freeze({ strideRate: 1.1, swingScale: 0.86, idleRate: 1.35, idleScale: 0.72 }),
+  "🦈": Object.freeze({ strideRate: 1.08, swingScale: 1.12, idleRate: 0.9, idleScale: 1.15 }),
+  "🐙": Object.freeze({ strideRate: 0.78, swingScale: 0.72, idleRate: 0.65, idleScale: 0.55 }),
+  "🦖": Object.freeze({ strideRate: 0.86, swingScale: 1.22, idleRate: 0.7, idleScale: 1.3 })
 });
 
 // Small, bounded locomotion differences make each selected avatar feel distinct.
 export function getAvatarMotionStyle(avatar) {
   return AVATAR_MOTION_STYLES[avatar] || AVATAR_MOTION_STYLES["🧑‍🚀"];
+}
+
+
+// Per-avatar idle sway remains subtle and bounded to avoid distracting motion.
+export function getAvatarIdlePose(phase, avatar) {
+  const style = getAvatarMotionStyle(avatar);
+  const safePhase = Number.isFinite(phase) ? phase : 0;
+  return Math.sin(safePhase * 0.55 * style.idleRate) * 0.035 * style.idleScale;
 }
