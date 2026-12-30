@@ -234,6 +234,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
 
   return {
     async register(username, password) {
+      return serializeAccountMutation(async () => {
       const db = await load();
       if (typeof username !== "string" || !USERNAME_PATTERN.test(username)) throw new AuthError("invalid_username");
       if (typeof password !== "string" || password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) throw new AuthError("invalid_password");
@@ -257,6 +258,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       } finally {
         pendingUsernames.delete(key);
       }
+      });
     },
     async login(username, password) {
       const db = await load();
