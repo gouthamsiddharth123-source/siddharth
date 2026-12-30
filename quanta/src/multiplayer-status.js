@@ -14,3 +14,7 @@ export function getMultiplayerErrorStatus(code) {
     ? MULTIPLAYER_ERROR_MESSAGES[code]
     : UNKNOWN_MULTIPLAYER_ERROR;
 }
+
+export function isTerminalMultiplayerError(code) {
+  return code === "session_expired" || code === "session_signed_out";
+}
