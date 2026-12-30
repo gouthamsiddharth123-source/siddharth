@@ -413,16 +413,13 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           if (!account) { send(socket, { type: "error", code: "account_session_invalid" }); return; }
         }
         if (!client.connected) return;
+        // Keep the final private-room authorization check immediately before
+        // the synchronous room-membership mutation. A revocation during
+        // account lookup must not leave a stale authorization decision.
         try {
           const roomAccess = await authStore.authorizeRoomJoin(message.token || null, message.room);
           if (roomAccess.private && !roomAccess.allowed) { send(socket, { type: "error", code: "private_room_invite_required" }); return; }
         } catch { send(socket, { type: "error", code: "private_room_verification_unavailable" }); return; }
-        if (!client.connected) return;
-        if (message.token) {
-          try { account = await authStore.getAccount(message.token); }
-          catch { send(socket, { type: "error", code: "account_verification_unavailable" }); return; }
-          if (!account) { send(socket, { type: "error", code: "account_session_invalid" }); return; }
-        }
         if (!client.connected) return;
         let room = rooms.get(message.room);
         // A repeated join refreshes the snapshot without changing room state.
