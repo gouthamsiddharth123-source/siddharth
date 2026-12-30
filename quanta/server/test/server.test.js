@@ -3681,3 +3681,28 @@ test("Sky Racers rejects positions away from the shared track", async (t) => {
   assert.equal((await rejected).code, "race_state_rejected");
   assert.equal([...service.rooms.get("race-track-guard-w2").racers.values()][0].position.x, 0);
 });
+
+test("Sky Racers rejects a position that does not match its claimed lane", async (t) => {
+  const service = createMultiplayerServer();
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "race-lane-guard-w2", name: "Lane Tester" }));
+  await joined;
+
+  const accepted = waitForMessage(socket, (message) => message.type === "race-state");
+  const start = { type: "race", position: getRaceTrackPosition(0, 0), progress: 0, lane: 0, speed: 0, laps: 0 };
+  socket.send(JSON.stringify(start));
+  await accepted;
+
+  const rejected = waitForMessage(socket, (message) => message.type === "error" && message.code === "race_state_rejected");
+  socket.send(JSON.stringify({ ...start, position: getRaceTrackPosition(0, 0), lane: 3 }));
+  assert.equal((await rejected).code, "race_state_rejected");
+
+  const racer = [...service.rooms.get("race-lane-guard-w2").racers.values()][0];
+  assert.equal(racer.lane, 0);
+  assert.deepEqual(racer.position, getRaceTrackPosition(0, 0));
+});
