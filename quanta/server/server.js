@@ -161,6 +161,11 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       try {
         let body = {};
         if (request.method !== "GET") {
+          const contentType = request.headers["content-type"] || "";
+          if (!/^application\\/json(?:\\s*;|\\s*$)/i.test(contentType)) {
+            sendJson(415, { error: "unsupported_media_type" });
+            return;
+          }
           const chunks = []; let size = 0;
           for await (const chunk of request) { size += chunk.length; if (size > 40000) { sendJson(413, { error: "request_too_large" }); return; } chunks.push(chunk); }
           body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
