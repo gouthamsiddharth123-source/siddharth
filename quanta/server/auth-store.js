@@ -46,10 +46,11 @@ function summarizePublishedWorldRevision(version, currentRevision) {
   };
 }
 
-export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", sessionTtlMs = SESSION_TTL_MS, maxSessions = 10000, maxDatabaseFileBytes = MAX_ACCOUNT_DATABASE_FILE_BYTES } = {}) {
+export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", sessionTtlMs = SESSION_TTL_MS, maxSessions = 10000, maxDatabaseFileBytes = MAX_ACCOUNT_DATABASE_FILE_BYTES, clock = Date.now } = {}) {
   if (!Number.isSafeInteger(sessionTtlMs) || sessionTtlMs < 1) throw new RangeError("sessionTtlMs must be a positive safe integer");
   if (!Number.isSafeInteger(maxSessions) || maxSessions < 1) throw new RangeError("maxSessions must be a positive safe integer");
   if (!Number.isSafeInteger(maxDatabaseFileBytes) || maxDatabaseFileBytes < 1) throw new RangeError("maxDatabaseFileBytes must be a positive safe integer");
+  if (typeof clock !== "function") throw new TypeError("clock must be a function");
   const sessions = new Map();
   let database = null;
   let databaseLoadPromise = null;
@@ -208,7 +209,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
   }
 
   function ensureSessionCapacity() {
-    const now = Date.now();
+    const now = clock();
     for (const [token, session] of sessions) {
       if (session.expiresAt <= now) sessions.delete(token);
     }
@@ -218,13 +219,13 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
   async function issueSession(account) {
     ensureSessionCapacity();
     const token = randomBytes(32).toString("base64url");
-    sessions.set(token, { accountId: account.id, expiresAt: Date.now() + sessionTtlMs });
+    sessions.set(token, { accountId: account.id, expiresAt: clock() + sessionTtlMs });
     return { token, username: account.username, expiresIn: sessionTtlMs / 1000 };
   }
 
   async function authenticatedAccount(token) {
     const session = sessions.get(token);
-    if (!session || session.expiresAt <= Date.now()) {
+    if (!session || session.expiresAt <= clock()) {
       if (session) sessions.delete(token);
       throw new AuthError("unauthorized", 401);
     }
@@ -315,14 +316,14 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     async getAccount(token) {
       const session = sessions.get(token);
       if (!session) return null;
-      if (session.expiresAt <= Date.now()) { sessions.delete(token); return null; }
+      if (session.expiresAt <= clock()) { sessions.delete(token); return null; }
       const db = await load();
       const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
       return account ? { id: account.id, username: account.username } : null;
     },
     async getProfile(token) {
       const session = sessions.get(token);
-      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); return null; }
+      if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); return null; }
       const db = await load();
       const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
       return account ? account.profile : null;
@@ -330,7 +331,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     async saveProfile(token, profile) {
       return serializeAccountMutation(async () => {
         const session = sessions.get(token);
-        if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+        if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
         if (!profile || typeof profile !== "object" || Array.isArray(profile)) throw new AuthError("invalid_profile");
         const encoded = JSON.stringify(profile);
         if (Buffer.byteLength(encoded, "utf8") > 32768) throw new AuthError("profile_too_large", 413);
@@ -355,7 +356,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     },
     async listFriends(token) {
       const session = sessions.get(token);
-      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       const db = await load();
       const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
       if (!account) throw new AuthError("unauthorized", 401);
@@ -370,7 +371,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     async requestFriend(token, username) {
       return serializeAccountMutation(async () => {
       const session = sessions.get(token);
-      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof username !== "string" || !USERNAME_PATTERN.test(username)) throw new AuthError("invalid_username");
       const db = await load();
       const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
@@ -399,7 +400,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     async respondFriendRequest(token, requestId, accept) {
       return serializeAccountMutation(async () => {
       const session = sessions.get(token);
-      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof requestId !== "string" || typeof accept !== "boolean") throw new AuthError("invalid_friend_response");
       const db = await load();
       const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
@@ -435,7 +436,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     async cancelFriendRequest(token, requestId) {
       return serializeAccountMutation(async () => {
       const session = sessions.get(token);
-      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof requestId !== "string") throw new AuthError("invalid_friend_request");
       const db = await load();
       const index = db.friendRequests.findIndex((item) => item.id === requestId && item.fromId === session.accountId);
@@ -451,13 +452,13 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     async createRoomInvite(token, friendId, room) {
       return serializeAccountMutation(async () => {
       const session = sessions.get(token);
-      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof friendId !== "string" || typeof room !== "string" || !/^[a-z0-9][a-z0-9-]{2,23}$/.test(room)) throw new AuthError("invalid_room_invite");
       const db = await load();
       const sender = Object.values(db.accounts).find((item) => item.id === session.accountId);
       const recipient = Object.values(db.accounts).find((item) => item.id === friendId);
       if (!sender || !recipient || !sender.friends?.includes(recipient.id) || !recipient.friends?.includes(sender.id)) throw new AuthError("friend_not_found", 404);
-      const now = Date.now();
+      const now = clock();
       const roomInvites = db.roomInvites.filter((item) => item.room === room);
       if (roomInvites.length && roomInvites.some((item) => item.fromId !== sender.id)) throw new AuthError("room_unavailable", 409);
       const duplicate = db.roomInvites.find((item) => item.room === room && item.fromId === sender.id && item.toId === recipient.id && !item.revokedAt && (!!item.acceptedAt || Number(item.expiresAt) > now));
@@ -476,8 +477,8 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     },
     async listRoomInvites(token) {
       const session = sessions.get(token);
-      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
-      const db = await load(), now = Date.now();
+      if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      const db = await load(), now = clock();
       const users = new Map(Object.values(db.accounts).map((item) => [item.id, item]));
       const safeUser = (id) => { const item = users.get(id); return item ? { id: item.id, username: item.username } : null; };
       const active = db.roomInvites.filter((item) => !item.revokedAt && (Number(item.expiresAt) > now || !!item.acceptedAt));
@@ -489,10 +490,10 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     async acceptRoomInvite(token, inviteId) {
       return serializeAccountMutation(async () => {
       const session = sessions.get(token);
-      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof inviteId !== "string") throw new AuthError("invalid_room_invite");
       const db = await load();
-      const invite = db.roomInvites.find((item) => item.id === inviteId && item.toId === session.accountId && !item.revokedAt && (!!item.acceptedAt || Number(item.expiresAt) > Date.now()));
+      const invite = db.roomInvites.find((item) => item.id === inviteId && item.toId === session.accountId && !item.revokedAt && (!!item.acceptedAt || Number(item.expiresAt) > clock()));
       if (!invite) throw new AuthError("room_invite_not_found", 404);
       const sender = Object.values(db.accounts).find((item) => item.id === invite.fromId);
       const recipient = Object.values(db.accounts).find((item) => item.id === invite.toId);
@@ -510,7 +511,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     async cancelRoomInvite(token, inviteId) {
       return serializeAccountMutation(async () => {
       const session = sessions.get(token);
-      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof inviteId !== "string") throw new AuthError("invalid_room_invite");
       const db = await load();
       const invite = db.roomInvites.find((item) => item.id === inviteId && item.fromId === session.accountId && !item.revokedAt);
@@ -526,7 +527,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       });
     },
     async authorizeRoomJoin(token, room) {
-      const db = await load(), now = Date.now();
+      const db = await load(), now = clock();
       const invites = db.roomInvites.filter((item) => item.room === room);
       if (!invites.length) return { private: false, allowed: true };
       const session = sessions.get(token);
@@ -539,7 +540,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     async removeFriend(token, friendId) {
       return serializeAccountMutation(async () => {
         const session = sessions.get(token);
-        if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+        if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
         const db = await load();
         const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
         const friend = Object.values(db.accounts).find((item) => item.id === friendId);
@@ -741,7 +742,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     async publishWorld(token, project) {
       return serializeAccountMutation(async () => {
       const session = sessions.get(token);
-      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       const db = await load();
       const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
       if (!account) throw new AuthError("unauthorized", 401);
@@ -783,7 +784,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     async reportPublishedWorld(token, worldId, reason, note = "") {
       return serializeAccountMutation(async () => {
       const session = sessions.get(token);
-      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof worldId !== "string" || !/^[0-9a-f-]{36}$/i.test(worldId)) throw new AuthError("world_not_found", 404);
       const allowedReasons = new Set(["inappropriate", "harassment", "misleading", "broken", "other"]);
       if (!allowedReasons.has(reason)) throw new AuthError("invalid_world_report_reason");
@@ -797,7 +798,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (!world) throw new AuthError("world_not_found", 404);
       if (world.ownerId === account.id) throw new AuthError("world_owner_cannot_report", 403);
       if (!Array.isArray(db.worldReports)) db.worldReports = [];
-      const now = Date.now();
+      const now = clock();
       const retentionCutoff = now - 180 * 24 * 60 * 60 * 1000;
       db.worldReports = db.worldReports.filter((item) => Date.parse(item.createdAt) >= retentionCutoff);
       if (db.worldReports.some((item) => item.worldId === worldId && item.reporterId === account.id)) throw new AuthError("world_already_reported", 409);
@@ -824,7 +825,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     async unpublishWorld(token, worldId) {
       return serializeAccountMutation(async () => {
       const session = sessions.get(token);
-      if (!session || session.expiresAt <= Date.now()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
+      if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); throw new AuthError("unauthorized", 401); }
       if (typeof worldId !== "string") throw new AuthError("world_not_found", 404);
       const db = await load();
       const index = (db.publishedWorlds || []).findIndex((item) => item.id === worldId && item.ownerId === session.accountId);
