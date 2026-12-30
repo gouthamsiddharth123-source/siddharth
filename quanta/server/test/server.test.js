@@ -2320,3 +2320,54 @@ test("room-state recovery filters invalid entries and keeps the latest valid blo
   assert.equal(service.rooms.has("../invalid-room"), false);
   assert.equal(service.rooms.has("empty-room"), false);
 });
+
+test("logging out an authenticated multiplayer session removes its room identity", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-session-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json") });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const base = `http://127.0.0.1:${address.port}`;
+  const registration = await fetch(base + "/api/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "SessionPilot", password: "a-long-session-password-123" })
+  });
+  assert.equal(registration.status, 201);
+  const { token } = await registration.json();
+
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "session-logout", name: "Ignored Guest Name", token }));
+  const welcome = await joined;
+  const client = [...service.clients].find((entry) => entry.id === welcome.selfId);
+  assert.ok(client);
+  assert.equal(client.sessionToken, token);
+  assert.ok(client.accountId);
+  assert.equal(client.name, "SessionPilot");
+
+  const signedOut = waitForMessage(socket, (message) => message.type === "error" && message.code === "session_signed_out");
+  const left = waitForMessage(socket, (message) => message.type === "left");
+  const logout = await fetch(base + "/api/logout", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + token },
+    body: "{}"
+  });
+  assert.equal(logout.status, 200);
+  await Promise.all([signedOut, left]);
+
+  assert.equal(client.sessionToken, null);
+  assert.equal(client.accountId, null);
+  assert.equal(client.name, "Explorer");
+  assert.equal(client.room, null);
+  assert.equal(service.rooms.has("session-logout"), false);
+
+  const rejoined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "session-logout", name: "Fresh Guest" }));
+  const guestWelcome = await rejoined;
+  assert.notEqual(guestWelcome.selfId, welcome.selfId);
+  assert.equal(client.name, "Fresh Guest");
+  assert.equal(client.accountId, null);
+  assert.equal(client.sessionToken, null);
+});
