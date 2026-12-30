@@ -88,8 +88,8 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
  function historySnapshot(){const state=snapshot();delete state.updatedAt;return state}
  function refreshHistoryButtons(){const undo=panel.querySelector('[data-action="undo"]'),redo=panel.querySelector('[data-action="redo"]');if(undo)undo.disabled=!editHistory.canUndo;if(redo)redo.disabled=!editHistory.canRedo}
  function recordHistoryState(state){if(suppressHistory||!state)return;editHistory.record(state);refreshHistoryButtons()}
- function undoEdit(){const previous=editHistory.undo(historySnapshot());if(!previous){refreshHistoryButtons();return}loadProject(previous,true);setStatus('UNDO · Previous Creator Studio state restored.');refreshHistoryButtons()}
- function redoEdit(){const next=editHistory.redo(historySnapshot());if(!next){refreshHistoryButtons();return}loadProject(next,true);setStatus('REDO · Change restored.');refreshHistoryButtons()}
+ function undoEdit(){const previous=editHistory.undo(historySnapshot());if(!previous){refreshHistoryButtons();return}suppressHistory=true;try{loadProject(previous,true)}finally{suppressHistory=false}setStatus('UNDO · Previous Creator Studio state restored.');refreshHistoryButtons()}
+ function redoEdit(){const next=editHistory.redo(historySnapshot());if(!next){refreshHistoryButtons();return}suppressHistory=true;try{loadProject(next,true)}finally{suppressHistory=false}setStatus('REDO · Change restored.');refreshHistoryButtons()}
  function recordCurrentEdit(){recordHistoryState(historySnapshot())}
  function renderShowcase(){const list=readShowcase();$('#qsShowcaseList').textContent=list.length?list.map(p=>p.name+' · '+p.objectCount+' objects').join(' | '):'No worlds published on this browser yet.'}
  function refreshProjectList(){const projects=readProjects();projectSelect.replaceChildren();if(!projects.length){const o=document.createElement('option');o.value='';o.textContent='No saved projects';projectSelect.append(o)}else projects.forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name+' · '+p.objects.length+' objects';projectSelect.append(o)});if(activeProjectId&&projects.some(p=>p.id===activeProjectId))projectSelect.value=activeProjectId;renderShowcase()}
@@ -182,7 +182,7 @@ export function createCreatorStudio({toast=()=>{},onOpen=()=>{},getSession=()=>n
   return true;
  }
  function loadProject(project,fromLocal=true){
-  const cleanProject=normalizeProject(project);clearObjects();cleanProject.objects.forEach(item=>{const mesh=makeMesh(item);objectsRoot.add(mesh);objects.push(mesh)});
+  const cleanProject=normalizeProject(project);if(!suppressHistory){editHistory.clear();refreshHistoryButtons()}clearObjects();cleanProject.objects.forEach(item=>{const mesh=makeMesh(item);objectsRoot.add(mesh);objects.push(mesh)});
   activeProjectId=fromLocal?(project.id||cleanProject.id):null;publishedWorldId=fromLocal&&typeof project.publishedWorldId==='string'?project.publishedWorldId:null;cloudProjectId=fromLocal&&typeof project.cloudProjectId==='string'?project.cloudProjectId:null;unpublishOnlineButton.disabled=!publishedWorldId;nameInput.value=cleanProject.name;descriptionInput.value=cleanProject.description;genreInput.value=cleanProject.genre;projectInfo.textContent=(fromLocal?'Opened local project':'Loaded online world copy')+' · '+objects.length+' scene objects.';renderInspector();renderPlaytestRecord();setStatus('Opened "'+cleanProject.name+'".');
  }
  function deleteSelected(){if(!selected){setStatus('Select an object first.');return}recordCurrentEdit();const i=objects.indexOf(selected);if(i>=0)objects.splice(i,1);objectsRoot.remove(selected);selected.geometry.dispose();selected.material.dispose();selected=null;renderInspector();setStatus('Object deleted.')}
