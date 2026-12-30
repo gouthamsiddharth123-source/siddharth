@@ -99,3 +99,5 @@ The service provides account authentication, file-backed account/profile persist
 Sky Racers updates are checked against both race progress and the previous world-space position. A racer cannot report a position jump faster than the configured 40 world-units-per-second ceiling plus a small interpolation allowance; malformed or missing previous positions fail closed. This is an anti-teleport consistency check, not server-authoritative vehicle simulation or collision detection.
 
 Sky Racers messages are accepted only in rooms whose world suffix is `-w2`. A client connected to another world cannot publish race state into that room; the server returns `race_world_mismatch` before changing racer state.
+
+Build Lab block placement and removal are accepted only in rooms ending in `-w7`. The server returns `build_world_mismatch` for other worlds before changing or persisting the room's block state. The browser multiplayer client also avoids sending block edits unless World 7 is active.
