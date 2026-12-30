@@ -5,7 +5,8 @@ const MULTIPLAYER_ERROR_MESSAGES = Object.freeze({
   session_expired: "SESSION EXPIRED · Sign in again to rejoin private rooms.",
   quick_chat_cooldown: "QUICK CHAT · Wait a moment before sending another phrase.",
   build_world_mismatch: "BUILD LAB · Switch to World 7 to edit shared blocks.",
-  race_world_mismatch: "SKY RACERS · Join a World 2 room to share race progress."
+  race_world_mismatch: "SKY RACERS · Join a World 2 room to share race progress.",
+  movement_world_mismatch: "SKY RACERS · Standard movement is disabled in race rooms."
 });
 
 const UNKNOWN_MULTIPLAYER_ERROR = "ROOM ERROR · Something went wrong. Try reconnecting.";
