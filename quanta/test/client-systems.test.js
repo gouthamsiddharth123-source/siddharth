@@ -890,3 +890,15 @@ test("multiplayer status explains known errors and safely handles unknown server
   assert.equal(isTerminalMultiplayerError("private_room_invite_required"), false);
   assert.equal(isTerminalMultiplayerError("movement_rejected"), false);
 });
+
+import { normalizeMultiplayerAddress } from "../src/multiplayer-address.js";
+
+test("multiplayer addresses accept only clean ws and wss endpoints", () => {
+  assert.equal(normalizeMultiplayerAddress("ws://localhost:8787/multiplayer"), "ws://localhost:8787/multiplayer");
+  assert.equal(normalizeMultiplayerAddress("  wss://games.example.com/room  "), "wss://games.example.com/room");
+  for (const address of [
+    "", null, 42, "http://localhost:8787", "javascript:alert(1)",
+    "ws://", "ws://user:pass@example.com/socket",
+    "wss://example.com/socket#fragment", "x".repeat(2049)
+  ]) assert.equal(normalizeMultiplayerAddress(address), null);
+});
