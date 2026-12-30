@@ -852,3 +852,14 @@ test("multiplayer join immediately synchronizes the active player state", () => 
   assert.equal(createJoinSyncMessage({ active: true, world: 0, player: { position: { x: Infinity, y: 0, z: 0 } }, yaw: 0 }), null);
   assert.equal(createJoinSyncMessage({ active: true, world: 2, raceState: null }), null);
 });
+
+import { getMultiplayerErrorStatus } from "../src/multiplayer-status.js";
+
+test("multiplayer status explains expired sessions and preserves other room errors", () => {
+  assert.equal(getMultiplayerErrorStatus("session_expired"), "SESSION EXPIRED · Sign in again to rejoin private rooms.");
+  assert.equal(getMultiplayerErrorStatus("session_signed_out"), "SIGNED OUT · Your multiplayer session has ended. Sign in again to rejoin private rooms.");
+  assert.equal(getMultiplayerErrorStatus("private_room_invite_required"), "PRIVATE ROOM · Accept the invitation in Avatar Studio first.");
+  assert.equal(getMultiplayerErrorStatus("quick_chat_cooldown"), "QUICK CHAT · Wait a moment before sending another phrase.");
+  assert.equal(getMultiplayerErrorStatus("movement_rejected"), "ROOM ERROR · movement_rejected");
+  assert.equal(getMultiplayerErrorStatus(null), "ROOM ERROR · unknown");
+});
