@@ -174,3 +174,24 @@ test("Creator Studio history enforces a valid bounded history size", () => {
   fallback.record({ value: 1 });
   assert.equal(fallback.undoCount, 1);
 });
+
+
+test("Creator Studio undo and redo preserve world name, description, and genre edits", () => {
+  const history = createHistory();
+  const before = {
+    id: "world-1",
+    name: "Crystal Run",
+    description: "A short adventure",
+    genre: "Adventure",
+    objects: [{ id: "part-1", type: "box", x: 0, y: 1, z: 0 }]
+  };
+  const after = {
+    ...before,
+    name: "Crystal Puzzle",
+    description: "Find the key and unlock the gate",
+    genre: "Puzzle"
+  };
+  history.record(before);
+  assert.deepEqual(history.undo(after), before);
+  assert.deepEqual(history.redo(before), after);
+});
