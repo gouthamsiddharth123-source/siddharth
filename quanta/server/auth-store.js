@@ -279,14 +279,16 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         if (db.accounts[key]) throw new AuthError("username_unavailable", 409);
         ensureSessionCapacity();
         const account = { id: randomUUID(), username, salt: salt.toString("hex"), passwordHash: derived.toString("hex"), createdAt: new Date().toISOString(), profile: null, friends: [] };
+        const issued = await issueSession(account);
         db.accounts[key] = account;
         try {
           await persist();
         } catch (error) {
           delete db.accounts[key];
+          sessions.delete(issued.token);
           throw error;
         }
-        return issueSession(account);
+        return issued;
       } finally {
         pendingUsernames.delete(key);
       }
