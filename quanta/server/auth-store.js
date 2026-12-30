@@ -500,7 +500,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const recipient = Object.values(db.accounts).find((item) => item.id === invite.toId);
       if (!sender?.friends?.includes(invite.toId) || !recipient?.friends?.includes(invite.fromId)) throw new AuthError("friend_not_found", 404);
       const previousAcceptedAt = invite.acceptedAt;
-      invite.acceptedAt = invite.acceptedAt || new Date(clock()).toISOString();
+      invite.acceptedAt = invite.acceptedAt || new Date(now).toISOString();
       await persistWithRollback(() => {
         invite.acceptedAt = previousAcceptedAt;
       });
