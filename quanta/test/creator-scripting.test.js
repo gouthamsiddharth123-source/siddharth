@@ -20,7 +20,7 @@ test("runs score, flag and message effects without evaluating code", () => {
   assert.deepEqual(result.effects.map((effect) => effect.type), ["flag-changed", "score-changed", "message"]);
 });
 
-test("clamps score and sanitizes messages", () => {
+test("clamps score and removes markup delimiters from messages", () => {
   const program = { events: [{ on: "finish", actions: [
     { type: "add-score", amount: 10000 },
     { type: "show-message", text: "<b>Finished</b>" }
@@ -28,6 +28,13 @@ test("clamps score and sanitizes messages", () => {
   const result = runGameplayEvent(program, "finish", { score: 999999 });
   assert.equal(result.state.score, 1000000);
   assert.equal(result.effects[1].text, "bFinished/b");
+});
+
+test("message sanitization preserves ordinary words and digits while removing controls", () => {
+  const result = runGameplayEvent({
+    events: [{ on: "finish", actions: [{ type: "show-message", text: "QUANTA 2026\u0000 ready\nnow" }] }]
+  }, "finish");
+  assert.equal(result.effects[0].text, "QUANTA 2026 readynow");
 });
 
 test("rejects oversized, malformed and executable programs", () => {

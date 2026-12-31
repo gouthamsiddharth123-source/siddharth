@@ -6,7 +6,7 @@ const MAX_SCORE = 1000000;
 
 function cleanMessage(value) {
   return typeof value === "string"
-    ? value.replace(/[\\u0000-\\u001f\\u007f<>]/g, "").trim().slice(0, 120)
+    ? value.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 120)
     : "";
 }
 
