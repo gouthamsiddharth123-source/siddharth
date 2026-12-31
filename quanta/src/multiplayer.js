@@ -1,4 +1,5 @@
 import { getRemoteInterpolationAlpha } from "./remote-interpolation.js";
+import { createRemoteSnapshotBuffer, pushRemoteSnapshot, sampleRemoteSnapshot, REMOTE_INTERPOLATION_DELAY_MS } from "./remote-snapshot.js";
 import { normalizeRemotePosition } from "./remote-position.js";
 import { normalizeRemoteActor, normalizeRemoteActors, normalizeRemoteName } from "./remote-actor.js";
 import { getReconnectDelay } from "./connection-retry.js";
@@ -163,8 +164,9 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     for (const id of [...new Set([...remotes.keys(), ...remoteRacers.keys()])]) removeRemote(id);
   }
   function addRemote(player) {
-    player = normalizeRemoteActor(player, "Guest");
-    if (!player || player.id === selfId) return;
+    const actor = normalizeRemoteActor(player, "Guest");
+    if (!actor || actor.id === selfId) return;
+    player = { ...player, ...actor };
     removeRemote(player.id);
     const group = new THREE.Group();
     const suit = new THREE.Mesh(new THREE.CapsuleGeometry(.42, .78, 4, 8), new THREE.MeshStandardMaterial({ color: 0x36a9ce, roughness: .55, metalness: .18 }));
@@ -199,7 +201,9 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     group.position.set(player.position.x, player.position.y, player.position.z);
     group.rotation.y = player.position.yaw || 0;
     scene.add(group);
-    remotes.set(player.id, { group, target: { ...player.position }, name: displayName, labelContext, labelTexture });
+    const snapshots = createRemoteSnapshotBuffer();
+    pushRemoteSnapshot(snapshots, player.position, { sequence: player.sequence, receivedAt: Math.max(0, performance.now() - REMOTE_INTERPOLATION_DELAY_MS) });
+    remotes.set(player.id, { group, target: { ...player.position }, snapshots, name: displayName, labelContext, labelTexture });
     updateRoster();
   }
   function addRemoteRacer(racer) {
@@ -207,14 +211,21 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     if (!actor || actor.id === selfId) return;
     racer = { ...racer, ...actor };
     const existing = remoteRacers.get(racer.id);
-    if (existing) { existing.target = { ...racer.position }; existing.progress = racer.progress; existing.lane = racer.lane; existing.speed = racer.speed; existing.laps = racer.laps; return; }
+    if (existing) {
+      if (pushRemoteSnapshot(existing.snapshots, racer.position, { sequence: racer.sequence, receivedAt: performance.now() })) {
+        existing.target = { ...racer.position }; existing.progress = racer.progress; existing.lane = racer.lane; existing.speed = racer.speed; existing.laps = racer.laps;
+      }
+      return;
+    }
     removeRemote(racer.id);
     const group = new THREE.Group();
     const body = new THREE.Mesh(new THREE.BoxGeometry(2.2,.65,3.7), new THREE.MeshStandardMaterial({ color: 0xff6bba, metalness: .65, roughness: .28 })); body.position.y=.45;
     const cockpit = new THREE.Mesh(new THREE.SphereGeometry(.78,16,12), new THREE.MeshStandardMaterial({ color: 0x182e50, metalness:.5, roughness:.2 })); cockpit.scale.set(1,.65,1.2); cockpit.position.set(0,1.03,-.2);
     group.add(body,cockpit); group.position.set(racer.position.x,racer.position.y,racer.position.z); group.rotation.y=racer.position.yaw||0;
     const parent = getWorld() === 2 ? scene.getObjectByName("QUANTA_RACER_WORLD") : null; (parent || scene).add(group);
-    remoteRacers.set(racer.id,{group,target:{...racer.position},name:racer.name||"Pilot",progress:racer.progress,lane:racer.lane,speed:racer.speed,laps:racer.laps}); updateRoster();
+    const snapshots = createRemoteSnapshotBuffer();
+    pushRemoteSnapshot(snapshots, racer.position, { sequence: racer.sequence, receivedAt: Math.max(0, performance.now() - REMOTE_INTERPOLATION_DELAY_MS) });
+    remoteRacers.set(racer.id,{group,target:{...racer.position},snapshots,name:racer.name||"Pilot",progress:racer.progress,lane:racer.lane,speed:racer.speed,laps:racer.laps,sequence:racer.sequence}); updateRoster();
   }
   function sendJoin() {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
@@ -307,7 +318,11 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
           joinedRoomName = message.room;
           selfId = message.selfId;
           for (const player of normalizeRemoteActors(message.players, "Guest", selfId)) addRemote(player);
-          for (const racer of normalizeRemoteActors(message.racePlayers, "Pilot", selfId)) addRemoteRacer(racer);
+          const safeRaceActors = new Map(normalizeRemoteActors(message.racePlayers, "Pilot", selfId).map((actor) => [actor.id, actor]));
+          for (const racer of Array.isArray(message.racePlayers) ? message.racePlayers : []) {
+            const safeActor = safeRaceActors.get(racer?.id);
+            if (safeActor) addRemoteRacer({ ...racer, ...safeActor });
+          }
           onObjectiveSnapshot(normalizeObjectiveSnapshot(message.objectives));
           onBuildSnapshot(normalizeBuildSnapshot(message.buildBlocks));
           status.textContent = "ONLINE · " + message.room;
@@ -323,7 +338,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         } else if (message.type === "player-moved") {
           const remote = remotes.get(message.id);
           const position = normalizeRemotePosition(message.position);
-          if (remote && position) {
+          if (remote && position && pushRemoteSnapshot(remote.snapshots, position, { sequence: message.sequence, receivedAt: performance.now() })) {
             remote.target = position;
             if (typeof message.name === "string") {
               const nextName = normalizeRemoteName(message.name);
@@ -492,15 +507,16 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
         lastSent = now;
       }
     }
+    const renderAt = Math.max(0, performance.now() - REMOTE_INTERPOLATION_DELAY_MS);
     for (const remote of remoteRacers.values()) {
-      remote.group.position.lerp(new THREE.Vector3(remote.target.x,remote.target.y,remote.target.z),interpolationAlpha);
-      const current=remote.group.rotation.y, target=remote.target.yaw||0; remote.group.rotation.y += Math.atan2(Math.sin(target-current),Math.cos(target-current))*interpolationAlpha;
+      const sample = sampleRemoteSnapshot(remote.snapshots, renderAt) || remote.target;
+      remote.group.position.set(sample.x, sample.y, sample.z);
+      remote.group.rotation.y = sample.yaw || 0;
     }
     for (const remote of remotes.values()) {
-      remote.group.position.lerp(new THREE.Vector3(remote.target.x, remote.target.y, remote.target.z), interpolationAlpha);
-      const current = remote.group.rotation.y;
-      const delta = Math.atan2(Math.sin(remote.target.yaw - current), Math.cos(remote.target.yaw - current));
-      remote.group.rotation.y += delta * interpolationAlpha;
+      const sample = sampleRemoteSnapshot(remote.snapshots, renderAt) || remote.target;
+      remote.group.position.set(sample.x, sample.y, sample.z);
+      remote.group.rotation.y = sample.yaw || 0;
     }
   }
   function placeBuildBlock(block) {
