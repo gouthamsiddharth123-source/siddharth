@@ -90,7 +90,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     if (!parsed || parsed.version !== 1 || !parsed.accounts || typeof parsed.accounts !== "object" || Array.isArray(parsed.accounts)) {
       throw new Error("invalid_store");
     }
-    for (const collectionName of ["friendRequests", "roomInvites", "publishedWorlds", "creatorProjects", "worldReports"]) {
+    for (const collectionName of ["friendRequests", "roomInvites", "publishedWorlds", "creatorProjects", "worldReports", "adminAuditLog"]) {
       if (parsed[collectionName] === undefined) parsed[collectionName] = [];
       else if (!Array.isArray(parsed[collectionName])) throw new Error("invalid_store");
     }
@@ -126,7 +126,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         postgresReady = true;
         const result = await postgresPool.query("SELECT data FROM quanta_state WHERE id = 1");
         if (result.rows[0]?.data) { database = normalizeDatabase(result.rows[0].data); return database; }
-        let initial = { version: 1, accounts: {}, friendRequests: [], roomInvites: [], publishedWorlds: [], creatorProjects: [], worldReports: [] };
+        let initial = { version: 1, accounts: {}, friendRequests: [], roomInvites: [], publishedWorlds: [], creatorProjects: [], worldReports: [], adminAuditLog: [] };
         try { initial = await readDatabaseFile(filePath); } catch (error) { if (error.code !== "ENOENT") throw error; }
         await postgresPool.query("INSERT INTO quanta_state (id, version, data) VALUES (1, 1, $1::jsonb) ON CONFLICT (id) DO NOTHING", [JSON.stringify(initial)]);
         const seeded = await postgresPool.query("SELECT data FROM quanta_state WHERE id = 1");
@@ -1022,6 +1022,14 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         reports: { total: reports.length, open: reports.filter((item) => !item.status || item.status === "open").length, actioned: reports.filter((item) => item.status === "actioned").length, dismissed: reports.filter((item) => item.status === "dismissed").length }
       };
     },
+    async getAdminAuditLog(token) {
+      const { db, account } = await authenticatedAccount(token);
+      if (!adminNames.has(account.username.toLowerCase())) throw new AuthError("admin_required", 403);
+      return (Array.isArray(db.adminAuditLog) ? db.adminAuditLog : []).slice(-100).reverse().map((entry) => ({
+        id: entry.id, action: entry.action, actor: entry.actor, target: entry.target,
+        reason: entry.reason || "", createdAt: entry.createdAt
+      }));
+    },
     async getAdminAccounts(token) {
       const { db, account } = await authenticatedAccount(token);
       if (!adminNames.has(account.username.toLowerCase())) throw new AuthError("admin_required", 403);
@@ -1044,8 +1052,11 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
           const cleanReason = typeof reason === "string" ? reason.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 180) : "";
           if (!cleanReason) throw new AuthError("suspension_reason_required");
           const previousAt = target.suspendedAt, previousReason = target.suspensionReason;
-          target.suspendedAt = new Date(clock()).toISOString(); target.suspensionReason = cleanReason;
+          const audit = { id: randomUUID(), action: "suspend", actor: actor.username, target: target.username, reason: cleanReason, createdAt: new Date(clock()).toISOString() };
+          target.suspendedAt = audit.createdAt; target.suspensionReason = cleanReason;
+          db.adminAuditLog ||= []; db.adminAuditLog.push(audit); if (db.adminAuditLog.length > 500) db.adminAuditLog.splice(0, db.adminAuditLog.length - 500);
           try { await persist(); } catch (error) {
+            db.adminAuditLog.pop();
             if (previousAt === undefined) delete target.suspendedAt; else target.suspendedAt = previousAt;
             if (previousReason === undefined) delete target.suspensionReason; else target.suspensionReason = previousReason;
             throw error;
@@ -1055,8 +1066,11 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
           return { changed: true, suspended: true, sessionsRevoked };
         }
         const previousAt = target.suspendedAt, previousReason = target.suspensionReason;
+        const audit = { id: randomUUID(), action: "restore", actor: actor.username, target: target.username, reason: "", createdAt: new Date(clock()).toISOString() };
         delete target.suspendedAt; delete target.suspensionReason;
+        db.adminAuditLog ||= []; db.adminAuditLog.push(audit); if (db.adminAuditLog.length > 500) db.adminAuditLog.splice(0, db.adminAuditLog.length - 500);
         try { await persist(); } catch (error) {
+          db.adminAuditLog.pop();
           if (previousAt !== undefined) target.suspendedAt = previousAt;
           if (previousReason !== undefined) target.suspensionReason = previousReason;
           throw error;

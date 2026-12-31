@@ -19,6 +19,8 @@ export function createAdminPanel({getSession,getApiBase,requestApi}){
    [["ACCOUNTS",o.accounts.total],["NEW · 7 DAYS",o.accounts.createdLast7Days],["PUBLISHED WORLDS",o.worlds.total],["VISIBLE WORLDS",o.worlds.visible],["OPEN REPORTS",o.reports.open],["ONLINE PLAYERS",r.onlinePlayers],["ACTIVE ROOMS",r.activeRooms],["UPTIME · SEC",r.uptimeSeconds]].forEach(x=>grid.append(metric(...x)));
    content.append(grid,el("p","qadmin-muted","Admin: "+o.username+" · Node "+r.nodeVersion+" · "+new Date(o.generatedAt).toLocaleString()),el("h2","","Platform accounts"));
    const accountSection=el("div","qadmin-list");accountSection.id="qadmin-accounts";content.append(accountSection);await loadAccounts();
+   content.append(el("h2","","Admin activity log"));
+   const auditList=el("div","qadmin-list");auditList.id="qadmin-audit";content.append(auditList);await loadAudit();
    content.append(el("h2","","Community moderation"));
    const list=el("div","qadmin-list");list.id="qadmin-reports";content.append(list);await loadReports();
   }catch(e){content.replaceChildren(el("p","qadmin-error",e.message||"Admin access unavailable."))}
@@ -42,6 +44,19 @@ export function createAdminPanel({getSession,getApiBase,requestApi}){
     list.append(card);
    }
   }catch(e){list.replaceChildren(el("p","qadmin-error",e.message||"Could not load accounts."))}
+ }
+ async function loadAudit(){
+  const list=content.querySelector("#qadmin-audit");if(!list)return;list.replaceChildren(el("p","qadmin-muted","Loading admin activity…"));
+  try{
+   const data=await api("/api/admin/audit");list.replaceChildren();
+   if(!data.entries.length){list.append(el("p","qadmin-muted","No account moderation actions recorded."));return}
+   for(const entry of data.entries){
+    const card=el("article","qadmin-report");
+    card.append(el("span","qadmin-tag",String(entry.action).toUpperCase()),el("strong","",entry.target),el("p","qadmin-muted","By "+entry.actor+" · "+new Date(entry.createdAt).toLocaleString()));
+    if(entry.reason)card.append(el("p","","Reason: "+entry.reason));
+    list.append(card);
+   }
+  }catch(e){list.replaceChildren(el("p","qadmin-error",e.message||"Could not load admin activity."))}
  }
  async function loadReports(){
   const list=content.querySelector("#qadmin-reports");if(!list)return;list.replaceChildren(el("p","qadmin-muted","Loading reports…"));

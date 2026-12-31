@@ -49,3 +49,24 @@ test("admin suspension revokes sessions and restore permits a fresh login",async
  const restored=await store.login("RegularPilot","a-long-player-password-123");
  assert.equal(restored.username,"RegularPilot");
 });
+
+test("admin suspension and restoration create a protected persistent audit trail",async(t)=>{
+ const dir=await mkdtemp(join(tmpdir(),"quanta-admin-audit-"));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const filePath=join(dir,"accounts.json");
+ const store=createAuthStore({filePath,adminUsernames:"RootPilot"});
+ const admin=await store.register("RootPilot","a-long-admin-password-123");
+ const player=await store.register("RegularPilot","a-long-player-password-123");
+ const row=(await store.getAdminAccounts(admin.token)).find((item)=>item.username==="RegularPilot");
+ await store.setAdminAccountStatus(admin.token,row.id,"suspend","Repeated community rule violations");
+ await store.setAdminAccountStatus(admin.token,row.id,"restore");
+ const entries=await store.getAdminAuditLog(admin.token);
+ assert.equal(entries.length,2);
+ assert.deepEqual(entries.map((entry)=>entry.action),["restore","suspend"]);
+ assert.ok(entries.every((entry)=>entry.actor==="RootPilot"&&entry.target==="RegularPilot"));
+ assert.equal(entries[1].reason,"Repeated community rule violations");
+ assert.ok(entries.every((entry)=>!Object.hasOwn(entry,"passwordHash")&&!Object.hasOwn(entry,"salt")));
+ await assert.rejects(store.getAdminAuditLog(player.token),(e)=>e instanceof AuthError&&e.code==="admin_required"&&e.status===403);
+ const reloaded=createAuthStore({filePath,adminUsernames:"RootPilot"});
+ const fresh=await reloaded.login("RootPilot","a-long-admin-password-123");
+ assert.equal((await reloaded.getAdminAuditLog(fresh.token)).length,2);
+});
