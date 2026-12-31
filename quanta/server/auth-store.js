@@ -1064,6 +1064,27 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         return { changed: true, suspended: false, sessionsRevoked: 0 };
       });
     },
+    async revokeOtherSessions(token) {
+      const session = sessions.get(token);
+      const now = clock();
+      if (!session || session.expiresAt <= now) {
+        if (session) sessions.delete(token);
+        throw new AuthError("unauthorized", 401);
+      }
+      const db = await load();
+      const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
+      if (!account || account.suspendedAt) throw new AuthError("unauthorized", 401);
+      let revoked = 0;
+      for (const [activeToken, activeSession] of sessions) {
+        if (activeSession.expiresAt <= now) {
+          sessions.delete(activeToken);
+        } else if (activeToken !== token && activeSession.accountId === account.id) {
+          sessions.delete(activeToken);
+          revoked += 1;
+        }
+      }
+      return { revoked };
+    },
     async ready() { await load(); return true; },
     async close() { if (ownsDatabasePool) await postgresPool.end(); },
     logout(token) { sessions.delete(token); }

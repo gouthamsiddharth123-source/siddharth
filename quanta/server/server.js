@@ -223,6 +223,22 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           }
           sendJson(200, result); return;
         }
+        if (request.method === "POST" && request.url === "/api/account/sessions/revoke-others") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          const account = await authStore.getAccount(token);
+          if (!account) { sendJson(401, { error: "unauthorized" }); return; }
+          const result = await authStore.revokeOtherSessions(token);
+          for (const client of clients) {
+            if (client.accountId !== account.id || client.sessionToken === token) continue;
+            leaveRoom(client);
+            client.sessionToken = null;
+            client.accountId = null;
+            client.name = "Explorer";
+            send(client.socket, { type: "error", code: "session_signed_out" });
+            send(client.socket, { type: "left" });
+          }
+          sendJson(200, result); return;
+        }
         if (request.method === "POST" && request.url === "/api/logout") {
           if (token) {
             authStore.logout(token);

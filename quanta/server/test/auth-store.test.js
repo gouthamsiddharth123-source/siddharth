@@ -1003,3 +1003,21 @@ test("password changes verify the current password and revoke every active accou
   const replacement = await store.login("PasswordPilot", "a-long-replacement-password-456");
   assert.equal(replacement.username, "PasswordPilot");
 });
+
+
+test("accounts can revoke other sessions while keeping the current session active", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-revoke-sessions-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const first = await store.register("SessionOwner", "a-long-session-owner-password-123");
+  const second = await store.login("SessionOwner", "a-long-session-owner-password-123");
+  const unrelated = await store.register("OtherOwner", "a-long-other-owner-password-123");
+
+  assert.deepEqual(await store.revokeOtherSessions(first.token), { revoked: 1 });
+  assert.equal((await store.getAccount(first.token)).username, "SessionOwner");
+  assert.equal(await store.getAccount(second.token), null);
+  assert.equal((await store.getAccount(unrelated.token)).username, "OtherOwner");
+  await assert.rejects(store.revokeOtherSessions(second.token), (error) =>
+    error instanceof AuthError && error.code === "unauthorized" && error.status === 401
+  );
+});
