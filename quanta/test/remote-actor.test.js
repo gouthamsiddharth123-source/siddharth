@@ -43,7 +43,13 @@ test("remote actor collections reject non-arrays, self entries and duplicate IDs
     { id: "three", name: "Three", position }
   ];
   assert.deepEqual(normalizeRemoteActors(actors, "Guest", "self", 2).map((actor) => actor.id), ["one", "two"]);
-  assert.equal(normalizeRemoteActors(actors, "Guest", null, 99).length, 3);
+  assert.equal(normalizeRemoteActors(actors, "Guest", "self", 99).length, 3);
+  const crowded = Array.from({ length: 20 }, (_, index) => ({
+    id: "player_" + index,
+    name: "Player " + index,
+    position
+  }));
+  assert.equal(normalizeRemoteActors(crowded, "Guest", null, 99).length, 15);
 });
 
 test("remote display names are sanitized consistently when they change in a live room", () => {
