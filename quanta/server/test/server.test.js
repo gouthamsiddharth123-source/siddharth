@@ -4456,6 +4456,16 @@ test("admin audit HTTP endpoint enforces access, category filters and bounded pa
   assert.equal(invalidCategory.status, 400);
   assert.equal((await invalidCategory.json()).error, "invalid_audit_category");
 
+  for (const query of ["limit=abc", "limit=1.5", "limit=0", "offset=-1", "offset=1.25"]) {
+    const invalidPagination = await fetch(base + "/api/admin/audit?" + query, { headers });
+    assert.equal(invalidPagination.status, 400, query);
+    assert.equal((await invalidPagination.json()).error, "invalid_audit_pagination", query);
+  }
+
+  const capped = await fetch(base + "/api/admin/audit?limit=500&offset=0", { headers });
+  const cappedPage = await capped.json();
+  assert.equal(cappedPage.limit, 100);
+
   const defaults = await fetch(base + "/api/admin/audit", { headers });
   const defaultPage = await defaults.json();
   assert.equal(defaultPage.limit, 50);

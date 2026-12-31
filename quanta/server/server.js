@@ -318,8 +318,11 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           if (url.pathname !== "/api/admin/audit") { sendJson(404, { error: "not_found" }); return; }
           const rawLimit = url.searchParams.has("limit") ? Number(url.searchParams.get("limit")) : 50;
           const rawOffset = url.searchParams.has("offset") ? Number(url.searchParams.get("offset")) : 0;
-          const limit = Number.isFinite(rawLimit) ? Math.trunc(rawLimit) : 50;
-          const offset = Number.isFinite(rawOffset) ? Math.trunc(rawOffset) : 0;
+          if (!Number.isSafeInteger(rawLimit) || rawLimit < 1 || !Number.isSafeInteger(rawOffset) || rawOffset < 0) {
+            sendJson(400, { error: "invalid_audit_pagination" }); return;
+          }
+          const limit = rawLimit;
+          const offset = rawOffset;
           const category = url.searchParams.get("category") || "";
           if (category && !["account", "community"].includes(category)) {
             sendJson(400, { error: "invalid_audit_category" }); return;
