@@ -59,6 +59,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
   let database = null;
   let databaseLoadPromise = null;
   let writeQueue = Promise.resolve();
+  let roomSnapshotWrite = Promise.resolve();
   let accountMutationQueue = Promise.resolve();
   const pendingUsernames = new Set();
   const adminNames = new Set((Array.isArray(adminUsernames) ? adminUsernames : String(adminUsernames).split(","))
@@ -1217,6 +1218,29 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         }
       }
       return { revoked };
+    },
+    async loadRoomSnapshots() {
+      if (!postgresPool) return null;
+      await load();
+      await postgresPool.query("CREATE TABLE IF NOT EXISTS quanta_room_state (room_name text PRIMARY KEY, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())");
+      const result = await postgresPool.query("SELECT room_name, data FROM quanta_room_state ORDER BY room_name");
+      return result.rows.map((row) => [row.room_name, row.data]);
+    },
+    async saveRoomSnapshot(roomName, snapshot) {
+      if (!postgresPool) return false;
+      if (typeof roomName !== "string" || !/^[a-zA-Z0-9_-]{1,48}$/.test(roomName) ||
+          !snapshot || typeof snapshot !== "object" || Array.isArray(snapshot) ||
+          !Array.isArray(snapshot.objectives) || !Array.isArray(snapshot.buildBlocks)) {
+        throw new TypeError("invalid_room_snapshot");
+      }
+      await load();
+      const operation = roomSnapshotWrite.catch(() => {}).then(async () => {
+        await postgresPool.query("CREATE TABLE IF NOT EXISTS quanta_room_state (room_name text PRIMARY KEY, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())");
+        await postgresPool.query("INSERT INTO quanta_room_state (room_name, data, updated_at) VALUES ($1, $2::jsonb, now()) ON CONFLICT (room_name) DO UPDATE SET data = EXCLUDED.data, updated_at = now()", [roomName, JSON.stringify(snapshot)]);
+      });
+      roomSnapshotWrite = operation;
+      await operation;
+      return true;
     },
     async ready() { await load(); return true; },
     async healthCheck() {

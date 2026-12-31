@@ -66,6 +66,17 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       Number.isInteger(block.colour) && block.colour >= 0 && block.colour <= 4;
   }
   async function loadRoomState() {
+    const databaseSnapshots = await authStore.loadRoomSnapshots();
+    if (databaseSnapshots !== null) {
+      if (databaseSnapshots.length > MAX_PERSISTED_ROOMS) throw new Error("QUANTA room-state database exceeds the room limit");
+      for (const [roomName, state] of databaseSnapshots) {
+        if (!ROOM_ID_PATTERN.test(roomName) || !state || typeof state !== "object" || Array.isArray(state)) continue;
+        const objectives = Array.isArray(state.objectives) ? [...new Set(state.objectives.filter((key) => typeof key === "string" && OBJECTIVE_KEY_PATTERN.test(key)))].slice(0, MAX_OBJECTIVES_PER_ROOM) : [];
+        const buildBlocks = Array.isArray(state.buildBlocks) ? [...new Map(state.buildBlocks.filter(validSavedBlock).map((block) => [block.id, block])).values()].slice(0, 48) : [];
+        if (objectives.length || buildBlocks.length) persistedRoomData.set(roomName, { objectives, buildBlocks });
+      }
+      return;
+    }
     let raw;
     try {
       const details = await stat(roomDataFilePath);
@@ -116,8 +127,10 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       if (!previous && persistedRoomData.size >= MAX_PERSISTED_ROOMS) throw new Error("QUANTA persisted room limit reached");
       const next = { objectives: [...room.objectives], buildBlocks: [...room.buildBlocks.values()] };
       persistedRoomData.set(roomName, next);
-      try { await persistRoomState(); }
-      catch (error) {
+      try {
+        const storedInDatabase = await authStore.saveRoomSnapshot(roomName, next);
+        if (!storedInDatabase) await persistRoomState();
+      } catch (error) {
         if (previous) persistedRoomData.set(roomName, previous);
         else persistedRoomData.delete(roomName);
         throw error;
