@@ -46,7 +46,7 @@ function summarizePublishedWorldRevision(version, currentRevision) {
   };
 }
 
-export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", sessionTtlMs = SESSION_TTL_MS, maxSessions = 10000, maxDatabaseFileBytes = MAX_ACCOUNT_DATABASE_FILE_BYTES, clock = Date.now } = {}) {
+export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", sessionTtlMs = SESSION_TTL_MS, maxSessions = 10000, maxDatabaseFileBytes = MAX_ACCOUNT_DATABASE_FILE_BYTES, moderatorUsernames = process.env.QUANTA_MODERATOR_USERNAMES || "", clock = Date.now } = {}) {
   if (!Number.isSafeInteger(sessionTtlMs) || sessionTtlMs < 1) throw new RangeError("sessionTtlMs must be a positive safe integer");
   if (!Number.isSafeInteger(maxSessions) || maxSessions < 1) throw new RangeError("maxSessions must be a positive safe integer");
   if (!Number.isSafeInteger(maxDatabaseFileBytes) || maxDatabaseFileBytes < 1) throw new RangeError("maxDatabaseFileBytes must be a positive safe integer");
@@ -57,6 +57,13 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
   let writeQueue = Promise.resolve();
   let accountMutationQueue = Promise.resolve();
   const pendingUsernames = new Set();
+  const moderatorNames = new Set((Array.isArray(moderatorUsernames) ? moderatorUsernames : String(moderatorUsernames).split(","))
+    .filter((value) => typeof value === "string")
+    .map((value) => value.trim().toLowerCase())
+    .filter((value) => USERNAME_PATTERN.test(value)));
+  function requireModerator(account) {
+    if (!account || !moderatorNames.has(account.username.toLowerCase())) throw new AuthError("moderator_required", 403);
+  }
 
   function serializeAccountMutation(operation) {
     const result = accountMutationQueue.catch(() => {}).then(operation);
@@ -654,7 +661,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     async listPublishedWorlds() {
       const db = await load();
       if (!Array.isArray(db.publishedWorlds)) db.publishedWorlds = [];
-      return db.publishedWorlds.slice().sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 100).map((world) => ({
+      return db.publishedWorlds.filter((world) => !world?.hiddenAt).slice().sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 100).map((world) => ({
         id: world.id, name: world.name, description: world.description, ownerName: world.ownerName,
         genre: world.genre || "Other", objectCount: Array.isArray(world.objects) ? world.objects.length : 0, thumbnail: world.thumbnail || "", revision: Number.isInteger(world.revision) && world.revision > 0 ? world.revision : 1, publishedAt: world.publishedAt, updatedAt: world.updatedAt
       }));
@@ -742,7 +749,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (typeof worldId !== "string" || !/^[0-9a-f-]{36}$/i.test(worldId)) throw new AuthError("world_not_found", 404);
       const db = await load();
       const world = (db.publishedWorlds || []).find((item) => item.id === worldId);
-      if (!world) throw new AuthError("world_not_found", 404);
+      if (!world || world.hiddenAt) throw new AuthError("world_not_found", 404);
       return { id: world.id, name: world.name, description: world.description, ownerName: world.ownerName, genre: world.genre || "Other", objects: world.objects, thumbnail: world.thumbnail || "", atmosphere: normalizeAtmosphere(world.atmosphere), revision: Number.isInteger(world.revision) && world.revision > 0 ? world.revision : 1, publishedAt: world.publishedAt, updatedAt: world.updatedAt };
     },
     async publishWorld(token, project) {
@@ -826,6 +833,90 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       });
       return { id: report.id, worldId, worldName: world.name, status: "received", createdAt: report.createdAt };
     
+      });
+    },
+    async listModerationReports(token) {
+      const { db, account } = await authenticatedAccount(token);
+      requireModerator(account);
+      const users = new Map(Object.values(db.accounts).map((item) => [item.id, item.username]));
+      const worlds = new Map((db.publishedWorlds || []).map((world) => [world.id, world]));
+      return (db.worldReports || [])
+        .filter((report) => report && typeof report.id === "string" && typeof report.worldId === "string")
+        .slice()
+        .sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0))
+        .slice(0, 200)
+        .map((report) => {
+          const world = worlds.get(report.worldId);
+          return {
+            id: report.id,
+            worldId: report.worldId,
+            worldName: report.worldName || world?.name || "Unknown world",
+            reporterName: users.get(report.reporterId) || "Unknown user",
+            reason: report.reason,
+            note: report.note || "",
+            createdAt: report.createdAt,
+            status: report.status || "open",
+            action: report.action || null,
+            reviewedAt: report.reviewedAt || null,
+            reviewedBy: report.reviewedBy || null,
+            worldHidden: !!world?.hiddenAt
+          };
+        });
+    },
+    async moderateWorldReport(token, reportId, action) {
+      return serializeAccountMutation(async () => {
+        const { db, account } = await authenticatedAccount(token);
+        requireModerator(account);
+        if (typeof reportId !== "string" || !/^[0-9a-f-]{36}$/i.test(reportId)) throw new AuthError("world_report_not_found", 404);
+        const allowedActions = new Set(["dismiss", "hide_world", "restore_world", "reopen"]);
+        if (!allowedActions.has(action)) throw new AuthError("invalid_moderation_action");
+        const reports = Array.isArray(db.worldReports) ? db.worldReports : [];
+        const reportIndex = reports.findIndex((item) => item?.id === reportId);
+        if (reportIndex < 0) throw new AuthError("world_report_not_found", 404);
+        const report = reports[reportIndex];
+        const world = (db.publishedWorlds || []).find((item) => item?.id === report.worldId);
+        if ((action === "hide_world" || action === "restore_world") && !world) throw new AuthError("world_not_found", 404);
+        if (action === "restore_world" && !world.hiddenAt) throw new AuthError("world_not_hidden", 409);
+
+        const previousReport = JSON.parse(JSON.stringify(report));
+        const previousHiddenAt = world?.hiddenAt;
+        const previousHiddenBy = world?.hiddenBy;
+        const now = new Date(clock()).toISOString();
+        if (action === "hide_world") {
+          world.hiddenAt = now;
+          world.hiddenBy = account.username;
+          report.status = "actioned";
+        } else if (action === "restore_world") {
+          delete world.hiddenAt;
+          delete world.hiddenBy;
+          report.status = "actioned";
+        } else if (action === "dismiss") {
+          report.status = "dismissed";
+        } else {
+          report.status = "open";
+        }
+        report.action = action;
+        report.reviewedAt = now;
+        report.reviewedBy = account.username;
+
+        await persistWithRollback(() => {
+          db.worldReports[reportIndex] = previousReport;
+          if (world) {
+            if (previousHiddenAt === undefined) delete world.hiddenAt;
+            else world.hiddenAt = previousHiddenAt;
+            if (previousHiddenBy === undefined) delete world.hiddenBy;
+            else world.hiddenBy = previousHiddenBy;
+          }
+        });
+        return {
+          id: report.id,
+          worldId: report.worldId,
+          status: report.status,
+          action: report.action,
+          reviewedAt: report.reviewedAt,
+          reviewedBy: report.reviewedBy,
+          worldHidden: !!world?.hiddenAt
+        };
       });
     },
     async unpublishWorld(token, worldId) {
