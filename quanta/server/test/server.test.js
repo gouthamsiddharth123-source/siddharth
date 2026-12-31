@@ -1963,6 +1963,107 @@ test("community world reports are authenticated, validated, private, and persist
 });
 
  
+
+test("community moderation is allowlisted, reviews reports, and hides or restores public worlds", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-moderation-"));
+  const authFilePath = join(directory, "accounts.json");
+  const service = createMultiplayerServer({ authFilePath, moderatorUsernames: "WorldMod" });
+  const address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const base = "http://127.0.0.1:" + address.port;
+  const register = async (username) => {
+    const response = await fetch(base + "/api/register", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, password: "a-long-password-12345" })
+    });
+    assert.equal(response.status, 201);
+    return response.json();
+  };
+  const owner = await register("ModerationOwner");
+  const reporter = await register("ModerationReporter");
+  const moderator = await register("WorldMod");
+  const publish = await fetch(base + "/api/worlds", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + owner.token },
+    body: JSON.stringify({ project: { name: "Review Garden", description: "A moderation test world", genre: "Adventure", objects: [] } })
+  });
+  assert.equal(publish.status, 201);
+  const world = (await publish.json()).world;
+  const submitted = await fetch(base + "/api/worlds/" + world.id + "/report", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + reporter.token },
+    body: JSON.stringify({ reason: "misleading", note: "Please review this public description." })
+  });
+  assert.equal(submitted.status, 201);
+  const reportId = (await submitted.json()).report.id;
+
+  const anonymous = await fetch(base + "/api/moderation/reports");
+  assert.equal(anonymous.status, 401);
+  const reporterAccess = await fetch(base + "/api/moderation/reports", {
+    headers: { authorization: "Bearer " + reporter.token }
+  });
+  assert.equal(reporterAccess.status, 403);
+  assert.equal((await reporterAccess.json()).error, "moderator_required");
+
+  const listed = await fetch(base + "/api/moderation/reports", {
+    headers: { authorization: "Bearer " + moderator.token }
+  });
+  assert.equal(listed.status, 200);
+  const reports = (await listed.json()).reports;
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].id, reportId);
+  assert.equal(reports[0].worldName, "Review Garden");
+  assert.equal(reports[0].reporterName, "ModerationReporter");
+  assert.equal(reports[0].status, "open");
+  assert.equal(reports[0].worldHidden, false);
+
+  const invalidAction = await fetch(base + "/api/moderation/reports", {
+    method: "PUT", headers: { "content-type": "application/json", authorization: "Bearer " + moderator.token },
+    body: JSON.stringify({ reportId, action: "delete-account" })
+  });
+  assert.equal(invalidAction.status, 400);
+  assert.equal((await invalidAction.json()).error, "invalid_moderation_action");
+
+  const dismissed = await fetch(base + "/api/moderation/reports", {
+    method: "PUT", headers: { "content-type": "application/json", authorization: "Bearer " + moderator.token },
+    body: JSON.stringify({ reportId, action: "dismiss" })
+  });
+  assert.equal(dismissed.status, 200);
+  assert.equal((await dismissed.json()).report.status, "dismissed");
+
+  const reopened = await fetch(base + "/api/moderation/reports", {
+    method: "PUT", headers: { "content-type": "application/json", authorization: "Bearer " + moderator.token },
+    body: JSON.stringify({ reportId, action: "reopen" })
+  });
+  assert.equal(reopened.status, 200);
+  assert.equal((await reopened.json()).report.status, "open");
+
+  const hidden = await fetch(base + "/api/moderation/reports", {
+    method: "PUT", headers: { "content-type": "application/json", authorization: "Bearer " + moderator.token },
+    body: JSON.stringify({ reportId, action: "hide_world" })
+  });
+  assert.equal(hidden.status, 200);
+  assert.equal((await hidden.json()).report.worldHidden, true);
+  const catalogWhileHidden = await fetch(base + "/api/worlds");
+  assert.equal((await catalogWhileHidden.json()).worlds.some((item) => item.id === world.id), false);
+  const hiddenDetail = await fetch(base + "/api/worlds/" + world.id);
+  assert.equal(hiddenDetail.status, 404);
+
+  const restored = await fetch(base + "/api/moderation/reports", {
+    method: "PUT", headers: { "content-type": "application/json", authorization: "Bearer " + moderator.token },
+    body: JSON.stringify({ reportId, action: "restore_world" })
+  });
+  assert.equal(restored.status, 200);
+  assert.equal((await restored.json()).report.worldHidden, false);
+  const catalogAfterRestore = await fetch(base + "/api/worlds");
+  assert.equal((await catalogAfterRestore.json()).worlds.some((item) => item.id === world.id), true);
+
+  const database = JSON.parse(await readFile(authFilePath, "utf8"));
+  assert.equal(database.worldReports[0].status, "actioned");
+  assert.equal(database.worldReports[0].action, "restore_world");
+  assert.equal(database.publishedWorlds[0].hiddenAt, undefined);
+  assert.equal(database.worldReports[0].reviewedBy, "WorldMod");
+});
+
+
 test("HTTP API rejects JSON primitives and arrays as malformed request bodies", async (t) => {
   const service = createMultiplayerServer();
   const address = await service.listen();
