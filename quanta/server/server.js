@@ -316,6 +316,9 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
           const url = new URL(request.url, "http://quanta.local");
           if (url.pathname !== "/api/admin/audit") { sendJson(404, { error: "not_found" }); return; }
+          if (["limit", "offset", "category"].some((key) => url.searchParams.getAll(key).length > 1)) {
+            sendJson(400, { error: "duplicate_audit_parameter" }); return;
+          }
           const rawLimit = url.searchParams.has("limit") ? Number(url.searchParams.get("limit")) : 50;
           const rawOffset = url.searchParams.has("offset") ? Number(url.searchParams.get("offset")) : 0;
           if (!Number.isSafeInteger(rawLimit) || rawLimit < 1 || !Number.isSafeInteger(rawOffset) || rawOffset < 0) {
@@ -333,6 +336,9 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
           const url = new URL(request.url, "http://quanta.local");
           if (url.pathname !== "/api/admin/accounts") { sendJson(404, { error: "not_found" }); return; }
+          if (["limit", "offset", "q"].some((key) => url.searchParams.getAll(key).length > 1)) {
+            sendJson(400, { error: "duplicate_account_parameter" }); return;
+          }
           const limitParam = url.searchParams.get("limit");
           const offsetParam = url.searchParams.get("offset");
           const rawLimit = limitParam === null ? 50 : Number(limitParam);

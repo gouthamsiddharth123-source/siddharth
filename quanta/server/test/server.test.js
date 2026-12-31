@@ -4489,6 +4489,18 @@ test("admin audit HTTP endpoint enforces access, category filters and bounded pa
   assert.equal(defaultPage.offset, 0);
   assert.equal(defaultPage.total, 3);
 
+  for (const query of ["limit=1&limit=2", "offset=0&offset=1", "category=account&category=community"]) {
+    const duplicate = await fetch(base + "/api/admin/audit?" + query, { headers });
+    assert.equal(duplicate.status, 400, query);
+    assert.equal((await duplicate.json()).error, "duplicate_audit_parameter", query);
+  }
+  const duplicateAccountLimit = await fetch(base + "/api/admin/accounts?limit=10&limit=20", { headers });
+  assert.equal(duplicateAccountLimit.status, 400);
+  assert.equal((await duplicateAccountLimit.json()).error, "duplicate_account_parameter");
+  const duplicateAccountSearch = await fetch(base + "/api/admin/accounts?q=Audit&q=Player", { headers });
+  assert.equal(duplicateAccountSearch.status, 400);
+  assert.equal((await duplicateAccountSearch.json()).error, "duplicate_account_parameter");
+
   const malformedPath = await fetch(base + "/api/admin/audit-extra", { headers });
   assert.equal(malformedPath.status, 404);
   assert.equal(JSON.stringify(defaultPage).includes(adminToken), false);
