@@ -46,7 +46,7 @@ function summarizePublishedWorldRevision(version, currentRevision) {
   };
 }
 
-export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", sessionTtlMs = SESSION_TTL_MS, maxSessions = 10000, maxDatabaseFileBytes = MAX_ACCOUNT_DATABASE_FILE_BYTES, moderatorUsernames = process.env.QUANTA_MODERATOR_USERNAMES || "", clock = Date.now } = {}) {
+export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", sessionTtlMs = SESSION_TTL_MS, maxSessions = 10000, maxDatabaseFileBytes = MAX_ACCOUNT_DATABASE_FILE_BYTES, moderatorUsernames = process.env.QUANTA_MODERATOR_USERNAMES || "", adminUsernames = process.env.QUANTA_ADMIN_USERNAMES || "", clock = Date.now } = {}) {
   if (!Number.isSafeInteger(sessionTtlMs) || sessionTtlMs < 1) throw new RangeError("sessionTtlMs must be a positive safe integer");
   if (!Number.isSafeInteger(maxSessions) || maxSessions < 1) throw new RangeError("maxSessions must be a positive safe integer");
   if (!Number.isSafeInteger(maxDatabaseFileBytes) || maxDatabaseFileBytes < 1) throw new RangeError("maxDatabaseFileBytes must be a positive safe integer");
@@ -57,7 +57,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
   let writeQueue = Promise.resolve();
   let accountMutationQueue = Promise.resolve();
   const pendingUsernames = new Set();
-  const moderatorNames = new Set((Array.isArray(moderatorUsernames) ? moderatorUsernames : String(moderatorUsernames).split(","))
+  const adminNames = new Set((Array.isArray(adminUsernames) ? adminUsernames : String(adminUsernames).split(","))\n    .filter((value) => typeof value === "string")\n    .map((value) => value.trim().toLowerCase())\n    .filter((value) => USERNAME_PATTERN.test(value)));\n  const moderatorNames = new Set((Array.isArray(moderatorUsernames) ? moderatorUsernames : String(moderatorUsernames).split(","))
     .filter((value) => typeof value === "string")
     .map((value) => value.trim().toLowerCase())
     .filter((value) => USERNAME_PATTERN.test(value)));

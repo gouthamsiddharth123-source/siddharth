@@ -10,7 +10,7 @@ services:
       QUANTA_DATA_FILE: /data/accounts.json
       QUANTA_ROOM_DATA_FILE: /data/rooms.json
       ALLOWED_ORIGINS: ${PUBLIC_ORIGIN:-http://localhost:8080}
-      QUANTA_MODERATOR_USERNAMES: ${QUANTA_MODERATOR_USERNAMES:-}
+      QUANTA_MODERATOR_USERNAMES: ${QUANTA_MODERATOR_USERNAMES:-}\n      QUANTA_ADMIN_USERNAMES: ${QUANTA_ADMIN_USERNAMES:-}
     volumes:
       - quanta-data:/data
     expose:

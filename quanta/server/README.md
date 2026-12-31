@@ -139,3 +139,8 @@ Nginx listens on HTTP inside the stack. Put a TLS reverse proxy or managed HTTPS
 ## Account password security
 
 Signed-in users can change their password with `POST /api/account/password`, sending `currentPassword` and `newPassword`. The server verifies the current password, enforces the same 12–128 character password bounds used at registration, re-hashes the replacement with a fresh random salt, and revokes every active session for that account. Connected multiplayer clients for that account are signed out immediately. Users must sign in again with the new password. This does not replace email-based recovery or multi-factor authentication.
+
+
+## Admin dashboard and access control
+
+Set `QUANTA_ADMIN_USERNAMES` to a comma-separated allowlist of existing usernames. The server checks this allowlist on every `GET /api/admin/overview` request. Other signed-in accounts receive `403 admin_required`. The dashboard displays aggregate account, published-world, report and runtime counts only; it does not expose password hashes, session tokens or private account details. The moderation queue remains separately protected by `QUANTA_MODERATOR_USERNAMES`; configure both allowlists for admins who should also review reports. Keep both settings in the hosting provider's environment/secret configuration, never in browser code.
