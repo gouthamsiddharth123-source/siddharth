@@ -18,8 +18,9 @@ export function normalizeRemoteActors(actors, fallbackName = "Guest", selfId = n
   if (!Array.isArray(actors) || !Number.isInteger(limit) || limit < 0) return [];
   const seen = new Set();
   const normalized = [];
+  const boundedLimit = Math.min(limit, 15);
   for (const actor of actors) {
-    if (normalized.length >= limit) break;
+    if (normalized.length >= boundedLimit) break;
     const safeActor = normalizeRemoteActor(actor, fallbackName);
     if (!safeActor || safeActor.id === selfId || seen.has(safeActor.id)) continue;
     seen.add(safeActor.id);
