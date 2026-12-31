@@ -454,6 +454,8 @@ const usernameLabel=document.createElement('label');usernameLabel.textContent='U
 const usernameInput=document.createElement('input');usernameInput.type='text';usernameInput.maxLength=20;usernameInput.autocomplete='username';usernameInput.value=accountSession?.username||'';usernameInput.setAttribute('aria-label','QUANTA account username');usernameInput.style.cssText=apiInput.style.cssText;usernameLabel.appendChild(usernameInput);
 const passwordLabel=document.createElement('label');passwordLabel.textContent='PASSWORD · 12–128 CHARACTERS';passwordLabel.style.cssText='display:block;color:#9fc4d8;font-size:9px;font-weight:800;margin:8px 0 3px';
 const passwordInput=document.createElement('input');passwordInput.type='password';passwordInput.maxLength=128;passwordInput.autocomplete='current-password';passwordInput.setAttribute('aria-label','QUANTA account password');passwordInput.style.cssText=apiInput.style.cssText;passwordLabel.appendChild(passwordInput);
+const newPasswordLabel=document.createElement('label');newPasswordLabel.textContent='NEW PASSWORD · 12–128 CHARACTERS';newPasswordLabel.style.cssText='display:block;color:#9fc4d8;font-size:9px;font-weight:800;margin:8px 0 3px';
+const newPasswordInput=document.createElement('input');newPasswordInput.type='password';newPasswordInput.maxLength=128;newPasswordInput.autocomplete='new-password';newPasswordInput.setAttribute('aria-label','QUANTA new password');newPasswordInput.style.cssText=apiInput.style.cssText;newPasswordLabel.appendChild(newPasswordInput);
 const accountStatus=document.createElement('div');accountStatus.setAttribute('role','status');cloudAccountStatus=accountStatus;accountStatus.style.cssText='margin:8px 0;color:#a9c9d9;font-size:10px;line-height:1.45';accountStatus.textContent=accountSession?(accountSessionVerified?'SIGNED IN · '+accountSession.username:'Session found · checking account…'):'SIGNED OUT · Local avatar saves still work.';
 const accountActions=document.createElement('div');accountActions.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px';
 const accountButton=(label,color)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:9px 6px;border:1px solid #79dfff66;border-radius:9px;background:'+color+';color:#effaff;font:800 10px system-ui';accountActions.appendChild(b);return b};
@@ -462,6 +464,17 @@ const cloudActions=document.createElement('div');cloudActions.style.cssText='dis
 const syncCloudButton=document.createElement('button');syncCloudButton.type='button';syncCloudButton.textContent='↑ SYNC AVATAR';syncCloudButton.style.cssText='padding:9px 6px;border:1px solid #8cdbb566;border-radius:9px;background:#123d38;color:#b9ffdf;font:800 10px system-ui';
 const logoutAccountButton=document.createElement('button');logoutAccountButton.type='button';logoutAccountButton.textContent='SIGN OUT';logoutAccountButton.style.cssText='padding:9px 6px;border:1px solid #ffffff33;border-radius:9px;background:#273342;color:#e7f1f7;font:800 10px system-ui';
 cloudActions.append(syncCloudButton,logoutAccountButton);
+const changePasswordButton=document.createElement('button');changePasswordButton.type='button';changePasswordButton.textContent='UPDATE PASSWORD';changePasswordButton.style.cssText='width:100%;margin-top:7px;padding:9px 6px;border:1px solid #e6bb6b77;border-radius:9px;background:#49371c;color:#ffe7b0;font:800 10px system-ui';
+changePasswordButton.addEventListener('click',async()=>{
+ if(!accountSession){accountStatus.textContent='Sign in before changing your password.';return}
+ const currentPassword=passwordInput.value,newPassword=newPasswordInput.value;
+ if(!currentPassword||newPassword.length<12||newPassword.length>128){accountStatus.textContent='Enter your current password and a new password of 12–128 characters.';return}
+ changePasswordButton.disabled=true;accountStatus.textContent='Updating password…';
+ try{const base=accountBase();await accountApiRequest('/api/account/password',{base,token:accountSession.token,method:'POST',body:{currentPassword,newPassword}});clearAccountSession();passwordInput.value='';newPasswordInput.value='';accountStatus.textContent='Password updated. All sessions were signed out; sign in again with your new password.'}
+ catch(error){accountStatus.textContent=error.message;if(error.message.includes('expired')||error.message.includes('Sign in again'))clearAccountSession()}
+ finally{changePasswordButton.disabled=false}
+});
+cloudActions.after(changePasswordButton);
 const revokeSessionsButton=document.createElement('button');revokeSessionsButton.type='button';revokeSessionsButton.textContent='🔒 SIGN OUT OTHER DEVICES';revokeSessionsButton.style.cssText='width:100%;margin-top:7px;padding:9px 6px;border:1px solid #e6bb6b77;border-radius:9px;background:#49371c;color:#ffe7b0;font:800 10px system-ui';revokeSessionsButton.addEventListener('click',async()=>{
  if(!accountSession){accountStatus.textContent='Sign in before managing sessions.';return}
  if(!window.confirm('Sign out this account on all other devices? This device will stay signed in.'))return;
