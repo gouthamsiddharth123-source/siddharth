@@ -1051,12 +1051,12 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         if (action === "suspend") {
           const cleanReason = typeof reason === "string" ? reason.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 180) : "";
           if (!cleanReason) throw new AuthError("suspension_reason_required");
-          const previousAt = target.suspendedAt, previousReason = target.suspensionReason;
+          const previousAt = target.suspendedAt, previousReason = target.suspensionReason, previousAuditLog = [...(db.adminAuditLog || [])];
           const audit = { id: randomUUID(), action: "suspend", actor: actor.username, target: target.username, reason: cleanReason, createdAt: new Date(clock()).toISOString() };
           target.suspendedAt = audit.createdAt; target.suspensionReason = cleanReason;
           db.adminAuditLog ||= []; db.adminAuditLog.push(audit); if (db.adminAuditLog.length > 500) db.adminAuditLog.splice(0, db.adminAuditLog.length - 500);
           try { await persist(); } catch (error) {
-            db.adminAuditLog.pop();
+            db.adminAuditLog = previousAuditLog;
             if (previousAt === undefined) delete target.suspendedAt; else target.suspendedAt = previousAt;
             if (previousReason === undefined) delete target.suspensionReason; else target.suspensionReason = previousReason;
             throw error;
@@ -1065,12 +1065,12 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
           for (const [sessionToken, activeSession] of sessions) if (activeSession.accountId === target.id) { sessions.delete(sessionToken); sessionsRevoked += 1; }
           return { changed: true, suspended: true, sessionsRevoked };
         }
-        const previousAt = target.suspendedAt, previousReason = target.suspensionReason;
+        const previousAt = target.suspendedAt, previousReason = target.suspensionReason, previousAuditLog = [...(db.adminAuditLog || [])];
         const audit = { id: randomUUID(), action: "restore", actor: actor.username, target: target.username, reason: "", createdAt: new Date(clock()).toISOString() };
         delete target.suspendedAt; delete target.suspensionReason;
         db.adminAuditLog ||= []; db.adminAuditLog.push(audit); if (db.adminAuditLog.length > 500) db.adminAuditLog.splice(0, db.adminAuditLog.length - 500);
         try { await persist(); } catch (error) {
-          db.adminAuditLog.pop();
+          db.adminAuditLog = previousAuditLog;
           if (previousAt !== undefined) target.suspendedAt = previousAt;
           if (previousReason !== undefined) target.suspensionReason = previousReason;
           throw error;
