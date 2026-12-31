@@ -4306,3 +4306,60 @@ test("admin account directory API enforces access and returns bounded searchable
   const malformedPath = await fetch(base + "/api/admin/accounts-extra", { headers });
   assert.equal(malformedPath.status, 404);
 });
+
+
+test("PostgreSQL-backed Build Lab room snapshots survive a multiplayer server restart", async (t) => {
+  let accountState = null;
+  const roomRows = new Map();
+  const databasePool = {
+    async query(sql, values = []) {
+      if (sql.startsWith("CREATE TABLE")) return { rows: [] };
+      if (sql.startsWith("SELECT data FROM quanta_state")) return { rows: accountState ? [{ data: accountState }] : [] };
+      if (sql.startsWith("INSERT INTO quanta_state (id, version, data)")) {
+        if (!accountState) accountState = JSON.parse(values[0]);
+        return { rows: [] };
+      }
+      if (sql.startsWith("INSERT INTO quanta_state (id, version, data, updated_at)")) {
+        accountState = JSON.parse(values[0]);
+        return { rows: [] };
+      }
+      if (sql.startsWith("SELECT room_name, data FROM quanta_room_state")) {
+        return { rows: [...roomRows].sort(([a], [b]) => a.localeCompare(b)).map(([room_name, data]) => ({ room_name, data })) };
+      }
+      if (sql.startsWith("INSERT INTO quanta_room_state")) {
+        roomRows.set(values[0], JSON.parse(values[1]));
+        return { rows: [] };
+      }
+      if (sql === "SELECT 1") return { rows: [{ "?column?": 1 }] };
+      throw new Error("Unexpected SQL in multiplayer PostgreSQL integration test: " + sql);
+    }
+  };
+  const directory = await mkdtemp(join(tmpdir(), "quanta-postgres-room-restart-"));
+  const roomDataFilePath = join(directory, "rooms.json");
+  let service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json"), roomDataFilePath, databasePool });
+  let address = await service.listen();
+  let socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "postgres-restart-w7", name: "Database Builder" }));
+  await joined;
+
+  const block = { id: "block_pgrestore1", x: 4, y: 0.45, z: -3, shape: 1, colour: 3 };
+  const placed = waitForMessage(socket, (message) => message.type === "build-block-placed");
+  socket.send(JSON.stringify({ type: "build", action: "place", block }));
+  await placed;
+  assert.deepEqual(roomRows.get("postgres-restart-w7"), { objectives: [], buildBlocks: [block] });
+  await assert.rejects(stat(roomDataFilePath), { code: "ENOENT" });
+  socket.close();
+  await service.close();
+
+  service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json"), roomDataFilePath, databasePool });
+  address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const restored = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "postgres-restart-w7", name: "Returning Builder" }));
+  const welcome = await restored;
+  assert.deepEqual(welcome.buildBlocks, [block]);
+  assert.equal(welcome.players.length, 1);
+});
