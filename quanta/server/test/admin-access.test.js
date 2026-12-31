@@ -31,3 +31,21 @@ test("admin account listing is allowlist-protected and omits private credentials
  assert.ok(rows.every((row)=>!Object.hasOwn(row,"passwordHash")&&!Object.hasOwn(row,"salt")));
  await assert.rejects(store.getAdminAccounts(player.token),(e)=>e instanceof AuthError&&e.code==="admin_required"&&e.status===403);
 });
+
+test("admin suspension revokes sessions and restore permits a fresh login",async(t)=>{
+ const dir=await mkdtemp(join(tmpdir(),"quanta-admin-suspend-"));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const store=createAuthStore({filePath:join(dir,"accounts.json"),adminUsernames:"RootPilot"});
+ const admin=await store.register("RootPilot","a-long-admin-password-123");
+ const player=await store.register("RegularPilot","a-long-player-password-123");
+ const row=(await store.getAdminAccounts(admin.token)).find((item)=>item.username==="RegularPilot");
+ await assert.rejects(store.setAdminAccountStatus(player.token,row.id,"suspend","not allowed"),(e)=>e.code==="admin_required");
+ await assert.rejects(store.setAdminAccountStatus(admin.token,row.id,"suspend",""),(e)=>e.code==="suspension_reason_required");
+ const result=await store.setAdminAccountStatus(admin.token,row.id,"suspend","Community rules review");
+ assert.equal(result.suspended,true);assert.equal(result.sessionsRevoked,1);
+ assert.equal(await store.getAccount(player.token),null);
+ await assert.rejects(store.login("RegularPilot","a-long-player-password-123"),(e)=>e.code==="account_suspended"&&e.status===403);
+ await assert.rejects(store.setAdminAccountStatus(admin.token,admin.id,"suspend","self"),(e)=>e.code==="protected_admin_account");
+ await store.setAdminAccountStatus(admin.token,row.id,"restore");
+ const restored=await store.login("RegularPilot","a-long-player-password-123");
+ assert.equal(restored.username,"RegularPilot");
+});

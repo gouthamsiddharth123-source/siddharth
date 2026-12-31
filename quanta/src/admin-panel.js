@@ -31,6 +31,14 @@ export function createAdminPanel({getSession,getApiBase,requestApi}){
    for(const account of data.accounts){
     const card=el("article","qadmin-report");
     card.append(el("strong","",account.username),el("p","qadmin-muted","Created: "+(account.createdAt?new Date(account.createdAt).toLocaleString():"Unknown")+" · Profile: "+(account.hasProfile?"Saved":"Not set")));
+    if(account.suspendedAt)card.append(el("p","qadmin-error","Suspended: "+account.suspensionReason));
+    if(!account.isAdmin){
+     const action=el("button","",account.suspendedAt?"RESTORE ACCOUNT":"SUSPEND ACCOUNT");
+     action.onclick=async()=>{let reason="";if(!account.suspendedAt){reason=prompt("Reason for suspension (required):")||"";if(!reason.trim())return}
+      action.disabled=true;try{await api("/api/admin/accounts/status",{method:"PUT",body:{accountId:account.id,action:account.suspendedAt?"restore":"suspend",reason}});await loadAccounts()}
+      catch(e){action.disabled=false;alert(e.message||"Account action failed.")}
+     };card.append(action);
+    }else card.append(el("span","qadmin-tag","PROTECTED ADMIN"));
     list.append(card);
    }
   }catch(e){list.replaceChildren(el("p","qadmin-error",e.message||"Could not load accounts."))}

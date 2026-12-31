@@ -266,7 +266,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     }
     const db = await load();
     const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
-    if (!account) throw new AuthError("unauthorized", 401);
+    if (!account || account.suspendedAt) throw new AuthError("unauthorized", 401);
     return { db, account };
   }
 
@@ -388,6 +388,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const expected = Buffer.from(account.passwordHash, "hex");
       const actual = Buffer.from(await scrypt(password, Buffer.from(account.salt, "hex"), 64));
       if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) throw new AuthError("invalid_credentials", 401);
+      if (account.suspendedAt) throw new AuthError("account_suspended", 403);
       return issueSession(account, clock());
     },
     async getAccount(token) {
@@ -396,14 +397,14 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (session.expiresAt <= clock()) { sessions.delete(token); return null; }
       const db = await load();
       const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
-      return account ? { id: account.id, username: account.username } : null;
+      return account && !account.suspendedAt ? { id: account.id, username: account.username } : null;
     },
     async getProfile(token) {
       const session = sessions.get(token);
       if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); return null; }
       const db = await load();
       const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
-      return account ? account.profile : null;
+      return account && !account.suspendedAt ? account.profile : null;
     },
     async saveProfile(token, profile) {
       return serializeAccountMutation(async () => {
@@ -1026,8 +1027,42 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (!adminNames.has(account.username.toLowerCase())) throw new AuthError("admin_required", 403);
       return Object.values(db.accounts).map((item) => ({
         id: item.id, username: item.username, createdAt: item.createdAt || null,
-        hasProfile: !!item.profile, profileUpdatedAt: item.profileUpdatedAt || null
+        hasProfile: !!item.profile, profileUpdatedAt: item.profileUpdatedAt || null,
+        suspendedAt: item.suspendedAt || null, suspensionReason: item.suspensionReason || null,
+        isAdmin: adminNames.has(item.username.toLowerCase())
       })).sort((a, b) => a.username.localeCompare(b.username));
+    },
+    async setAdminAccountStatus(token, accountId, action, reason = "") {
+      return serializeAccountMutation(async () => {
+        const { db, account: actor } = await authenticatedAccount(token);
+        if (!adminNames.has(actor.username.toLowerCase())) throw new AuthError("admin_required", 403);
+        if (typeof accountId !== "string" || !/^[0-9a-f-]{36}$/i.test(accountId) || !["suspend", "restore"].includes(action)) throw new AuthError("invalid_account_action");
+        const target = Object.values(db.accounts).find((item) => item.id === accountId);
+        if (!target) throw new AuthError("account_not_found", 404);
+        if (adminNames.has(target.username.toLowerCase())) throw new AuthError("protected_admin_account", 403);
+        if (action === "suspend") {
+          const cleanReason = typeof reason === "string" ? reason.replace(/[\\u0000-\\u001f\\u007f]/g, "").trim().slice(0, 180) : "";
+          if (!cleanReason) throw new AuthError("suspension_reason_required");
+          const previousAt = target.suspendedAt, previousReason = target.suspensionReason;
+          target.suspendedAt = new Date(clock()).toISOString(); target.suspensionReason = cleanReason;
+          try { await persist(); } catch (error) {
+            if (previousAt === undefined) delete target.suspendedAt; else target.suspendedAt = previousAt;
+            if (previousReason === undefined) delete target.suspensionReason; else target.suspensionReason = previousReason;
+            throw error;
+          }
+          let sessionsRevoked = 0;
+          for (const [sessionToken, activeSession] of sessions) if (activeSession.accountId === target.id) { sessions.delete(sessionToken); sessionsRevoked += 1; }
+          return { changed: true, suspended: true, sessionsRevoked };
+        }
+        const previousAt = target.suspendedAt, previousReason = target.suspensionReason;
+        delete target.suspendedAt; delete target.suspensionReason;
+        try { await persist(); } catch (error) {
+          if (previousAt !== undefined) target.suspendedAt = previousAt;
+          if (previousReason !== undefined) target.suspensionReason = previousReason;
+          throw error;
+        }
+        return { changed: true, suspended: false, sessionsRevoked: 0 };
+      });
     },
     async ready() { await load(); return true; },
     async close() { if (ownsDatabasePool) await postgresPool.end(); },
