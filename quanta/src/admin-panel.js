@@ -29,20 +29,30 @@ export function createAdminPanel({getSession,getApiBase,requestApi}){
   const list=content.querySelector("#qadmin-accounts");if(!list)return;list.replaceChildren(el("p","qadmin-muted","Loading accounts…"));
   try{
    const data=await api("/api/admin/accounts");list.replaceChildren();
-   if(!data.accounts.length){list.append(el("p","qadmin-muted","No accounts yet."));return}
-   for(const account of data.accounts){
-    const card=el("article","qadmin-report");
-    card.append(el("strong","",account.username),el("p","qadmin-muted","Created: "+(account.createdAt?new Date(account.createdAt).toLocaleString():"Unknown")+" · Profile: "+(account.hasProfile?"Saved":"Not set")));
-    if(account.suspendedAt)card.append(el("p","qadmin-error","Suspended: "+account.suspensionReason));
-    if(!account.isAdmin){
-     const action=el("button","",account.suspendedAt?"RESTORE ACCOUNT":"SUSPEND ACCOUNT");
-     action.onclick=async()=>{let reason="";if(!account.suspendedAt){reason=prompt("Reason for suspension (required):")||"";if(!reason.trim())return}
-      action.disabled=true;try{await api("/api/admin/accounts/status",{method:"PUT",body:{accountId:account.id,action:account.suspendedAt?"restore":"suspend",reason}});await loadAccounts();await loadAudit()}
-      catch(e){action.disabled=false;alert(e.message||"Account action failed.")}
-     };card.append(action);
-    }else card.append(el("span","qadmin-tag","PROTECTED ADMIN"));
-    list.append(card);
+   const search=el("input");search.type="search";search.placeholder="Search accounts by username…";
+   search.setAttribute("aria-label","Search platform accounts");
+   search.style.cssText="width:100%;box-sizing:border-box;padding:12px;border:1px solid #ffffff2b;border-radius:10px;background:#091a2b;color:#edf5ff;font:inherit;margin-bottom:10px";
+   const results=el("div","qadmin-list");list.append(search,results);
+   function render(){
+    const query=search.value.trim().toLowerCase();
+    const accounts=data.accounts.filter(account=>account.username.toLowerCase().includes(query));
+    results.replaceChildren();
+    if(!accounts.length){results.append(el("p","qadmin-muted",query?"No accounts match this search.":"No accounts yet."));return}
+    for(const account of accounts){
+     const card=el("article","qadmin-report");
+     card.append(el("strong","",account.username),el("p","qadmin-muted","Created: "+(account.createdAt?new Date(account.createdAt).toLocaleString():"Unknown")+" · Profile: "+(account.hasProfile?"Saved":"Not set")));
+     if(account.suspendedAt)card.append(el("p","qadmin-error","Suspended: "+account.suspensionReason));
+     if(!account.isAdmin){
+      const action=el("button","",account.suspendedAt?"RESTORE ACCOUNT":"SUSPEND ACCOUNT");
+      action.onclick=async()=>{let reason="";if(!account.suspendedAt){reason=prompt("Reason for suspension (required):")||"";if(!reason.trim())return}
+       action.disabled=true;try{await api("/api/admin/accounts/status",{method:"PUT",body:{accountId:account.id,action:account.suspendedAt?"restore":"suspend",reason}});await loadAccounts();await loadAudit()}
+       catch(e){action.disabled=false;alert(e.message||"Account action failed.")}
+      };card.append(action);
+     }else card.append(el("span","qadmin-tag","PROTECTED ADMIN"));
+     results.append(card);
+    }
    }
+   search.addEventListener("input",render);render();
   }catch(e){list.replaceChildren(el("p","qadmin-error",e.message||"Could not load accounts."))}
  }
  async function loadAudit(){
@@ -75,8 +85,8 @@ export function createAdminPanel({getSession,getApiBase,requestApi}){
  function start(){
   if(started)return;started=true;const style=el("style");style.textContent=CSS;document.head.append(style);
   overlay=el("section","qadmin-overlay");overlay.setAttribute("aria-label","QUANTA administration");
-  const wrap=el("div","qadmin-wrap"),top=el("div","qadmin-top"),closeButton=el("button","","CLOSE");
-  top.append(el("div","qadmin-title","QUANTA CONTROL"),closeButton);closeButton.onclick=close;
+  const wrap=el("div","qadmin-wrap"),top=el("div","qadmin-top"),refreshButton=el("button","","REFRESH"),closeButton=el("button","","CLOSE");
+  top.append(el("div","qadmin-title","QUANTA CONTROL"),refreshButton,closeButton);refreshButton.onclick=open;closeButton.onclick=close;
   content=el("div");wrap.append(top,content);overlay.append(wrap);document.body.append(overlay);
   refresh();setInterval(refresh,2500);
  }
