@@ -251,10 +251,29 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     if (sessions.size >= maxSessions) throw new AuthError("session_capacity", 503);
   }
 
+  async function listAccountSessions(token) {
+    const { account } = await authenticatedAccount(token);
+    const now = clock();
+    const active = [];
+    for (const [sessionToken, session] of sessions) {
+      if (session.expiresAt <= now) {
+        sessions.delete(sessionToken);
+        continue;
+      }
+      if (session.accountId !== account.id) continue;
+      active.push({
+        current: sessionToken === token,
+        createdAt: new Date(session.createdAt || session.expiresAt - sessionTtlMs).toISOString(),
+        expiresAt: new Date(session.expiresAt).toISOString()
+      });
+    }
+    return active.sort((a, b) => Number(b.current) - Number(a.current) || a.createdAt.localeCompare(b.createdAt));
+  }
+
   async function issueSession(account, now = clock()) {
     ensureSessionCapacity(now);
     const token = randomBytes(32).toString("base64url");
-    sessions.set(token, { accountId: account.id, expiresAt: now + sessionTtlMs });
+    sessions.set(token, { accountId: account.id, createdAt: now, expiresAt: now + sessionTtlMs });
     return { token, username: account.username, expiresIn: sessionTtlMs / 1000 };
   }
 
@@ -1115,6 +1134,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         return { changed: true, suspended: false, sessionsRevoked: 0 };
       });
     },
+    async listAccountSessions(token) { return listAccountSessions(token); },
     async revokeOtherSessions(token) {
       const session = sessions.get(token);
       const now = clock();

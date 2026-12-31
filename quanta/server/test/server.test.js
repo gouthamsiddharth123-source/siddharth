@@ -4028,3 +4028,48 @@ test("account data export is authenticated, scoped to the account, and excludes 
   assert.equal(serialized.includes("passwordHash"), false);
   assert.equal(serialized.includes("OtherPilot"), false);
 });
+
+
+test("account session inventory shows only safe metadata and marks the current session", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-account-sessions-"));
+  const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json") });
+  const address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const base = "http://127.0.0.1:" + address.port;
+  const register = await fetch(base + "/api/register", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "SessionPilot", password: "a-long-password-12345" })
+  });
+  assert.equal(register.status, 201);
+  const first = await register.json();
+  const login = await fetch(base + "/api/login", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "SessionPilot", password: "a-long-password-12345" })
+  });
+  assert.equal(login.status, 200);
+  const second = await login.json();
+  const unauthorized = await fetch(base + "/api/account/sessions");
+  assert.equal(unauthorized.status, 401);
+  const response = await fetch(base + "/api/account/sessions", {
+    headers: { authorization: "Bearer " + first.token }
+  });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.sessions.length, 2);
+  assert.equal(result.sessions.filter((item) => item.current).length, 1);
+  assert.equal(result.sessions.some((item) => Object.hasOwn(item, "token")), false);
+  assert.equal(JSON.stringify(result).includes(first.token), false);
+  assert.equal(JSON.stringify(result).includes(second.token), false);
+  for (const session of result.sessions) {
+    assert.equal(typeof session.createdAt, "string");
+    assert.equal(typeof session.expiresAt, "string");
+  }
+  const revoke = await fetch(base + "/api/account/sessions/revoke-others", {
+    method: "POST", headers: { authorization: "Bearer " + first.token }
+  });
+  assert.equal(revoke.status, 200);
+  const after = await fetch(base + "/api/account/sessions", {
+    headers: { authorization: "Bearer " + first.token }
+  });
+  assert.equal((await after.json()).sessions.length, 1);
+});
