@@ -1205,6 +1205,15 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       return { revoked };
     },
     async ready() { await load(); return true; },
+    async healthCheck() {
+      try {
+        await load();
+        if (postgresPool) await postgresPool.query("SELECT 1");
+        return { ready: true, storage: postgresPool ? "postgresql" : "file" };
+      } catch {
+        return { ready: false, storage: postgresPool ? "postgresql" : "file" };
+      }
+    },
     async close() { if (ownsDatabasePool) await postgresPool.end(); },
     logout(token) { sessions.delete(token); }
   };

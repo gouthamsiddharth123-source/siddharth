@@ -163,3 +163,9 @@ This adapter uses one serialized JSONB state row to preserve existing account-st
 ## Account deletion
 
 Signed-in users can permanently delete a non-admin account with `DELETE /api/account`, sending the current password in the JSON body. The server verifies the password, removes the account, profile, private Creator Studio drafts, published worlds, friend links, pending friend requests, room invitations, and reports associated with the deleted account or its published worlds. All active sessions are revoked and connected multiplayer clients are signed out. Configured admin accounts are protected from self-deletion. This action is irreversible; users should export their account data first if they want a copy.
+
+### Health and readiness probes
+
+- `GET /health` is a liveness probe: it reports whether the HTTP process can answer requests.
+- `GET /ready` is a readiness probe: it checks the configured account store and, when PostgreSQL is enabled, runs a lightweight `SELECT 1` against the database. It returns HTTP 503 while the database is unavailable, without exposing connection details or credentials.
+- The readiness response reports only the storage mode (`file` or `postgresql`); it does not include database hostnames, usernames, or secrets.

@@ -4074,6 +4074,37 @@ test("account session inventory shows only safe metadata and marks the current s
   assert.equal((await after.json()).sessions.length, 1);
 });
 
+test("readiness fails when the configured PostgreSQL connection becomes unavailable", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-readiness-postgres-"));
+  let unavailable = false;
+  const state = { version: 1, accounts: {}, friendRequests: [], roomInvites: [], publishedWorlds: [], creatorProjects: [], worldReports: [], adminAuditLog: [] };
+  const databasePool = {
+    async query(sql) {
+      if (sql === "SELECT 1") {
+        if (unavailable) throw new Error("database unavailable");
+        return { rows: [{ "?column?": 1 }] };
+      }
+      if (sql.includes("SELECT data FROM quanta_state")) return { rows: [{ data: state }] };
+      return { rows: [] };
+    }
+  };
+  const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json"), databasePool });
+  const address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const base = "http://127.0.0.1:" + address.port;
+  const healthy = await fetch(base + "/ready");
+  assert.equal(healthy.status, 200);
+  assert.deepEqual(await healthy.json(), { ready: true, service: "quanta-multiplayer", storage: "postgresql" });
+  const live = await fetch(base + "/health");
+  assert.equal(live.status, 200);
+  unavailable = true;
+  const unhealthy = await fetch(base + "/ready");
+  assert.equal(unhealthy.status, 503);
+  assert.deepEqual(await unhealthy.json(), { ready: false, service: "quanta-multiplayer", storage: "postgresql" });
+  const stillLive = await fetch(base + "/health");
+  assert.equal(stillLive.status, 200);
+});
+
 test("account session API revokes one selected other session and preserves the current one", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-account-revoke-one-api-"));
   const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json") });
