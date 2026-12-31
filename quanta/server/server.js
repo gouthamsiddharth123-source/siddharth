@@ -676,6 +676,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       if (closing) return Promise.reject(new Error("QUANTA server is closing or closed"));
       if (listenPromise) return listenPromise;
       listenPromise = (async () => {
+        await authStore.ready();
         await loadRoomState();
         if (closing) throw new Error("QUANTA server is closing or closed");
         await new Promise((resolve, reject) => {
@@ -705,6 +706,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           await new Promise((resolve) => httpServer.close(() => resolve()));
         }
         await roomStateWrite.catch(() => {});
+        await authStore.close();
       })();
       return closePromise;
     }

@@ -1,3 +1,4 @@
+import { Pool } from "pg";
 import { randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { chmod, copyFile, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
@@ -46,12 +47,15 @@ function summarizePublishedWorldRevision(version, currentRevision) {
   };
 }
 
-export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", sessionTtlMs = SESSION_TTL_MS, maxSessions = 10000, maxDatabaseFileBytes = MAX_ACCOUNT_DATABASE_FILE_BYTES, moderatorUsernames = process.env.QUANTA_MODERATOR_USERNAMES || "", adminUsernames = process.env.QUANTA_ADMIN_USERNAMES || "", clock = Date.now } = {}) {
+export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", sessionTtlMs = SESSION_TTL_MS, maxSessions = 10000, maxDatabaseFileBytes = MAX_ACCOUNT_DATABASE_FILE_BYTES, moderatorUsernames = process.env.QUANTA_MODERATOR_USERNAMES || "", adminUsernames = process.env.QUANTA_ADMIN_USERNAMES || "", databaseUrl = process.env.DATABASE_URL || "", databasePool = null, clock = Date.now } = {}) {
   if (!Number.isSafeInteger(sessionTtlMs) || sessionTtlMs < 1) throw new RangeError("sessionTtlMs must be a positive safe integer");
   if (!Number.isSafeInteger(maxSessions) || maxSessions < 1) throw new RangeError("maxSessions must be a positive safe integer");
   if (!Number.isSafeInteger(maxDatabaseFileBytes) || maxDatabaseFileBytes < 1) throw new RangeError("maxDatabaseFileBytes must be a positive safe integer");
   if (typeof clock !== "function") throw new TypeError("clock must be a function");
   const sessions = new Map();
+  const ownsDatabasePool = !databasePool && !!databaseUrl;
+  const postgresPool = databasePool || (databaseUrl ? new Pool({ connectionString: databaseUrl, max: Number(process.env.PGPOOL_MAX) || 10, ssl: process.env.PGSSL === "true" ? { rejectUnauthorized: true } : undefined }) : null);
+  let postgresReady = false;
   let database = null;
   let databaseLoadPromise = null;
   let writeQueue = Promise.resolve();
@@ -116,6 +120,20 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
 
   async function load() {
     if (database) return database;
+    if (postgresPool) {
+      if (!databaseLoadPromise) databaseLoadPromise = (async () => {
+        await postgresPool.query("CREATE TABLE IF NOT EXISTS quanta_state (id smallint PRIMARY KEY CHECK (id = 1), version integer NOT NULL, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())");
+        postgresReady = true;
+        const result = await postgresPool.query("SELECT data FROM quanta_state WHERE id = 1");
+        if (result.rows[0]?.data) { database = normalizeDatabase(result.rows[0].data); return database; }
+        let initial = { version: 1, accounts: {}, friendRequests: [], roomInvites: [], publishedWorlds: [], creatorProjects: [], worldReports: [] };
+        try { initial = await readDatabaseFile(filePath); } catch (error) { if (error.code !== "ENOENT") throw error; }
+        await postgresPool.query("INSERT INTO quanta_state (id, version, data) VALUES (1, 1, $1::jsonb) ON CONFLICT (id) DO NOTHING", [JSON.stringify(initial)]);
+        const seeded = await postgresPool.query("SELECT data FROM quanta_state WHERE id = 1");
+        database = normalizeDatabase(seeded.rows[0].data); return database;
+      })();
+      try { return await databaseLoadPromise; } finally { databaseLoadPromise = null; }
+    }
     if (!databaseLoadPromise) {
       databaseLoadPromise = (async () => {
         try {
@@ -169,6 +187,13 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
   async function persist() {
     const snapshot = JSON.stringify(database);
     if (Buffer.byteLength(snapshot, "utf8") > maxDatabaseFileBytes) throw new Error("QUANTA account database exceeds the size limit");
+    if (postgresPool) {
+      writeQueue = writeQueue.catch(() => {}).then(async () => {
+        if (!postgresReady) await load();
+        await postgresPool.query("INSERT INTO quanta_state (id, version, data, updated_at) VALUES (1, 1, $1::jsonb, now()) ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, data = EXCLUDED.data, updated_at = now()", [snapshot]);
+      });
+      await writeQueue; return;
+    }
     writeQueue = writeQueue.catch(() => {}).then(async () => {
       await mkdir(dirname(filePath), { recursive: true });
       const temporary = filePath + "." + randomUUID() + ".tmp";
@@ -996,6 +1021,8 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         reports: { total: reports.length, open: reports.filter((item) => !item.status || item.status === "open").length, actioned: reports.filter((item) => item.status === "actioned").length, dismissed: reports.filter((item) => item.status === "dismissed").length }
       };
     },
+    async ready() { await load(); return true; },
+    async close() { if (ownsDatabasePool) await postgresPool.end(); },
     logout(token) { sessions.delete(token); }
   };
 }

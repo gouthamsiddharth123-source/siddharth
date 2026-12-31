@@ -12,6 +12,9 @@ services:
       ALLOWED_ORIGINS: ${PUBLIC_ORIGIN:-http://localhost:8080}
       QUANTA_MODERATOR_USERNAMES: ${QUANTA_MODERATOR_USERNAMES:-}
       QUANTA_ADMIN_USERNAMES: ${QUANTA_ADMIN_USERNAMES:-}
+      DATABASE_URL: ${DATABASE_URL:-}
+      PGPOOL_MAX: ${PGPOOL_MAX:-10}
+      PGSSL: ${PGSSL:-false}
     volumes:
       - quanta-data:/data
     expose:

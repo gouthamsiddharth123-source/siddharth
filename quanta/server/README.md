@@ -144,3 +144,10 @@ Signed-in users can change their password with `POST /api/account/password`, sen
 ## Admin dashboard and access control
 
 Set `QUANTA_ADMIN_USERNAMES` to a comma-separated allowlist of existing account usernames. The server checks this list on every admin overview request. Non-admin accounts receive 403. The dashboard displays aggregate account, published-world, report and runtime counts only; it does not expose credentials or private account data. The moderation queue remains separately protected by `QUANTA_MODERATOR_USERNAMES`. Set both lists for administrators who should also review reports. Keep these values in hosting environment settings, not in client code.
+
+
+## PostgreSQL production account store
+
+Set `DATABASE_URL` on the API service to a PostgreSQL connection string. The server creates the `quanta_state` table automatically, stores versioned account/social/creator-content state in a JSONB row, and checks database readiness before accepting traffic. If the table is empty, it imports the existing JSON account file once when present; otherwise it initializes an empty store. PostgreSQL becomes the source of truth after initialization. Set `PGSSL=true` when the provider requires verified TLS and tune `PGPOOL_MAX` for its connection limit. Never commit connection strings. Use a managed PostgreSQL service with automated backups and point-in-time recovery.
+
+This adapter uses one serialized JSONB state row to preserve existing account-store mutation semantics. Run one QUANTA API writer instance; do not horizontally scale writers until the store is normalized into per-entity transactional tables with cross-instance concurrency control. Multiplayer room snapshots remain on persistent filesystem storage and are not moved into PostgreSQL by this adapter. Without `DATABASE_URL`, local JSON-file mode remains available for development.
