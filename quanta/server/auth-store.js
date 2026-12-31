@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { chmod, copyFile, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
 import { dirname } from "node:path";
 import { normalizeAtmosphere } from "../src/creator-atmosphere.js";
+import { BUILD_BLOCK_ID_PATTERN, OBJECTIVE_KEY_PATTERN } from "./protocol.js";
 
 const scrypt = promisify(scryptCallback);
 const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,20}$/;
@@ -14,6 +15,31 @@ const MAX_FRIENDS_PER_ACCOUNT = 200;
 const MAX_PENDING_FRIEND_REQUESTS_PER_ACCOUNT = 100;
 const MAX_PENDING_FRIEND_REQUESTS_TOTAL = 10000;
 const MAX_ACCOUNT_DATABASE_FILE_BYTES = 32 * 1024 * 1024;
+const MAX_ROOM_OBJECTIVES = 128;
+const MAX_ROOM_BUILD_BLOCKS = 48;
+
+function isValidRoomSnapshot(roomName, snapshot) {
+  if (typeof roomName !== "string" || !/^[a-zA-Z0-9_-]{1,48}$/.test(roomName) ||
+      !snapshot || typeof snapshot !== "object" || Array.isArray(snapshot) ||
+      !Array.isArray(snapshot.objectives) || snapshot.objectives.length > MAX_ROOM_OBJECTIVES ||
+      !snapshot.objectives.every((key) => typeof key === "string" && OBJECTIVE_KEY_PATTERN.test(key)) ||
+      new Set(snapshot.objectives).size !== snapshot.objectives.length ||
+      !Array.isArray(snapshot.buildBlocks) || snapshot.buildBlocks.length > MAX_ROOM_BUILD_BLOCKS) return false;
+
+  const blockIds = new Set();
+  for (const block of snapshot.buildBlocks) {
+    if (!block || typeof block !== "object" || Array.isArray(block) ||
+        typeof block.id !== "string" || !BUILD_BLOCK_ID_PATTERN.test(block.id) ||
+        ![block.x, block.y, block.z].every(Number.isFinite) ||
+        Math.abs(block.x) > 37 || Math.abs(block.z) > 37 || block.y < 0.45 || block.y > 35 ||
+        !Number.isInteger(block.shape) || block.shape < 0 || block.shape > 2 ||
+        !Number.isInteger(block.colour) || block.colour < 0 || block.colour > 4 ||
+        blockIds.has(block.id)) return false;
+    blockIds.add(block.id);
+  }
+  return true;
+}
+
 
 export class AuthError extends Error {
   constructor(code, status = 400) { super(code); this.name = "AuthError"; this.code = code; this.status = status; }
@@ -1228,10 +1254,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     },
     async saveRoomSnapshot(roomName, snapshot) {
       if (!postgresPool) return false;
-      if (typeof roomName !== "string" || !/^[a-zA-Z0-9_-]{1,48}$/.test(roomName) ||
-          !snapshot || typeof snapshot !== "object" || Array.isArray(snapshot) ||
-          !Array.isArray(snapshot.objectives) || snapshot.objectives.length > 128 ||
-          !Array.isArray(snapshot.buildBlocks) || snapshot.buildBlocks.length > 48) {
+      if (!isValidRoomSnapshot(roomName, snapshot)) {
         throw new TypeError("invalid_room_snapshot");
       }
       await load();

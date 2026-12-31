@@ -48,6 +48,10 @@ test("PostgreSQL room snapshot writes reject invalid room identifiers and payloa
  await assert.rejects(store.saveRoomSnapshot("valid-room",{objectives:"not-an-array",buildBlocks:[]}),/invalid_room_snapshot/);
  await assert.rejects(store.saveRoomSnapshot("valid-room",{objectives:Array(129).fill("objective"),buildBlocks:[]}),/invalid_room_snapshot/);
  await assert.rejects(store.saveRoomSnapshot("valid-room",{objectives:[],buildBlocks:Array(49).fill({id:"block"})}),/invalid_room_snapshot/);
+ await assert.rejects(store.saveRoomSnapshot("valid-room",{objectives:["../unsafe"],buildBlocks:[]}),/invalid_room_snapshot/);
+ await assert.rejects(store.saveRoomSnapshot("valid-room",{objectives:["world0:crystal:1","world0:crystal:1"],buildBlocks:[]}),/invalid_room_snapshot/);
+ await assert.rejects(store.saveRoomSnapshot("valid-room",{objectives:[],buildBlocks:[{id:"block_00000001",x:100,y:1,z:0,shape:0,colour:0}]}),/invalid_room_snapshot/);
+ await assert.rejects(store.saveRoomSnapshot("valid-room",{objectives:[],buildBlocks:[{id:"block_00000001",x:0,y:1,z:0,shape:0,colour:0},{id:"block_00000001",x:1,y:1,z:1,shape:1,colour:1}]}),/invalid_room_snapshot/);
 });
 
 test("file-backed account stores report no PostgreSQL room snapshot adapter",async()=>{
