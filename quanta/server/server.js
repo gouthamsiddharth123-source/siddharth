@@ -37,7 +37,7 @@ function send(socket, message) {
   return sendSocketMessage(socket, message, WebSocket.OPEN);
 }
 
-export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"], authFilePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", roomDataFilePath = process.env.QUANTA_ROOM_DATA_FILE || "./data/rooms.json", moderatorUsernames = process.env.QUANTA_MODERATOR_USERNAMES || "", heartbeatIntervalMs = 30000, clock = Date.now, httpHeadersTimeoutMs = 15000, httpRequestTimeoutMs = 30000, httpKeepAliveTimeoutMs = 5000, sessionTtlMs, maxSessions, maxRoomStateFileBytes = MAX_ROOM_STATE_FILE_BYTES, maxDatabaseFileBytes } = {}) {
+export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"], authFilePath = process.env.QUANTA_DATA_FILE || "./data/accounts.json", roomDataFilePath = process.env.QUANTA_ROOM_DATA_FILE || "./data/rooms.json", moderatorUsernames = process.env.QUANTA_MODERATOR_USERNAMES || "", adminUsernames = process.env.QUANTA_ADMIN_USERNAMES || "", heartbeatIntervalMs = 30000, clock = Date.now, httpHeadersTimeoutMs = 15000, httpRequestTimeoutMs = 30000, httpKeepAliveTimeoutMs = 5000, sessionTtlMs, maxSessions, maxRoomStateFileBytes = MAX_ROOM_STATE_FILE_BYTES, maxDatabaseFileBytes } = {}) {
   if (typeof clock !== "function") throw new TypeError("clock must be a function");
   if (!Number.isSafeInteger(httpHeadersTimeoutMs) || httpHeadersTimeoutMs < 1) throw new RangeError("httpHeadersTimeoutMs must be a positive safe integer");
   if (!Number.isSafeInteger(httpRequestTimeoutMs) || httpRequestTimeoutMs < 1 || httpHeadersTimeoutMs > httpRequestTimeoutMs) throw new RangeError("httpRequestTimeoutMs must be a positive safe integer no smaller than httpHeadersTimeoutMs");
@@ -126,7 +126,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     roomStateWrite = operation;
     await operation;
   }
-  const authStore = createAuthStore({ filePath: authFilePath, moderatorUsernames, ...(sessionTtlMs === undefined ? {} : { sessionTtlMs }), ...(maxSessions === undefined ? {} : { maxSessions }), ...(maxDatabaseFileBytes === undefined ? {} : { maxDatabaseFileBytes }) });
+  const authStore = createAuthStore({ filePath: authFilePath, moderatorUsernames, adminUsernames, ...(sessionTtlMs === undefined ? {} : { sessionTtlMs }), ...(maxSessions === undefined ? {} : { maxSessions }), ...(maxDatabaseFileBytes === undefined ? {} : { maxDatabaseFileBytes }) });
   const authAttempts = new Map();
   const clients = new Set();
   const allowed = new Set(allowedOrigins);

@@ -4122,3 +4122,32 @@ test("account deletion API verifies the password, removes the account, and revok
   });
   assert.equal(loginAfterDeletion.status, 401);
 });
+
+test("account deletion API refuses to delete configured admin accounts", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-admin-delete-api-"));
+  const service = createMultiplayerServer({
+    authFilePath: join(directory, "accounts.json"),
+    adminUsernames: "ProtectedApiAdmin"
+  });
+  const address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const base = "http://127.0.0.1:" + address.port;
+  const register = await fetch(base + "/api/register", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: "ProtectedApiAdmin", password: "a-long-admin-api-password-123" })
+  });
+  assert.equal(register.status, 201);
+  const admin = await register.json();
+  const deletion = await fetch(base + "/api/account", {
+    method: "DELETE",
+    headers: { "content-type": "application/json", authorization: "Bearer " + admin.token },
+    body: JSON.stringify({ currentPassword: "a-long-admin-api-password-123" })
+  });
+  assert.equal(deletion.status, 403);
+  assert.deepEqual(await deletion.json(), { error: "admin_account_protected" });
+  const stillExists = await fetch(base + "/api/account/sessions", {
+    headers: { authorization: "Bearer " + admin.token }
+  });
+  assert.equal(stillExists.status, 200);
+  assert.equal((await stillExists.json()).sessions.length, 1);
+});
