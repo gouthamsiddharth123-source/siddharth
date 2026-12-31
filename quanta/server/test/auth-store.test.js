@@ -1021,3 +1021,36 @@ test("accounts can revoke other sessions while keeping the current session activ
     error instanceof AuthError && error.code === "unauthorized" && error.status === 401
   );
 });
+
+test("account deletion verifies password, removes associated data and revokes sessions", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-account-delete-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const owner = await store.register("DeletePilot", "a-long-delete-password-123");
+  const second = await store.login("DeletePilot", "a-long-delete-password-123");
+  const friend = await store.register("DeleteFriend", "a-long-friend-password-123");
+  await store.requestFriend(owner.token, "DeleteFriend");
+  await store.saveProfile(owner.token, { displayName: "Pilot" });
+  await store.saveCreatorProject(owner.token, { name: "Private Draft", objects: [] });
+  const world = await store.publishWorld(owner.token, { name: "Public World", description: "", genre: "Sandbox", objects: [] });
+  await store.reportPublishedWorld(friend.token, world.id, "broken");
+  await assert.rejects(store.deleteAccount(owner.token, "wrong-password"), (error) => error instanceof AuthError && error.code === "invalid_credentials" && error.status === 401);
+  const result = await store.deleteAccount(owner.token, "a-long-delete-password-123");
+  assert.deepEqual(result, { deleted: true, sessionsRevoked: 2 });
+  assert.equal(await store.getAccount(owner.token), null);
+  assert.equal(await store.getAccount(second.token), null);
+  assert.equal((await store.exportAccountData(friend.token)).social.incomingFriendRequests.length, 0);
+  const db = JSON.parse(await readFile(join(directory, "accounts.json"), "utf8"));
+  assert.equal(Object.hasOwn(db.accounts, "deletepilot"), false);
+  assert.equal(db.creatorProjects.length, 0); assert.equal(db.publishedWorlds.length, 0); assert.equal(db.worldReports.length, 0);
+  assert.deepEqual(db.accounts.deletefriend.friends, []);
+});
+
+test("configured admin accounts cannot self-delete", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-admin-delete-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json"), adminUsernames: "DeleteAdmin" });
+  const admin = await store.register("DeleteAdmin", "a-long-admin-password-123");
+  await assert.rejects(store.deleteAccount(admin.token, "a-long-admin-password-123"), (error) => error instanceof AuthError && error.code === "admin_account_protected" && error.status === 403);
+  assert.equal((await store.getAccount(admin.token)).username, "DeleteAdmin");
+});

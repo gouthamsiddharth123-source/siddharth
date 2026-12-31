@@ -207,6 +207,18 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         const token = /^Bearer ([A-Za-z0-9_-]{30,80})$/.exec(request.headers.authorization || "")?.[1];
         if (request.method === "POST" && request.url === "/api/register") { sendJson(201, await authStore.register(body.username, body.password)); return; }
         if (request.method === "POST" && request.url === "/api/login") { sendJson(200, await authStore.login(body.username, body.password)); return; }
+        if (request.method === "DELETE" && request.url === "/api/account") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          const account = await authStore.getAccount(token);
+          if (!account) { sendJson(401, { error: "unauthorized" }); return; }
+          const result = await authStore.deleteAccount(token, body.currentPassword);
+          for (const client of clients) {
+            if (client.accountId !== account.id) continue;
+            leaveRoom(client); client.sessionToken = null; client.accountId = null; client.name = "Explorer";
+            send(client.socket, { type: "error", code: "account_deleted" }); send(client.socket, { type: "left" });
+          }
+          sendJson(200, result); return;
+        }
         if (request.method === "POST" && request.url === "/api/account/password") {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
           const account = await authStore.getAccount(token);

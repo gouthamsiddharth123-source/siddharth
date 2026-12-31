@@ -350,6 +350,44 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       }
       });
     },
+    async deleteAccount(token, currentPassword) {
+      return serializeAccountMutation(async () => {
+        const session = sessions.get(token);
+        const now = clock();
+        if (!session || session.expiresAt <= now) {
+          if (session) sessions.delete(token);
+          throw new AuthError("unauthorized", 401);
+        }
+        if (typeof currentPassword !== "string" || currentPassword.length < 1 || currentPassword.length > PASSWORD_MAX) throw new AuthError("invalid_credentials", 401);
+        const db = await load();
+        const entry = Object.entries(db.accounts).find(([, item]) => item.id === session.accountId);
+        if (!entry) throw new AuthError("unauthorized", 401);
+        const [accountKey, account] = entry;
+        if (adminNames.has(account.username.toLowerCase())) throw new AuthError("admin_account_protected", 403);
+        const expected = Buffer.from(account.passwordHash, "hex");
+        const actual = Buffer.from(await scrypt(currentPassword, Buffer.from(account.salt, "hex"), 64));
+        if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) throw new AuthError("invalid_credentials", 401);
+        const previous = { account, friendRequests: db.friendRequests, roomInvites: db.roomInvites, creatorProjects: db.creatorProjects, publishedWorlds: db.publishedWorlds, worldReports: db.worldReports, friends: Object.values(db.accounts).map((item) => [item, item.friends]) };
+        const ownedWorldIds = new Set((db.publishedWorlds || []).filter((world) => world.ownerId === account.id).map((world) => world.id));
+        delete db.accounts[accountKey];
+        for (const other of Object.values(db.accounts)) other.friends = (other.friends || []).filter((id) => id !== account.id);
+        db.friendRequests = (db.friendRequests || []).filter((item) => item.fromId !== account.id && item.toId !== account.id);
+        db.roomInvites = (db.roomInvites || []).filter((item) => item.fromId !== account.id && item.toId !== account.id);
+        db.creatorProjects = (db.creatorProjects || []).filter((item) => item.ownerId !== account.id);
+        db.publishedWorlds = (db.publishedWorlds || []).filter((item) => item.ownerId !== account.id);
+        db.worldReports = (db.worldReports || []).filter((item) => item.reporterId !== account.id && !ownedWorldIds.has(item.worldId));
+        try { await persist(); } catch (error) {
+          db.accounts[accountKey] = previous.account;
+          db.friendRequests = previous.friendRequests; db.roomInvites = previous.roomInvites;
+          db.creatorProjects = previous.creatorProjects; db.publishedWorlds = previous.publishedWorlds; db.worldReports = previous.worldReports;
+          for (const [other, friends] of previous.friends) other.friends = friends;
+          throw error;
+        }
+        let sessionsRevoked = 0;
+        for (const [sessionToken, activeSession] of sessions) if (activeSession.accountId === account.id) { sessions.delete(sessionToken); sessionsRevoked += 1; }
+        return { deleted: true, sessionsRevoked };
+      });
+    },
     async changePassword(token, currentPassword, newPassword) {
       return serializeAccountMutation(async () => {
         const session = sessions.get(token);
