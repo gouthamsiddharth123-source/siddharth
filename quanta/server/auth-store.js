@@ -1248,7 +1248,8 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
     async loadRoomSnapshots() {
       if (!postgresPool) return null;
       await load();
-      await postgresPool.query("CREATE TABLE IF NOT EXISTS quanta_room_state (room_name text PRIMARY KEY, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())");
+      await postgresPool.query("CREATE TABLE IF NOT EXISTS quanta_room_state (room_name text PRIMARY KEY, revision integer NOT NULL DEFAULT 1, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())");
+      await postgresPool.query("ALTER TABLE quanta_room_state ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1");
       const result = await postgresPool.query("SELECT room_name, data, revision FROM quanta_room_state ORDER BY room_name");
       return result.rows.map((row) => [row.room_name, row.data, Number.isSafeInteger(row.revision) ? row.revision : 1]);
     },
@@ -1260,7 +1261,8 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       }
       await load();
       const operation = roomSnapshotWrite.catch(() => {}).then(async () => {
-        await postgresPool.query("CREATE TABLE IF NOT EXISTS quanta_room_state (room_name text PRIMARY KEY, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())");
+        await postgresPool.query("CREATE TABLE IF NOT EXISTS quanta_room_state (room_name text PRIMARY KEY, revision integer NOT NULL DEFAULT 1, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())");
+      await postgresPool.query("ALTER TABLE quanta_room_state ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1");
         const result = expectedRevision === null
           ? await postgresPool.query("INSERT INTO quanta_room_state (room_name, revision, data, updated_at) VALUES ($1, 1, $2::jsonb, now()) ON CONFLICT (room_name) DO UPDATE SET revision = quanta_room_state.revision + 1, data = EXCLUDED.data, updated_at = now() RETURNING revision", [roomName, JSON.stringify(snapshot)])
           : await postgresPool.query("INSERT INTO quanta_room_state (room_name, revision, data, updated_at) VALUES ($1, 1, $2::jsonb, now()) ON CONFLICT (room_name) DO UPDATE SET revision = quanta_room_state.revision + 1, data = EXCLUDED.data, updated_at = now() WHERE quanta_room_state.revision = $3 RETURNING revision", [roomName, JSON.stringify(snapshot), expectedRevision]);

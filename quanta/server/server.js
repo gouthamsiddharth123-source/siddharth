@@ -69,11 +69,11 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
     const databaseSnapshots = await authStore.loadRoomSnapshots();
     if (databaseSnapshots !== null) {
       if (databaseSnapshots.length > MAX_PERSISTED_ROOMS) throw new Error("QUANTA room-state database exceeds the room limit");
-      for (const [roomName, state] of databaseSnapshots) {
+      for (const [roomName, state, revision = 1] of databaseSnapshots) {
         if (!ROOM_ID_PATTERN.test(roomName) || !state || typeof state !== "object" || Array.isArray(state)) continue;
         const objectives = Array.isArray(state.objectives) ? [...new Set(state.objectives.filter((key) => typeof key === "string" && OBJECTIVE_KEY_PATTERN.test(key)))].slice(0, MAX_OBJECTIVES_PER_ROOM) : [];
         const buildBlocks = Array.isArray(state.buildBlocks) ? [...new Map(state.buildBlocks.filter(validSavedBlock).map((block) => [block.id, block])).values()].slice(0, 48) : [];
-        if (objectives.length || buildBlocks.length) persistedRoomData.set(roomName, { objectives, buildBlocks });
+        if (objectives.length || buildBlocks.length) persistedRoomData.set(roomName, { objectives, buildBlocks, revision: Number.isSafeInteger(revision) && revision > 0 ? revision : 1 });
       }
       return;
     }
@@ -126,10 +126,12 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       const previous = persistedRoomData.get(roomName);
       if (!previous && persistedRoomData.size >= MAX_PERSISTED_ROOMS) throw new Error("QUANTA persisted room limit reached");
       const next = { objectives: [...room.objectives], buildBlocks: [...room.buildBlocks.values()] };
-      persistedRoomData.set(roomName, next);
+      const expectedRevision = previous?.revision ?? 0;
+      persistedRoomData.set(roomName, { ...next, revision: expectedRevision });
       try {
-        const storedInDatabase = await authStore.saveRoomSnapshot(roomName, next);
-        if (!storedInDatabase) await persistRoomState();
+        const storedRevision = await authStore.saveRoomSnapshot(roomName, next, expectedRevision);
+        if (!storedRevision) await persistRoomState();
+        else persistedRoomData.set(roomName, { ...next, revision: storedRevision });
       } catch (error) {
         if (previous) persistedRoomData.set(roomName, previous);
         else persistedRoomData.delete(roomName);

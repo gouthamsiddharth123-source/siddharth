@@ -5,7 +5,7 @@ import { createAuthStore } from "../auth-store.js";
 function memoryPostgres(){
  let row=null,created=false;const rooms=new Map();
  return {get created(){return created;},async query(sql,values=[]){
-  if(sql.startsWith("CREATE TABLE")){created=true;return {rows:[]};}
+  if(sql.startsWith("CREATE TABLE") || sql.startsWith("ALTER TABLE")){created=true;return {rows:[]};}
   if(sql.startsWith("SELECT data"))return {rows:row?[{data:row}]:[]};
   if(sql.startsWith("SELECT room_name, data"))return {rows:[...rooms].sort(([a],[b])=>a.localeCompare(b)).map(([room_name,entry])=>({room_name,data:entry.data,revision:entry.revision}))};
   if(sql.startsWith("INSERT INTO quanta_room_state")){const [name,json,expected]=values;const previous=rooms.get(name);if(sql.includes("WHERE quanta_room_state.revision = $3") && (previous?.revision || 0)!==expected)return {rows:[]};const revision=(previous?.revision || 0)+1;rooms.set(name,{data:JSON.parse(json),revision});return {rows:[{revision}]};}
