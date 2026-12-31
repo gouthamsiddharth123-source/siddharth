@@ -70,3 +70,20 @@ test("admin suspension and restoration create a protected persistent audit trail
  const fresh=await reloaded.login("RootPilot","a-long-admin-password-123");
  assert.equal((await reloaded.getAdminAuditLog(fresh.token)).length,2);
 });
+
+
+test("admin account directory supports bounded server-side pagination and username search",async(t)=>{
+ const dir=await mkdtemp(join(tmpdir(),"quanta-admin-pages-"));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const store=createAuthStore({filePath:join(dir,"accounts.json"),adminUsernames:"RootPilot"});
+ const admin=await store.register("RootPilot","a-long-admin-password-123");
+ for(let index=0;index<7;index++) await store.register("Pilot"+String(index).padStart(2,"0"),"a-long-player-password-123");
+ const first=await store.getAdminAccounts(admin.token,{limit:3,offset:0});
+ assert.equal(first.total,8);assert.equal(first.accounts.length,3);assert.equal(first.hasMore,true);
+ const second=await store.getAdminAccounts(admin.token,{limit:3,offset:3});
+ assert.equal(second.accounts.length,3);assert.notEqual(first.accounts[0].id,second.accounts[0].id);
+ const filtered=await store.getAdminAccounts(admin.token,{limit:50,offset:0,query:"pilot0"});
+ assert.equal(filtered.total,7);assert.ok(filtered.accounts.every((item)=>item.username.toLowerCase().includes("pilot0")));
+ const bounded=await store.getAdminAccounts(admin.token,{limit:1000,offset:-5});
+ assert.equal(bounded.limit,100);assert.equal(bounded.offset,0);
+ await assert.rejects(store.getAdminAccounts("invalid-token",{limit:10}),(e)=>e instanceof AuthError&&e.code==="unauthorized");
+});

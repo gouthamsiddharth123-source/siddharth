@@ -1125,15 +1125,29 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         reason: entry.reason || "", reportId: entry.reportId || null, worldId: entry.worldId || null, createdAt: entry.createdAt
       }));
     },
-    async getAdminAccounts(token) {
+    async getAdminAccounts(token, options = null) {
       const { db, account } = await authenticatedAccount(token);
       if (!adminNames.has(account.username.toLowerCase())) throw new AuthError("admin_required", 403);
-      return Object.values(db.accounts).map((item) => ({
+      const all = Object.values(db.accounts).map((item) => ({
         id: item.id, username: item.username, createdAt: item.createdAt || null,
         hasProfile: !!item.profile, profileUpdatedAt: item.profileUpdatedAt || null,
         suspendedAt: item.suspendedAt || null, suspensionReason: item.suspensionReason || null,
         isAdmin: adminNames.has(item.username.toLowerCase())
       })).sort((a, b) => a.username.localeCompare(b.username));
+      // Preserve the original array response for internal callers while the
+      // admin HTTP interface uses bounded, server-side search and pagination.
+      if (options === null) return all;
+      const limit = Number.isInteger(options.limit) ? Math.max(1, Math.min(100, options.limit)) : 50;
+      const offset = Number.isInteger(options.offset) ? Math.max(0, options.offset) : 0;
+      const query = typeof options.query === "string" ? options.query.trim().toLowerCase().slice(0, 20) : "";
+      const filtered = query ? all.filter((item) => item.username.toLowerCase().includes(query)) : all;
+      return {
+        accounts: filtered.slice(offset, offset + limit),
+        total: filtered.length,
+        limit,
+        offset,
+        hasMore: offset + limit < filtered.length
+      };
     },
     async setAdminAccountStatus(token, accountId, action, reason = "") {
       return serializeAccountMutation(async () => {

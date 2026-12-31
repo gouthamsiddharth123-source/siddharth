@@ -296,9 +296,19 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
           sendJson(200, { entries: await authStore.getAdminAuditLog(token) }); return;
         }
-        if (request.method === "GET" && request.url === "/api/admin/accounts") {
+        if (request.method === "GET" && request.url?.startsWith("/api/admin/accounts")) {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
-          sendJson(200, { accounts: await authStore.getAdminAccounts(token) }); return;
+          const url = new URL(request.url, "http://quanta.local");
+          const rawLimit = Number(url.searchParams.get("limit"));
+          const rawOffset = Number(url.searchParams.get("offset"));
+          const limit = Number.isFinite(rawLimit) ? Math.trunc(rawLimit) : 50;
+          const offset = Number.isFinite(rawOffset) ? Math.trunc(rawOffset) : 0;
+          const page = await authStore.getAdminAccounts(token, {
+            limit: Math.max(1, Math.min(100, limit)),
+            offset: Math.max(0, Math.min(1000000, offset)),
+            query: url.searchParams.get("q") || ""
+          });
+          sendJson(200, page); return;
         }
         if (request.method === "GET" && request.url === "/api/admin/overview") {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }

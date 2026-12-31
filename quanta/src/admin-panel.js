@@ -26,34 +26,47 @@ export function createAdminPanel({getSession,getApiBase,requestApi}){
   }catch(e){content.replaceChildren(el("p","qadmin-error",e.message||"Admin access unavailable."))}
  }
  async function loadAccounts(){
-  const list=content.querySelector("#qadmin-accounts");if(!list)return;list.replaceChildren(el("p","qadmin-muted","Loading accounts…"));
-  try{
-   const data=await api("/api/admin/accounts");list.replaceChildren();
-   const search=el("input");search.type="search";search.placeholder="Search accounts by username…";
-   search.setAttribute("aria-label","Search platform accounts");
-   search.style.cssText="width:100%;box-sizing:border-box;padding:12px;border:1px solid #ffffff2b;border-radius:10px;background:#091a2b;color:#edf5ff;font:inherit;margin-bottom:10px";
-   const results=el("div","qadmin-list");list.append(search,results);
-   function render(){
-    const query=search.value.trim().toLowerCase();
-    const accounts=data.accounts.filter(account=>account.username.toLowerCase().includes(query));
+  const list=content.querySelector("#qadmin-accounts");if(!list)return;
+  list.replaceChildren(el("p","qadmin-muted","Loading accounts…"));
+  const search=el("input");search.type="search";search.placeholder="Search accounts by username…";
+  search.setAttribute("aria-label","Search platform accounts");
+  search.style.cssText="width:100%;box-sizing:border-box;padding:12px;border:1px solid #ffffff2b;border-radius:10px;background:#091a2b;color:#edf5ff;font:inherit;margin-bottom:10px";
+  const results=el("div","qadmin-list"),pager=el("div","qadmin-actions");
+  const previous=el("button","","PREVIOUS"),next=el("button","","NEXT"),pageLabel=el("span","qadmin-muted","Page 1");
+  previous.type=next.type="button";previous.disabled=true;
+  list.replaceChildren(search,results,pager);pager.append(previous,pageLabel,next);
+  let offset=0,requestNumber=0;
+  async function loadPage(){
+   const current=++requestNumber;results.replaceChildren(el("p","qadmin-muted","Loading accounts…"));
+   const query=search.value.trim();
+   try{
+    const data=await api("/api/admin/accounts?limit=50&offset="+offset+"&q="+encodeURIComponent(query));
+    if(current!==requestNumber)return;
     results.replaceChildren();
-    if(!accounts.length){results.append(el("p","qadmin-muted",query?"No accounts match this search.":"No accounts yet."));return}
-    for(const account of accounts){
+    if(!data.accounts.length){results.append(el("p","qadmin-muted",query?"No accounts match this search.":"No accounts yet."))}
+    for(const account of data.accounts){
      const card=el("article","qadmin-report");
      card.append(el("strong","",account.username),el("p","qadmin-muted","Created: "+(account.createdAt?new Date(account.createdAt).toLocaleString():"Unknown")+" · Profile: "+(account.hasProfile?"Saved":"Not set")));
      if(account.suspendedAt)card.append(el("p","qadmin-error","Suspended: "+account.suspensionReason));
      if(!account.isAdmin){
       const action=el("button","",account.suspendedAt?"RESTORE ACCOUNT":"SUSPEND ACCOUNT");
       action.onclick=async()=>{let reason="";if(!account.suspendedAt){reason=prompt("Reason for suspension (required):")||"";if(!reason.trim())return}
-       action.disabled=true;try{await api("/api/admin/accounts/status",{method:"PUT",body:{accountId:account.id,action:account.suspendedAt?"restore":"suspend",reason}});await loadAccounts();await loadAudit()}
+       action.disabled=true;try{await api("/api/admin/accounts/status",{method:"PUT",body:{accountId:account.id,action:account.suspendedAt?"restore":"suspend",reason}});await loadPage();await loadAudit()}
        catch(e){action.disabled=false;alert(e.message||"Account action failed.")}
       };card.append(action);
      }else card.append(el("span","qadmin-tag","PROTECTED ADMIN"));
      results.append(card);
     }
-   }
-   search.addEventListener("input",render);render();
-  }catch(e){list.replaceChildren(el("p","qadmin-error",e.message||"Could not load accounts."))}
+    previous.disabled=offset===0;
+    next.disabled=!data.hasMore;
+    pageLabel.textContent=data.total?("Showing "+(offset+1)+"–"+Math.min(offset+data.accounts.length,data.total)+" of "+data.total):"0 accounts";
+   }catch(e){if(current===requestNumber)results.replaceChildren(el("p","qadmin-error",e.message||"Could not load accounts."))}
+  }
+  previous.onclick=()=>{offset=Math.max(0,offset-50);loadPage()};
+  next.onclick=()=>{offset+=50;loadPage()};
+  let searchDelay;
+  search.addEventListener("input",()=>{clearTimeout(searchDelay);searchDelay=setTimeout(()=>{offset=0;loadPage()},180)});
+  await loadPage();
  }
  async function loadAudit(){
   const list=content.querySelector("#qadmin-audit");if(!list)return;list.replaceChildren(el("p","qadmin-muted","Loading admin activity…"));
