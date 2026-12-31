@@ -57,7 +57,11 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
   let writeQueue = Promise.resolve();
   let accountMutationQueue = Promise.resolve();
   const pendingUsernames = new Set();
-  const adminNames = new Set((Array.isArray(adminUsernames) ? adminUsernames : String(adminUsernames).split(","))\n    .filter((value) => typeof value === "string")\n    .map((value) => value.trim().toLowerCase())\n    .filter((value) => USERNAME_PATTERN.test(value)));\n  const moderatorNames = new Set((Array.isArray(moderatorUsernames) ? moderatorUsernames : String(moderatorUsernames).split(","))
+  const adminNames = new Set((Array.isArray(adminUsernames) ? adminUsernames : String(adminUsernames).split(","))
+    .filter((value) => typeof value === "string")
+    .map((value) => value.trim().toLowerCase())
+    .filter((value) => USERNAME_PATTERN.test(value)));
+  const moderatorNames = new Set((Array.isArray(moderatorUsernames) ? moderatorUsernames : String(moderatorUsernames).split(","))
     .filter((value) => typeof value === "string")
     .map((value) => value.trim().toLowerCase())
     .filter((value) => USERNAME_PATTERN.test(value)));
@@ -978,6 +982,19 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       return { unpublished: true };
     
       });
+    },
+    async getAdminOverview(token) {
+      const { db, account } = await authenticatedAccount(token);
+      if (!adminNames.has(account.username.toLowerCase())) throw new AuthError("admin_required", 403);
+      const accounts = Object.values(db.accounts);
+      const worlds = Array.isArray(db.publishedWorlds) ? db.publishedWorlds : [];
+      const reports = Array.isArray(db.worldReports) ? db.worldReports : [];
+      const cutoff = clock() - 7 * 24 * 60 * 60 * 1000;
+      return { username: account.username, generatedAt: new Date(clock()).toISOString(),
+        accounts: { total: accounts.length, createdLast7Days: accounts.filter((item) => Date.parse(item.createdAt || "") >= cutoff).length },
+        worlds: { total: worlds.length, visible: worlds.filter((item) => !item.hiddenAt).length, hidden: worlds.filter((item) => !!item.hiddenAt).length },
+        reports: { total: reports.length, open: reports.filter((item) => !item.status || item.status === "open").length, actioned: reports.filter((item) => item.status === "actioned").length, dismissed: reports.filter((item) => item.status === "dismissed").length }
+      };
     },
     logout(token) { sessions.delete(token); }
   };
