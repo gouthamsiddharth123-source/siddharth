@@ -952,6 +952,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         const previousReport = JSON.parse(JSON.stringify(report));
         const previousHiddenAt = world?.hiddenAt;
         const previousHiddenBy = world?.hiddenBy;
+        const previousAuditLog = [...(db.adminAuditLog || [])];
         const now = new Date(clock()).toISOString();
         if (action === "hide_world") {
           world.hiddenAt = now;
@@ -970,8 +971,14 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         report.reviewedAt = now;
         report.reviewedBy = account.username;
 
+        db.adminAuditLog ||= [];
+        db.adminAuditLog.push({ id: randomUUID(), category: "community", action, actor: account.username,
+          target: report.worldName || world?.name || "Unknown world", reportId: report.id, worldId: report.worldId,
+          reason: report.reason || "", createdAt: now });
+        if (db.adminAuditLog.length > 500) db.adminAuditLog.splice(0, db.adminAuditLog.length - 500);
         await persistWithRollback(() => {
           db.worldReports[reportIndex] = previousReport;
+          db.adminAuditLog = previousAuditLog;
           if (world) {
             if (previousHiddenAt === undefined) delete world.hiddenAt;
             else world.hiddenAt = previousHiddenAt;
@@ -1026,8 +1033,8 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const { db, account } = await authenticatedAccount(token);
       if (!adminNames.has(account.username.toLowerCase())) throw new AuthError("admin_required", 403);
       return (Array.isArray(db.adminAuditLog) ? db.adminAuditLog : []).slice(-100).reverse().map((entry) => ({
-        id: entry.id, action: entry.action, actor: entry.actor, target: entry.target,
-        reason: entry.reason || "", createdAt: entry.createdAt
+        id: entry.id, category: entry.category || "account", action: entry.action, actor: entry.actor, target: entry.target,
+        reason: entry.reason || "", reportId: entry.reportId || null, worldId: entry.worldId || null, createdAt: entry.createdAt
       }));
     },
     async getAdminAccounts(token) {

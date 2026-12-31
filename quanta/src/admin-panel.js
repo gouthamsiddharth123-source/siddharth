@@ -52,7 +52,7 @@ export function createAdminPanel({getSession,getApiBase,requestApi}){
    if(!data.entries.length){list.append(el("p","qadmin-muted","No account moderation actions recorded."));return}
    for(const entry of data.entries){
     const card=el("article","qadmin-report");
-    card.append(el("span","qadmin-tag",String(entry.action).toUpperCase()),el("strong","",entry.target),el("p","qadmin-muted","By "+entry.actor+" · "+new Date(entry.createdAt).toLocaleString()));
+    card.append(el("span","qadmin-tag",String(entry.action).toUpperCase()),el("strong","",entry.target),el("p","qadmin-muted",(entry.category==="community"?"Community moderation":"Account security")+" · By "+entry.actor+" · "+new Date(entry.createdAt).toLocaleString()));
     if(entry.reason)card.append(el("p","","Reason: "+entry.reason));
     list.append(card);
    }

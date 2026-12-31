@@ -2065,6 +2065,14 @@ test("community moderation is allowlisted, reviews reports, and hides or restore
   assert.equal(database.worldReports[0].action, "restore_world");
   assert.equal(database.publishedWorlds[0].hiddenAt, undefined);
   assert.equal(database.worldReports[0].reviewedBy, "WorldMod");
+  assert.equal(database.adminAuditLog.length, 4);
+  assert.deepEqual(database.adminAuditLog.map((entry) => entry.action), ["dismiss", "reopen", "hide_world", "restore_world"]);
+  assert.ok(database.adminAuditLog.every((entry) => entry.category === "community" && entry.actor === "WorldMod"));
+  assert.ok(database.adminAuditLog.every((entry) => entry.reportId === reportId && entry.worldId === world.id));
+  const audit = await fetch(base + "/api/admin/audit", {
+    headers: { authorization: "Bearer " + moderator.token }
+  });
+  assert.equal(audit.status, 403, "moderators who are not admins cannot access the admin audit endpoint");
 });
 
 
