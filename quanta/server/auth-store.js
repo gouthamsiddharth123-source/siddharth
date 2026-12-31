@@ -1230,7 +1230,8 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       if (!postgresPool) return false;
       if (typeof roomName !== "string" || !/^[a-zA-Z0-9_-]{1,48}$/.test(roomName) ||
           !snapshot || typeof snapshot !== "object" || Array.isArray(snapshot) ||
-          !Array.isArray(snapshot.objectives) || !Array.isArray(snapshot.buildBlocks)) {
+          !Array.isArray(snapshot.objectives) || snapshot.objectives.length > 128 ||
+          !Array.isArray(snapshot.buildBlocks) || snapshot.buildBlocks.length > 48) {
         throw new TypeError("invalid_room_snapshot");
       }
       await load();

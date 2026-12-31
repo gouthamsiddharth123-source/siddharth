@@ -46,6 +46,8 @@ test("PostgreSQL room snapshot writes reject invalid room identifiers and payloa
  const store=createAuthStore({databasePool:memoryPostgres()});
  await assert.rejects(store.saveRoomSnapshot("../escape",{objectives:[],buildBlocks:[]}),/invalid_room_snapshot/);
  await assert.rejects(store.saveRoomSnapshot("valid-room",{objectives:"not-an-array",buildBlocks:[]}),/invalid_room_snapshot/);
+ await assert.rejects(store.saveRoomSnapshot("valid-room",{objectives:Array(129).fill("objective"),buildBlocks:[]}),/invalid_room_snapshot/);
+ await assert.rejects(store.saveRoomSnapshot("valid-room",{objectives:[],buildBlocks:Array(49).fill({id:"block"})}),/invalid_room_snapshot/);
 });
 
 test("file-backed account stores report no PostgreSQL room snapshot adapter",async()=>{
