@@ -169,3 +169,8 @@ Signed-in users can permanently delete a non-admin account with `DELETE /api/acc
 - `GET /health` is a liveness probe: it reports whether the HTTP process can answer requests.
 - `GET /ready` is a readiness probe: it checks the configured account store and, when PostgreSQL is enabled, runs a lightweight `SELECT 1` against the database. It returns HTTP 503 while the database is unavailable, without exposing connection details or credentials.
 - The readiness response reports only the storage mode (`file` or `postgresql`); it does not include database hostnames, usernames, or secrets.
+
+
+## Admin audit history
+
+Administrators can request the protected audit history with `GET /api/admin/audit?limit=50&offset=0`. The server caps page size at 100 and returns `entries`, `total`, `limit`, `offset` and `hasMore`. An optional `category=account` or `category=community` filters the results. The API exposes only bounded, non-secret audit fields; non-admin accounts receive `403 admin_required`. The Admin panel displays the first page and provides previous/next navigation when additional history exists. The audit history is bounded to the most recent 500 stored events.
