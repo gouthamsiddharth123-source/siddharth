@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 26
           cache: npm
           cache-dependency-path: quanta/package.json
       - name: Install dependencies
@@ -37,3 +37,9 @@ jobs:
         run: npm --prefix server test
       - name: Build production bundle
         run: npm run build
+      - name: Build deployment containers
+        run: |
+          docker build -f Dockerfile.api -t quanta-api:ci .
+          docker build -f Dockerfile.web -t quanta-web:ci .
+      - name: Validate Docker Compose configuration
+        run: docker compose --env-file .env.docker.example config --quiet
