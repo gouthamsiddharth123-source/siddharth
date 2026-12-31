@@ -262,6 +262,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       }
       if (session.accountId !== account.id) continue;
       active.push({
+        id: session.id || null,
         current: sessionToken === token,
         createdAt: new Date(session.createdAt || session.expiresAt - sessionTtlMs).toISOString(),
         expiresAt: new Date(session.expiresAt).toISOString()
@@ -273,7 +274,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
   async function issueSession(account, now = clock()) {
     ensureSessionCapacity(now);
     const token = randomBytes(32).toString("base64url");
-    sessions.set(token, { accountId: account.id, createdAt: now, expiresAt: now + sessionTtlMs });
+    sessions.set(token, { id: randomUUID(), accountId: account.id, createdAt: now, expiresAt: now + sessionTtlMs });
     return { token, username: account.username, expiresIn: sessionTtlMs / 1000 };
   }
 
@@ -1173,6 +1174,15 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       });
     },
     async listAccountSessions(token) { return listAccountSessions(token); },
+    async revokeAccountSession(token, sessionId) {
+      const { account } = await authenticatedAccount(token);
+      if (typeof sessionId !== "string" || !/^[0-9a-f-]{36}$/i.test(sessionId)) throw new AuthError("session_not_found", 404);
+      const target = [...sessions.entries()].find(([, session]) => session.id === sessionId && session.accountId === account.id);
+      if (!target) throw new AuthError("session_not_found", 404);
+      if (target[0] === token) throw new AuthError("current_session_protected", 400);
+      sessions.delete(target[0]);
+      return { revoked: true };
+    },
     async revokeOtherSessions(token) {
       const session = sessions.get(token);
       const now = clock();

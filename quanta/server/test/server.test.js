@@ -4074,6 +4074,39 @@ test("account session inventory shows only safe metadata and marks the current s
   assert.equal((await after.json()).sessions.length, 1);
 });
 
+test("account session API revokes one selected other session and preserves the current one", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-account-revoke-one-api-"));
+  const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json") });
+  const address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const base = "http://127.0.0.1:" + address.port;
+  const credentials = { username: "OneSessionApi", password: "a-long-password-12345" };
+  const register = await fetch(base + "/api/register", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(credentials)
+  });
+  assert.equal(register.status, 201);
+  const first = await register.json();
+  const login = await fetch(base + "/api/login", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(credentials)
+  });
+  assert.equal(login.status, 200);
+  const second = await login.json();
+  const inventoryResponse = await fetch(base + "/api/account/sessions", { headers: { authorization: "Bearer " + first.token } });
+  const inventory = await inventoryResponse.json();
+  const target = inventory.sessions.find((session) => !session.current);
+  assert.ok(target?.id);
+  const revoked = await fetch(base + "/api/account/sessions/revoke", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + first.token },
+    body: JSON.stringify({ sessionId: target.id })
+  });
+  assert.equal(revoked.status, 200);
+  assert.deepEqual(await revoked.json(), { revoked: true });
+  const current = await fetch(base + "/api/account/sessions", { headers: { authorization: "Bearer " + first.token } });
+  assert.equal((await current.json()).sessions.length, 1);
+  const other = await fetch(base + "/api/account/sessions", { headers: { authorization: "Bearer " + second.token } });
+  assert.equal(other.status, 401);
+});
+
 test("account deletion API verifies the password, removes the account, and revokes every session", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-account-delete-api-"));
   const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json") });

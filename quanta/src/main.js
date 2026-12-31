@@ -529,7 +529,12 @@ const viewSessionsButton=document.createElement('button');viewSessionsButton.typ
   const row=document.createElement('div');row.style.cssText='padding:7px 0;border-top:1px solid #ffffff18;color:#d8e8f2;font-size:10px;line-height:1.5';
   const label=document.createElement('strong');label.textContent=session.current?'THIS DEVICE · CURRENT SESSION':'OTHER SIGNED-IN SESSION';label.style.color=session.current?'#9df2c5':'#d8e8f2';row.appendChild(label);
   const created=document.createElement('div');created.textContent='Signed in: '+(Number.isFinite(Date.parse(session.createdAt))?new Date(session.createdAt).toLocaleString():'Unknown');created.style.color='#91adbf';row.appendChild(created);
-  const expiry=document.createElement('div');expiry.textContent='Expires: '+(Number.isFinite(Date.parse(session.expiresAt))?new Date(session.expiresAt).toLocaleString():'Unknown');expiry.style.color='#91adbf';row.appendChild(expiry);sessionDetails.appendChild(row);
+  const expiry=document.createElement('div');expiry.textContent='Expires: '+(Number.isFinite(Date.parse(session.expiresAt))?new Date(session.expiresAt).toLocaleString():'Unknown');expiry.style.color='#91adbf';row.appendChild(expiry);
+  if(!session.current&&typeof session.id==='string'){
+   const revokeOne=document.createElement('button');revokeOne.type='button';revokeOne.textContent='SIGN OUT THIS SESSION';revokeOne.style.cssText='margin-top:6px;padding:6px 9px;border:1px solid #ff9a9a66;border-radius:7px;background:#40212b;color:#ffd4dc;font:800 9px system-ui';
+   revokeOne.addEventListener('click',async()=>{if(!window.confirm('Sign out this selected session?'))return;revokeOne.disabled=true;accountStatus.textContent='Signing out selected session…';try{await accountApiRequest('/api/account/sessions/revoke',{base:accountBase(),token:accountSession.token,method:'POST',body:{sessionId:session.id}});row.remove();accountStatus.textContent='Selected session signed out.'}catch(error){accountStatus.textContent=error.message;revokeOne.disabled=false}});row.appendChild(revokeOne);
+  }
+  sessionDetails.appendChild(row);
  }
  viewSessionsButton.after(sessionDetails);
  }catch(error){accountStatus.textContent=error.message;if(error.message.includes('expired')||error.message.includes('Sign in again'))clearAccountSession()}

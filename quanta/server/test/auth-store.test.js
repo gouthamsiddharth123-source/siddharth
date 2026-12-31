@@ -1005,6 +1005,26 @@ test("password changes verify the current password and revoke every active accou
 });
 
 
+test("accounts can revoke one selected session without exposing bearer tokens", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-revoke-one-session-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const current = await store.register("OneSessionOwner", "a-long-session-owner-password-123");
+  const other = await store.login("OneSessionOwner", "a-long-session-owner-password-123");
+  const inventory = await store.listAccountSessions(current.token);
+  const target = inventory.find((session) => !session.current);
+  assert.ok(target?.id);
+  assert.equal(JSON.stringify(inventory).includes(current.token), false);
+  assert.equal(JSON.stringify(inventory).includes(other.token), false);
+  assert.deepEqual(await store.revokeAccountSession(current.token, target.id), { revoked: true });
+  assert.equal((await store.getAccount(current.token)).username, "OneSessionOwner");
+  assert.equal(await store.getAccount(other.token), null);
+  await assert.rejects(store.revokeAccountSession(current.token, inventory.find((session) => session.current).id),
+    (error) => error instanceof AuthError && error.code === "current_session_protected");
+  await assert.rejects(store.revokeAccountSession(current.token, target.id),
+    (error) => error instanceof AuthError && error.code === "session_not_found");
+});
+
 test("accounts can revoke other sessions while keeping the current session active", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-revoke-sessions-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
