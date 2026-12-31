@@ -4363,3 +4363,73 @@ test("PostgreSQL-backed Build Lab room snapshots survive a multiplayer server re
   assert.deepEqual(welcome.buildBlocks, [block]);
   assert.equal(welcome.players.length, 1);
 });
+
+test("admin audit HTTP endpoint enforces access, category filters and bounded pagination", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-admin-audit-api-"));
+  const service = createMultiplayerServer({
+    authFilePath: join(directory, "accounts.json"),
+    adminUsernames: "AuditApiAdmin"
+  });
+  const address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const base = "http://127.0.0.1:" + address.port;
+  const register = async (username) => {
+    const response = await fetch(base + "/api/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, password: "a-long-audit-api-password-123" })
+    });
+    assert.equal(response.status, 201);
+    return (await response.json()).token;
+  };
+  const adminToken = await register("AuditApiAdmin");
+  const playerToken = await register("AuditApiPlayer");
+  const accounts = await fetch(base + "/api/admin/accounts", {
+    headers: { authorization: "Bearer " + adminToken }
+  });
+  const target = (await accounts.json()).accounts.find((account) => account.username === "AuditApiPlayer");
+  const suspended = await fetch(base + "/api/admin/accounts/status", {
+    method: "PUT",
+    headers: { "content-type": "application/json", authorization: "Bearer " + adminToken },
+    body: JSON.stringify({ accountId: target.id, action: "suspend", reason: "API integration test" })
+  });
+  assert.equal(suspended.status, 200);
+  const restored = await fetch(base + "/api/admin/accounts/status", {
+    method: "PUT",
+    headers: { "content-type": "application/json", authorization: "Bearer " + adminToken },
+    body: JSON.stringify({ accountId: target.id, action: "restore" })
+  });
+  assert.equal(restored.status, 200);
+
+  assert.equal((await fetch(base + "/api/admin/audit")).status, 401);
+  assert.equal((await fetch(base + "/api/admin/audit", {
+    headers: { authorization: "Bearer " + playerToken }
+  })).status, 403);
+
+  const headers = { authorization: "Bearer " + adminToken };
+  const firstResponse = await fetch(base + "/api/admin/audit?limit=1&offset=0&category=account", { headers });
+  assert.equal(firstResponse.status, 200);
+  const first = await firstResponse.json();
+  assert.equal(first.total, 2);
+  assert.equal(first.entries.length, 1);
+  assert.equal(first.entries[0].category, "account");
+  assert.equal(first.entries[0].action, "restore");
+  assert.equal(first.hasMore, true);
+
+  const secondResponse = await fetch(base + "/api/admin/audit?limit=1&offset=1&category=account", { headers });
+  const second = await secondResponse.json();
+  assert.equal(second.entries.length, 1);
+  assert.equal(second.entries[0].action, "suspend");
+  assert.equal(second.hasMore, false);
+
+  const defaults = await fetch(base + "/api/admin/audit", { headers });
+  const defaultPage = await defaults.json();
+  assert.equal(defaultPage.limit, 50);
+  assert.equal(defaultPage.offset, 0);
+  assert.equal(defaultPage.total, 2);
+
+  const malformedPath = await fetch(base + "/api/admin/audit-extra", { headers });
+  assert.equal(malformedPath.status, 404);
+  assert.equal(JSON.stringify(defaultPage).includes(adminToken), false);
+  assert.equal(JSON.stringify(defaultPage).includes(playerToken), false);
+});
