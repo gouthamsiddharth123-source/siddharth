@@ -4310,6 +4310,11 @@ test("admin account directory API enforces access and returns bounded searchable
   }
   const capped = await fetch(base + "/api/admin/accounts?limit=500", { headers });
   assert.equal((await capped.json()).limit, 100);
+  const distantPageResponse = await fetch(base + "/api/admin/accounts?offset=2000000", { headers });
+  const distantPage = await distantPageResponse.json();
+  assert.equal(distantPage.offset, 1000000);
+  assert.deepEqual(distantPage.accounts, []);
+  assert.equal(distantPage.hasMore, false);
   const malformedPath = await fetch(base + "/api/admin/accounts-extra", { headers });
   assert.equal(malformedPath.status, 404);
 });
@@ -4472,6 +4477,11 @@ test("admin audit HTTP endpoint enforces access, category filters and bounded pa
   const capped = await fetch(base + "/api/admin/audit?limit=500&offset=0", { headers });
   const cappedPage = await capped.json();
   assert.equal(cappedPage.limit, 100);
+  const distantAuditResponse = await fetch(base + "/api/admin/audit?offset=2000000", { headers });
+  const distantAuditPage = await distantAuditResponse.json();
+  assert.equal(distantAuditPage.offset, 1000000);
+  assert.deepEqual(distantAuditPage.entries, []);
+  assert.equal(distantAuditPage.hasMore, false);
 
   const defaults = await fetch(base + "/api/admin/audit", { headers });
   const defaultPage = await defaults.json();
