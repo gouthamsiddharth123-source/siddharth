@@ -4073,3 +4073,52 @@ test("account session inventory shows only safe metadata and marks the current s
   });
   assert.equal((await after.json()).sessions.length, 1);
 });
+
+test("account deletion API verifies the password, removes the account, and revokes every session", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-account-delete-api-"));
+  const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json") });
+  const address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const base = "http://127.0.0.1:" + address.port;
+  const credentials = { username: "DeleteApiPilot", password: "a-long-api-delete-password-123" };
+  const register = await fetch(base + "/api/register", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(credentials)
+  });
+  assert.equal(register.status, 201);
+  const first = await register.json();
+  const login = await fetch(base + "/api/login", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(credentials)
+  });
+  assert.equal(login.status, 200);
+  const second = await login.json();
+
+  const wrongPassword = await fetch(base + "/api/account", {
+    method: "DELETE",
+    headers: { "content-type": "application/json", authorization: "Bearer " + first.token },
+    body: JSON.stringify({ currentPassword: "incorrect-password" })
+  });
+  assert.equal(wrongPassword.status, 401);
+  const stillSignedIn = await fetch(base + "/api/account/sessions", {
+    headers: { authorization: "Bearer " + first.token }
+  });
+  assert.equal((await stillSignedIn.json()).sessions.length, 2);
+
+  const deletion = await fetch(base + "/api/account", {
+    method: "DELETE",
+    headers: { "content-type": "application/json", authorization: "Bearer " + first.token },
+    body: JSON.stringify({ currentPassword: credentials.password })
+  });
+  assert.equal(deletion.status, 200);
+  assert.deepEqual(await deletion.json(), { deleted: true, sessionsRevoked: 2 });
+
+  for (const token of [first.token, second.token]) {
+    const account = await fetch(base + "/api/account/sessions", {
+      headers: { authorization: "Bearer " + token }
+    });
+    assert.equal(account.status, 401);
+  }
+  const loginAfterDeletion = await fetch(base + "/api/login", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(credentials)
+  });
+  assert.equal(loginAfterDeletion.status, 401);
+});
