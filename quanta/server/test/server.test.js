@@ -295,13 +295,17 @@ test("two guest players can join a room and exchange movement", async (t) => {
   const firstSeesSecond = waitForMessage(first, (m) => m.type === "player-joined");
   second.send(JSON.stringify({ type: "join", room: "test-room", name: "Second" }));
   const secondWelcome = await secondJoin;
-  await firstSeesSecond;
+  const joinedNotice = await firstSeesSecond;
+  assert.equal(joinedNotice.player.sequence, 0);
   assert.equal(secondWelcome.players.length, 1);
+  assert.equal(secondWelcome.players[0].sequence, 0);
   const movement = waitForMessage(second, (m) => m.type === "player-moved");
   first.send(JSON.stringify({ type: "move", position: { x: 2, y: 0, z: -1, yaw: 0.5 } }));
   const update = await movement;
   assert.equal(update.id, firstWelcome.selfId);
   assert.deepEqual(update.position, { x: 2, y: 0, z: -1, yaw: 0.5 });
+  assert.equal(update.sequence, 1);
+  assert.ok(Number.isFinite(update.serverTime));
 });
 
 test("server rejects race clients that join with completed laps", async (t) => {
