@@ -4074,6 +4074,41 @@ test("account session inventory shows only safe metadata and marks the current s
   assert.equal((await after.json()).sessions.length, 1);
 });
 
+test("admin overview exposes safe storage health only to allowlisted admins", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-admin-storage-health-"));
+  const service = createMultiplayerServer({
+    authFilePath: join(directory, "accounts.json"),
+    adminUsernames: "StorageAdmin"
+  });
+  const address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const base = "http://127.0.0.1:" + address.port;
+  const register = async (username) => {
+    const response = await fetch(base + "/api/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, password: "a-long-admin-password-123" })
+    });
+    assert.equal(response.status, 201);
+    return (await response.json()).token;
+  };
+  const adminToken = await register("StorageAdmin");
+  const playerToken = await register("StoragePlayer");
+  const adminResponse = await fetch(base + "/api/admin/overview", {
+    headers: { authorization: "Bearer " + adminToken }
+  });
+  assert.equal(adminResponse.status, 200);
+  const payload = await adminResponse.json();
+  assert.deepEqual(payload.runtime.storage, { ready: true, storage: "file" });
+  assert.equal(JSON.stringify(payload).includes("passwordHash"), false);
+  assert.equal(JSON.stringify(payload).includes(adminToken), false);
+  const playerResponse = await fetch(base + "/api/admin/overview", {
+    headers: { authorization: "Bearer " + playerToken }
+  });
+  assert.equal(playerResponse.status, 403);
+  assert.deepEqual(await playerResponse.json(), { error: "admin_required" });
+});
+
 test("readiness fails when the configured PostgreSQL connection becomes unavailable", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-readiness-postgres-"));
   let unavailable = false;

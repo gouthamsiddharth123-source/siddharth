@@ -16,7 +16,7 @@ export function createAdminPanel({getSession,getApiBase,requestApi}){
   try{
    const data=await api("/api/admin/overview"),o=data.overview,r=data.runtime;content.replaceChildren();
    const grid=el("div","qadmin-grid");
-   [["ACCOUNTS",o.accounts.total],["NEW · 7 DAYS",o.accounts.createdLast7Days],["PUBLISHED WORLDS",o.worlds.total],["VISIBLE WORLDS",o.worlds.visible],["OPEN REPORTS",o.reports.open],["ONLINE PLAYERS",r.onlinePlayers],["ACTIVE ROOMS",r.activeRooms],["UPTIME · SEC",r.uptimeSeconds]].forEach(x=>grid.append(metric(...x)));
+   [["ACCOUNTS",o.accounts.total],["NEW · 7 DAYS",o.accounts.createdLast7Days],["PUBLISHED WORLDS",o.worlds.total],["VISIBLE WORLDS",o.worlds.visible],["OPEN REPORTS",o.reports.open],["ONLINE PLAYERS",r.onlinePlayers],["ACTIVE ROOMS",r.activeRooms],["UPTIME · SEC",r.uptimeSeconds],["STORAGE",String(r.storage?.storage||"unknown").toUpperCase()],["DATABASE",r.storage?.ready?"READY":"UNAVAILABLE"]].forEach(x=>grid.append(metric(...x)));
    content.append(grid,el("p","qadmin-muted","Admin: "+o.username+" · Node "+r.nodeVersion+" · "+new Date(o.generatedAt).toLocaleString()),el("h2","","Platform accounts"));
    const accountSection=el("div","qadmin-list");accountSection.id="qadmin-accounts";content.append(accountSection);await loadAccounts();
    content.append(el("h2","","Admin activity log"));

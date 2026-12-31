@@ -303,7 +303,8 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         if (request.method === "GET" && request.url === "/api/admin/overview") {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
           const overview = await authStore.getAdminOverview(token);
-          sendJson(200, { overview, runtime: { uptimeSeconds: Math.floor(process.uptime()), onlinePlayers: clients.size, activeRooms: rooms.size, nodeVersion: process.version } }); return;
+          const storage = await authStore.healthCheck();
+          sendJson(200, { overview, runtime: { uptimeSeconds: Math.floor(process.uptime()), onlinePlayers: clients.size, activeRooms: rooms.size, nodeVersion: process.version, storage } }); return;
         }
         if (request.method === "GET" && request.url === "/api/account/export") {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
