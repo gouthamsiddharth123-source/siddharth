@@ -401,7 +401,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
 
   wss.on("connection", (socket) => {
     if (clients.size >= MAX_CONNECTED_CLIENTS) { socket.close(1013, "server busy"); return; }
-    const client = { id: randomUUID(), name: "Explorer", room: null, accountId: null, sessionToken: null, position: { x: 0, y: 0, z: 0, yaw: 0 }, movementSequence: 0, raceSequence: 0, socket, connected: true, alive: true, messageWindow: clock(), messageCount: 0, lastQuickChatAt: 0 };
+    const client = { id: randomUUID(), name: "Explorer", room: null, accountId: null, sessionToken: null, position: { x: 0, y: 0, z: 0, yaw: 0 }, movementSequence: 0, movementGraceRemaining: PLAYER_MOVEMENT_GRACE_DISTANCE, raceSequence: 0, socket, connected: true, alive: true, messageWindow: clock(), messageCount: 0, lastQuickChatAt: 0 };
     clients.add(client);
     let messageQueue = Promise.resolve();
     let pendingMessages = 0;
@@ -476,6 +476,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         // Start movement validation at spawn so the first client update is
         // subject to the same speed/grace-distance limits as later updates.
         client.lastPositionAt = now;
+        client.movementGraceRemaining = PLAYER_MOVEMENT_GRACE_DISTANCE;
         room.set(client.id, client);
         send(socket, { type: "joined", room: client.room, selfId: client.id, players: [...room.values()].filter((peer) => peer !== client).map(({ id, name, position, movementSequence }) => ({ id, name, position, sequence: movementSequence })), objectives: [...room.objectives], buildBlocks: [...room.buildBlocks.values()], racePlayers: [...room.racers.values()].filter((racer) => racer.id !== client.id).map((racer) => ({ ...racer, serverTime: racer.updatedAt })) });
         for (const peer of room.values()) if (peer !== client) send(peer.socket, { type: "player-joined", player: { id: client.id, name: client.name, position: client.position, sequence: client.movementSequence } });
@@ -598,11 +599,13 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         }
         if (client.lastPositionAt !== null) {
           const elapsed = Math.min(2, Math.max(0, (now - client.lastPositionAt) / 1000));
-          if (!isMovementWithinAllowance(client.position, message.position, elapsed)) {
+          if (!isMovementWithinAllowance(client.position, message.position, elapsed, MAX_PLAYER_SPEED, client.movementGraceRemaining)) {
             send(socket, { type: "error", code: "movement_rejected" });
             return;
           }
         }
+        // Spawn grace is a one-time allowance, not a per-packet teleport budget.
+        client.movementGraceRemaining = 0;
         client.position = message.position;
         client.lastPositionAt = now;
         client.movementSequence += 1;
