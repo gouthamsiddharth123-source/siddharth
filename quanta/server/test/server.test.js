@@ -4506,3 +4506,39 @@ test("admin audit HTTP endpoint enforces access, category filters and bounded pa
   assert.equal(JSON.stringify(defaultPage).includes(adminToken), false);
   assert.equal(JSON.stringify(defaultPage).includes(playerToken), false);
 });
+
+test("race lap totals are derived by the server and ignore client claims", async (t) => {
+  let currentTime = 5000;
+  const service = createMultiplayerServer({ clock: () => currentTime });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const url = `ws://127.0.0.1:${address.port}/multiplayer`;
+  const player = await connect(url);
+  const observer = await connect(url);
+  t.after(() => { player.close(); observer.close(); });
+
+  const playerJoined = waitForMessage(player, (message) => message.type === "joined");
+  player.send(JSON.stringify({ type: "join", room: "race-laps-w2", name: "Lap Tester" }));
+  const welcome = await playerJoined;
+  const observerJoined = waitForMessage(observer, (message) => message.type === "joined");
+  observer.send(JSON.stringify({ type: "join", room: "race-laps-w2", name: "Observer" }));
+  await observerJoined;
+
+  const initialBroadcast = waitForMessage(observer, (message) => message.type === "race-state");
+  player.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0, 0), progress: 0, lane: 0, speed: 0, laps: 900 }));
+  await initialBroadcast;
+
+  const racer = service.rooms.get("race-laps-w2").racers.get(welcome.selfId);
+  assert.equal(racer.laps, 0);
+  racer.progress = 0.999;
+  racer.position = getRaceTrackPosition(0.999, 0);
+  racer.updatedAt = currentTime;
+  currentTime += 1000;
+
+  const finishLineBroadcast = waitForMessage(observer, (message) => message.type === "race-state" && message.racer.laps === 1);
+  player.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0, 0), progress: 0, lane: 0, speed: 0, laps: 900 }));
+  const update = await finishLineBroadcast;
+  assert.equal(update.racer.laps, 1);
+  assert.equal(racer.laps, 1);
+  assert.equal(racer.finishedAt, null);
+});
