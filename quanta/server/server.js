@@ -180,7 +180,8 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         let body = {};
         if (request.method !== "GET") {
           const contentType = request.headers["content-type"] || "";
-          if (!/^application\\/json(?:\\s*;|\\s*$)/i.test(contentType)) {
+          const normalizedContentType = contentType.toLowerCase();
+          if (normalizedContentType !== "application/json" && !normalizedContentType.startsWith("application/json;")) {
             sendJson(415, { error: "unsupported_media_type" });
             return;
           }
