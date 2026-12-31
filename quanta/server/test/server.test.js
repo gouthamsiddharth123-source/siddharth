@@ -3927,3 +3927,27 @@ test("Sky Racers finish result is timed and broadcast by the server", async (t) 
   pilot.send(JSON.stringify({ type: "race", position: getRaceTrackPosition(0.01, 0), progress: 0.01, lane: 0, speed: 20 }));
   assert.equal((await rejected).code, "race_already_finished");
 });
+
+
+test("spawn movement grace is consumed by the first accepted movement update", async (t) => {
+  const service = createMultiplayerServer({ clock: () => 1000 });
+  const address = await service.listen();
+  t.after(() => service.close());
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "one-time-spawn-grace", name: "Pilot" }));
+  const welcome = await joined;
+  const client = [...service.clients].find((entry) => entry.id === welcome.selfId);
+
+  socket.send(JSON.stringify({ type: "move", position: { x: 2, y: 0, z: 0, yaw: 0 } }));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(client.position, { x: 2, y: 0, z: 0, yaw: 0 });
+  assert.equal(client.movementGraceRemaining, 0);
+
+  const rejected = waitForMessage(socket, (message) => message.type === "error" && message.code === "movement_rejected");
+  socket.send(JSON.stringify({ type: "move", position: { x: 4, y: 0, z: 0, yaw: 0 } }));
+  assert.equal((await rejected).code, "movement_rejected");
+  assert.deepEqual(client.position, { x: 2, y: 0, z: 0, yaw: 0 });
+});
