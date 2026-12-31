@@ -4452,6 +4452,10 @@ test("admin audit HTTP endpoint enforces access, category filters and bounded pa
   assert.equal(communityPage.entries[0].action, "hide_world");
   assert.equal(communityPage.entries[0].reportId, reportId);
 
+  const invalidCategory = await fetch(base + "/api/admin/audit?category=payments", { headers });
+  assert.equal(invalidCategory.status, 400);
+  assert.equal((await invalidCategory.json()).error, "invalid_audit_category");
+
   const defaults = await fetch(base + "/api/admin/audit", { headers });
   const defaultPage = await defaults.json();
   assert.equal(defaultPage.limit, 50);

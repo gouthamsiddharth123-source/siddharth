@@ -321,6 +321,9 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           const limit = Number.isFinite(rawLimit) ? Math.trunc(rawLimit) : 50;
           const offset = Number.isFinite(rawOffset) ? Math.trunc(rawOffset) : 0;
           const category = url.searchParams.get("category") || "";
+          if (category && !["account", "community"].includes(category)) {
+            sendJson(400, { error: "invalid_audit_category" }); return;
+          }
           sendJson(200, await authStore.getAdminAuditLog(token, { limit, offset, category })); return;
         }
         if (request.method === "GET" && request.url?.startsWith("/api/admin/accounts")) {
