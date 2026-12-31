@@ -3983,6 +3983,11 @@ test("account data export is authenticated, scoped to the account, and excludes 
   };
   const first = await register("ExportPilot");
   await register("OtherPilot");
+  const profileSave = await fetch(base + "/api/profile", {
+    method: "PUT", headers: { "content-type": "application/json", authorization: "Bearer " + first.token },
+    body: JSON.stringify({ profile: { avatar: "pilot", xp: 42, coins: 7 } })
+  });
+  assert.equal(profileSave.status, 200);
   const unauthorized = await fetch(base + "/api/account/export");
   assert.equal(unauthorized.status, 401);
   const response = await fetch(base + "/api/account/export", {
@@ -3992,6 +3997,7 @@ test("account data export is authenticated, scoped to the account, and excludes 
   const exported = await response.json();
   assert.equal(exported.schemaVersion, 1);
   assert.equal(exported.account.username, "ExportPilot");
+  assert.deepEqual(exported.account.profile, { avatar: "pilot", xp: 42, coins: 7 });
   assert.deepEqual(exported.social.friends, []);
   assert.deepEqual(exported.creatorProjects, []);
   assert.deepEqual(exported.publishedWorlds, []);
