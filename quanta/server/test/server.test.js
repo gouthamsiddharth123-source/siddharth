@@ -3964,3 +3964,42 @@ test("spawn movement grace is consumed by the first accepted movement update", a
   assert.equal((await rejected).code, "movement_rejected");
   assert.deepEqual(client.position, { x: 2, y: 0, z: 0, yaw: 0 });
 });
+
+
+test("account data export is authenticated, scoped to the account, and excludes credentials", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-account-export-"));
+  const authFilePath = join(directory, "accounts.json");
+  const service = createMultiplayerServer({ authFilePath });
+  const address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const base = "http://127.0.0.1:" + address.port;
+  const register = async (username) => {
+    const response = await fetch(base + "/api/register", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, password: "a-long-password-12345" })
+    });
+    assert.equal(response.status, 201);
+    return response.json();
+  };
+  const first = await register("ExportPilot");
+  await register("OtherPilot");
+  const unauthorized = await fetch(base + "/api/account/export");
+  assert.equal(unauthorized.status, 401);
+  const response = await fetch(base + "/api/account/export", {
+    headers: { authorization: "Bearer " + first.token }
+  });
+  assert.equal(response.status, 200);
+  const exported = await response.json();
+  assert.equal(exported.schemaVersion, 1);
+  assert.equal(exported.account.username, "ExportPilot");
+  assert.deepEqual(exported.social.friends, []);
+  assert.deepEqual(exported.creatorProjects, []);
+  assert.deepEqual(exported.publishedWorlds, []);
+  assert.deepEqual(exported.submittedWorldReports, []);
+  assert.equal(Object.hasOwn(exported.account, "passwordHash"), false);
+  assert.equal(Object.hasOwn(exported.account, "salt"), false);
+  const serialized = JSON.stringify(exported);
+  assert.equal(serialized.includes(first.token), false);
+  assert.equal(serialized.includes("passwordHash"), false);
+  assert.equal(serialized.includes("OtherPilot"), false);
+});

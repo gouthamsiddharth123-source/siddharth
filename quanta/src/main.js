@@ -477,6 +477,19 @@ changePasswordButton.addEventListener('click',async()=>{
  finally{changePasswordButton.disabled=false}
 });
 cloudActions.after(changePasswordButton);
+const exportAccountButton=document.createElement('button');exportAccountButton.type='button';exportAccountButton.textContent='⬇ EXPORT ACCOUNT DATA';exportAccountButton.style.cssText='width:100%;margin-top:7px;padding:9px 6px;border:1px solid #79dfff66;border-radius:9px;background:#102c3c;color:#d8f5ff;font:800 10px system-ui';exportAccountButton.addEventListener('click',async()=>{
+ if(!accountSession){accountStatus.textContent='Sign in before exporting account data.';return}
+ exportAccountButton.disabled=true;accountStatus.textContent='Preparing your account data export…';
+ try{
+  const base=accountBase();const data=await accountApiRequest('/api/account/export',{base,token:accountSession.token});
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);
+  const link=document.createElement('a');link.href=url;link.download='quanta-account-export-'+new Date().toISOString().slice(0,10)+'.json';
+  document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
+  accountStatus.textContent='Account data export downloaded. Keep this file private.';
+ }catch(error){accountStatus.textContent=error.message;if(error.message.includes('expired')||error.message.includes('Sign in again'))clearAccountSession()}
+ finally{exportAccountButton.disabled=false}
+});
+cloudActions.after(exportAccountButton);
 const revokeSessionsButton=document.createElement('button');revokeSessionsButton.type='button';revokeSessionsButton.textContent='🔒 SIGN OUT OTHER DEVICES';revokeSessionsButton.style.cssText='width:100%;margin-top:7px;padding:9px 6px;border:1px solid #e6bb6b77;border-radius:9px;background:#49371c;color:#ffe7b0;font:800 10px system-ui';revokeSessionsButton.addEventListener('click',async()=>{
  if(!accountSession){accountStatus.textContent='Sign in before managing sessions.';return}
  if(!window.confirm('Sign out this account on all other devices? This device will stay signed in.'))return;
@@ -536,7 +549,7 @@ refreshFriendsButton.addEventListener('click',loadFriends);
 if(friendPresenceRefreshTimer)clearInterval(friendPresenceRefreshTimer);friendPresenceRefreshTimer=setInterval(()=>{if(profilePanel.style.display==='block'&&accountSession&&document.visibilityState==='visible'&&!refreshFriendsButton.disabled)loadFriends()},30000);
 friendsBox.append(friendsHeading,friendsHelp,friendInput,friendsButtons,friendsStatus,friendsList);
 const accountFoot=document.createElement('small');accountFoot.textContent='Cloud sync includes avatar, XP, coins, achievements, Build Lab blocks, world checkpoints and best completion times. Passwords are never saved in browser storage. Use HTTPS on hosted servers.';accountFoot.style.cssText='display:block;margin-top:8px;color:#809eb0;font-size:9px;line-height:1.45';
-accountBox.append(accountHeading,accountHelp,apiLabel,usernameLabel,passwordLabel,newPasswordLabel,confirmPasswordLabel,accountActions,accountStatus,cloudActions,friendsBox,accountFoot);profilePanel.appendChild(accountBox);
+accountBox.append(accountHeading,accountHelp,apiLabel,usernameLabel,passwordLabel,newPasswordLabel,confirmPasswordLabel,accountActions,accountStatus,cloudActions,exportAccountButton,friendsBox,accountFoot);profilePanel.appendChild(accountBox);
 function accountBase(){const root=resolveAccountApiRoot(apiInput.value.trim());try{localStorage.setItem(ACCOUNT_API_KEY,root)}catch{}return root}
 async function restoreAccountCosmetics(token,base){const result=await accountApiRequest('/api/profile',{base,token});if(result.profile===null||result.profile===undefined)return 'Signed in · no cloud avatar saved yet.';if(!applyCloudCosmetics(result.profile))return 'Signed in · cloud profile format is not a QUANTA cosmetics backup.';updateAvatarControlsFromProfile();return 'Cloud player profile restored successfully.'}
 async function runAccountAction(kind){

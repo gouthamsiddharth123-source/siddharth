@@ -399,6 +399,36 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
       return account && !account.suspendedAt ? { id: account.id, username: account.username } : null;
     },
+    async exportAccountData(token) {
+      const { db, account } = await authenticatedAccount(token);
+      const users = new Map(Object.values(db.accounts).map((item) => [item.id, item]));
+      const safeUser = (id) => {
+        const user = users.get(id);
+        return user ? { id: user.id, username: user.username } : null;
+      };
+      const clone = (value) => value === undefined ? null : JSON.parse(JSON.stringify(value));
+      return {
+        schemaVersion: 1,
+        exportedAt: new Date(clock()).toISOString(),
+        account: {
+          id: account.id, username: account.username, createdAt: account.createdAt || null,
+          profile: clone(account.profile), profileUpdatedAt: account.profileUpdatedAt || null
+        },
+        social: {
+          friends: (account.friends || []).map(safeUser).filter(Boolean),
+          incomingFriendRequests: (db.friendRequests || []).filter((item) => item.toId === account.id)
+            .map((item) => ({ id: item.id, from: safeUser(item.fromId), createdAt: item.createdAt })).filter((item) => item.from),
+          outgoingFriendRequests: (db.friendRequests || []).filter((item) => item.fromId === account.id)
+            .map((item) => ({ id: item.id, to: safeUser(item.toId), createdAt: item.createdAt })).filter((item) => item.to),
+          roomInvites: (db.roomInvites || []).filter((item) => item.fromId === account.id || item.toId === account.id)
+            .map((item) => ({ id: item.id, room: item.room, from: safeUser(item.fromId), to: safeUser(item.toId),
+              createdAt: item.createdAt, expiresAt: item.expiresAt, acceptedAt: item.acceptedAt || null, revokedAt: item.revokedAt || null }))
+        },
+        creatorProjects: (db.creatorProjects || []).filter((item) => item.ownerId === account.id).map(clone),
+        publishedWorlds: (db.publishedWorlds || []).filter((item) => item.ownerId === account.id).map(clone),
+        submittedWorldReports: (db.worldReports || []).filter((item) => item.reporterId === account.id).map(clone)
+      };
+    },
     async getProfile(token) {
       const session = sessions.get(token);
       if (!session || session.expiresAt <= clock()) { if (session) sessions.delete(token); return null; }
