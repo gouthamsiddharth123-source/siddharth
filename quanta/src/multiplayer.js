@@ -1,4 +1,3 @@
-import { getRemoteInterpolationAlpha } from "./remote-interpolation.js";
 import { getDefaultMultiplayerSocketUrl } from "./runtime-endpoints.js";
 import { createRemoteSnapshotBuffer, pushRemoteSnapshot, sampleRemoteSnapshot, REMOTE_INTERPOLATION_DELAY_MS } from "./remote-snapshot.js";
 import { normalizeRemotePosition } from "./remote-position.js";
@@ -487,7 +486,6 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     return result.invite;
   }
   function update(deltaSeconds = 1 / 60) {
-    const interpolationAlpha = getRemoteInterpolationAlpha(deltaSeconds);
     if (socket && socket.readyState === WebSocket.OPEN && joined && getWorld() !== lastWorld) {
       if (privateRoomName && Number(privateRoomName.slice(-1)) !== getWorld()) {
         disconnect(true);
