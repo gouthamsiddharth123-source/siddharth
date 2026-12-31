@@ -73,7 +73,7 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         if (!ROOM_ID_PATTERN.test(roomName) || !state || typeof state !== "object" || Array.isArray(state)) continue;
         const objectives = Array.isArray(state.objectives) ? [...new Set(state.objectives.filter((key) => typeof key === "string" && OBJECTIVE_KEY_PATTERN.test(key)))].slice(0, MAX_OBJECTIVES_PER_ROOM) : [];
         const buildBlocks = Array.isArray(state.buildBlocks) ? [...new Map(state.buildBlocks.filter(validSavedBlock).map((block) => [block.id, block])).values()].slice(0, 48) : [];
-        if (objectives.length || buildBlocks.length) persistedRoomData.set(roomName, { objectives, buildBlocks, revision: Number.isSafeInteger(revision) && revision > 0 ? revision : 1 });
+        persistedRoomData.set(roomName, { objectives, buildBlocks, revision: Number.isSafeInteger(revision) && revision > 0 ? revision : 1 });
       }
       return;
     }
