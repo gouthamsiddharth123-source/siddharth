@@ -50,7 +50,7 @@ docker compose ps
 docker compose logs -f
 ```
 
-The website is exposed on `WEB_PORT` (8080 by default). Nginx forwards `/api/` to the API container and upgrades `/multiplayer` WebSocket connections. The API is not published directly to the host. Account and room JSON files are stored in the persistent `quanta-data` Docker volume. Back up that volume independently before upgrades. **Do not run `docker compose down -v` when you need to keep player data.**
+The website binds to `WEB_BIND_ADDRESS` (`127.0.0.1` by default) on `WEB_PORT` (8080 by default), so a same-host TLS proxy can reach it without exposing the plain-HTTP port publicly. Set `WEB_BIND_ADDRESS=0.0.0.0` only when LAN clients or a remote proxy must connect directly. Nginx forwards `/api/` to the API container and upgrades `/multiplayer` WebSocket connections. The API is not published directly to the host. Account and room JSON files are stored in the persistent `quanta-data` Docker volume. Back up that volume independently before upgrades. **Do not run `docker compose down -v` when you need to keep player data.**
 
 For a public domain, put a TLS reverse proxy or managed HTTPS load balancer in front of the web container, set `PUBLIC_ORIGIN` to the exact HTTPS origin (scheme and host, no path or trailing slash), and set `WEB_PORT` to the private port reachable by that proxy. QUANTA's Nginx container does not terminate TLS itself. Keep the API and data volume private; do not expose port 8787 publicly.
 
