@@ -1,4 +1,5 @@
 import { getRemoteInterpolationAlpha } from "./remote-interpolation.js";
+import { getDefaultMultiplayerSocketUrl } from "./runtime-endpoints.js";
 import { createRemoteSnapshotBuffer, pushRemoteSnapshot, sampleRemoteSnapshot, REMOTE_INTERPOLATION_DELAY_MS } from "./remote-snapshot.js";
 import { normalizeRemotePosition } from "./remote-position.js";
 import { normalizeRemoteActor, normalizeRemoteActors, normalizeRemoteName } from "./remote-actor.js";
@@ -62,7 +63,7 @@ export function createMultiplayerPanel({ THREE, scene, root, getPlayer, getYaw, 
     panel.appendChild(label);
     return input;
   };
-  const urlInput = makeInput("WebSocket server URL", "ws://localhost:8787/multiplayer", 180);
+  const urlInput = makeInput("WebSocket server URL", getDefaultMultiplayerSocketUrl(window.location), 180);
   const roomInput = makeInput("Room code (same code for friends)", "friends", 16);
   const status = document.createElement("div");
   status.textContent = "OFFLINE · Start the guest server first";
