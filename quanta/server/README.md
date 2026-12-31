@@ -135,3 +135,7 @@ The Compose stack runs the Node API and an Nginx web container. Nginx proxies `/
 
 Nginx listens on HTTP inside the stack. Put a TLS reverse proxy or managed HTTPS load balancer in front of it for public use, then set `PUBLIC_ORIGIN` to the exact HTTPS website origin. The API's `ALLOWED_ORIGINS` must match that origin exactly. This configuration is a single-host self-hosting baseline, not a managed production platform or replicated database.
 
+
+## Account password security
+
+Signed-in users can change their password with `POST /api/account/password`, sending `currentPassword` and `newPassword`. The server verifies the current password, enforces the same 12–128 character password bounds used at registration, re-hashes the replacement with a fresh random salt, and revokes every active session for that account. Connected multiplayer clients for that account are signed out immediately. Users must sign in again with the new password. This does not replace email-based recovery or multi-factor authentication.

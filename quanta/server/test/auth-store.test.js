@@ -975,3 +975,31 @@ test("friend requests and published-world timestamps use the injected clock", as
   assert.equal(persisted.publishedWorlds[0].updatedAt, expected);
   assert.equal((await store.listFriends(friend.token)).incoming[0].createdAt, expected);
 });
+
+
+test("password changes verify the current password and revoke every active account session", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-password-change-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = createAuthStore({ filePath: join(directory, "accounts.json") });
+  const first = await store.register("PasswordPilot", "a-long-original-password-123");
+  const second = await store.login("PasswordPilot", "a-long-original-password-123");
+
+  await assert.rejects(
+    store.changePassword(first.token, "not-the-current-password", "a-long-replacement-password-456"),
+    (error) => error instanceof AuthError && error.code === "invalid_credentials" && error.status === 401
+  );
+  assert.equal((await store.getAccount(first.token)).username, "PasswordPilot");
+  assert.equal((await store.getAccount(second.token)).username, "PasswordPilot");
+
+  await assert.rejects(
+    store.changePassword(first.token, "a-long-original-password-123", "short"),
+    (error) => error instanceof AuthError && error.code === "invalid_password"
+  );
+  const changed = await store.changePassword(first.token, "a-long-original-password-123", "a-long-replacement-password-456");
+  assert.deepEqual(changed, { changed: true, sessionsRevoked: true });
+  assert.equal(await store.getAccount(first.token), null);
+  assert.equal(await store.getAccount(second.token), null);
+  await assert.rejects(store.login("PasswordPilot", "a-long-original-password-123"), (error) => error.code === "invalid_credentials");
+  const replacement = await store.login("PasswordPilot", "a-long-replacement-password-456");
+  assert.equal(replacement.username, "PasswordPilot");
+});

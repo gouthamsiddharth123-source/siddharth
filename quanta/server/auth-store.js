@@ -302,6 +302,47 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       }
       });
     },
+    async changePassword(token, currentPassword, newPassword) {
+      return serializeAccountMutation(async () => {
+        const session = sessions.get(token);
+        const now = clock();
+        if (!session || session.expiresAt <= now) {
+          if (session) sessions.delete(token);
+          throw new AuthError("unauthorized", 401);
+        }
+        if (typeof currentPassword !== "string" || currentPassword.length < 1 || currentPassword.length > PASSWORD_MAX) {
+          throw new AuthError("invalid_credentials", 401);
+        }
+        if (typeof newPassword !== "string" || newPassword.length < PASSWORD_MIN || newPassword.length > PASSWORD_MAX) {
+          throw new AuthError("invalid_password");
+        }
+        const db = await load();
+        const account = Object.values(db.accounts).find((item) => item.id === session.accountId);
+        if (!account) throw new AuthError("unauthorized", 401);
+        const expected = Buffer.from(account.passwordHash, "hex");
+        const actual = Buffer.from(await scrypt(currentPassword, Buffer.from(account.salt, "hex"), 64));
+        if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+          throw new AuthError("invalid_credentials", 401);
+        }
+        const previousSalt = account.salt;
+        const previousPasswordHash = account.passwordHash;
+        const salt = randomBytes(16);
+        const derived = await scrypt(newPassword, salt, 64);
+        account.salt = salt.toString("hex");
+        account.passwordHash = derived.toString("hex");
+        try {
+          await persist();
+        } catch (error) {
+          account.salt = previousSalt;
+          account.passwordHash = previousPasswordHash;
+          throw error;
+        }
+        for (const [sessionToken, activeSession] of sessions) {
+          if (activeSession.accountId === account.id) sessions.delete(sessionToken);
+        }
+        return { changed: true, sessionsRevoked: true };
+      });
+    },
     async login(username, password) {
       const db = await load();
       const key = typeof username === "string" ? username.toLowerCase() : "";
