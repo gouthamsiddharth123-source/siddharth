@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Open the local address printed by Vite. The browser game can run without the account server; sign-in, cloud saves, friends, private rooms and online world publishing need the server.
+Open the local address printed by Vite. The browser game can run without the account server; sign-in, cloud saves, friends, private rooms and online world publishing need the server. Vite proxies `/api/` and `/multiplayer` to `QUANTA_DEV_API_TARGET` (default `http://localhost:8787`) for same-origin LAN testing; add the exact LAN dev-server origin to the API's `ALLOWED_ORIGINS`.
 
 ## Run the account and multiplayer server
 
