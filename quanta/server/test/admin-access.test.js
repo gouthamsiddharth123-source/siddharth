@@ -95,7 +95,7 @@ test("admin audit API supports bounded pagination and category filters",async(t)
  const admin=await store.register("RootPilot","a-long-admin-password-123");
  const player=await store.register("RegularPilot","a-long-player-password-123");
  const target=(await store.getAdminAccounts(admin.token)).find((item)=>item.username==="RegularPilot");
- for(let i=0;i<6;i++) await store.setAdminAccountStatus(admin.token,target.id,"suspend","Review "+i).catch(()=>{});
+ for(let i=0;i<3;i++){await store.setAdminAccountStatus(admin.token,target.id,"suspend","Review "+i);await store.setAdminAccountStatus(admin.token,target.id,"restore");}
  const page=await store.getAdminAuditLog(admin.token,{limit:2,offset:0});
  assert.equal(page.entries.length,2);assert.equal(page.total,6);assert.equal(page.hasMore,true);
  const filtered=await store.getAdminAuditLog(admin.token,{limit:10,offset:0,category:"account"});
