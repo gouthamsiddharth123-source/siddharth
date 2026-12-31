@@ -38,8 +38,8 @@ test("race validation fails closed on malformed state", () => {
 
 test("race validation rejects position teleports between otherwise plausible updates", () => {
   const previous = { ...initial, speed: 20, updatedAt: 1000 };
-  assert.equal(isRaceStateAllowed(previous, { ...initial, speed: 20, position: { x: 6, y: 0, z: 0 }, progress: 0.005 }, 1100), true);
-  assert.equal(isRaceStateAllowed(previous, { ...initial, speed: 20, position: { x: 100, y: 0, z: 0 }, progress: 0.005 }, 1100), false);
+  assert.equal(isRaceStateAllowed(previous, { ...initial, speed: 20, position: { x: 6, y: 7.5, z: 38 }, progress: 0.005 }, 1100), true);
+  assert.equal(isRaceStateAllowed(previous, { ...initial, speed: 20, position: { x: 100, y: 7.5, z: 38 }, progress: 0.005 }, 1100), false);
 });
 
 test("race validation fails closed when a prior position is missing or malformed", () => {
