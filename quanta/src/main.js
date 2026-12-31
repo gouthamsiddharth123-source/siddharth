@@ -462,6 +462,15 @@ const cloudActions=document.createElement('div');cloudActions.style.cssText='dis
 const syncCloudButton=document.createElement('button');syncCloudButton.type='button';syncCloudButton.textContent='↑ SYNC AVATAR';syncCloudButton.style.cssText='padding:9px 6px;border:1px solid #8cdbb566;border-radius:9px;background:#123d38;color:#b9ffdf;font:800 10px system-ui';
 const logoutAccountButton=document.createElement('button');logoutAccountButton.type='button';logoutAccountButton.textContent='SIGN OUT';logoutAccountButton.style.cssText='padding:9px 6px;border:1px solid #ffffff33;border-radius:9px;background:#273342;color:#e7f1f7;font:800 10px system-ui';
 cloudActions.append(syncCloudButton,logoutAccountButton);
+const revokeSessionsButton=document.createElement('button');revokeSessionsButton.type='button';revokeSessionsButton.textContent='🔒 SIGN OUT OTHER DEVICES';revokeSessionsButton.style.cssText='width:100%;margin-top:7px;padding:9px 6px;border:1px solid #e6bb6b77;border-radius:9px;background:#49371c;color:#ffe7b0;font:800 10px system-ui';revokeSessionsButton.addEventListener('click',async()=>{
+ if(!accountSession){accountStatus.textContent='Sign in before managing sessions.';return}
+ if(!window.confirm('Sign out this account on all other devices? This device will stay signed in.'))return;
+ revokeSessionsButton.disabled=true;accountStatus.textContent='Revoking other sessions…';
+ try{const base=accountBase();const result=await accountApiRequest('/api/account/sessions/revoke-others',{base,token:accountSession.token,method:'POST',body:{}});accountStatus.textContent='Other sessions revoked'+(Number.isInteger(result.revoked)?' · '+result.revoked+' signed out':'')+'. This device remains signed in.'}
+ catch(error){accountStatus.textContent=error.message;if(error.message.includes('expired')||error.message.includes('Sign in again'))clearAccountSession()}
+ finally{revokeSessionsButton.disabled=false}
+});
+cloudActions.after(revokeSessionsButton);
 const friendsBox=document.createElement('section');friendsBox.style.cssText='margin:10px 0;padding:11px;border:1px solid #79dfff44;border-radius:12px;background:#091a29';
 const friendsHeading=document.createElement('strong');friendsHeading.textContent='FRIENDS';friendsHeading.style.cssText='display:block;color:#b7eaff;font-size:10px;letter-spacing:.12em';
 const friendsHelp=document.createElement('p');friendsHelp.textContent='Add players by username. Invite each accepted friend to join the same private room.';friendsHelp.style.cssText='margin:5px 0 8px;color:#91adbf;font-size:9px;line-height:1.4';
