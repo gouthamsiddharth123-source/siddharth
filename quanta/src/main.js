@@ -465,6 +465,22 @@ const cloudActions=document.createElement('div');cloudActions.style.cssText='dis
 const syncCloudButton=document.createElement('button');syncCloudButton.type='button';syncCloudButton.textContent='↑ SYNC AVATAR';syncCloudButton.style.cssText='padding:9px 6px;border:1px solid #8cdbb566;border-radius:9px;background:#123d38;color:#b9ffdf;font:800 10px system-ui';
 const logoutAccountButton=document.createElement('button');logoutAccountButton.type='button';logoutAccountButton.textContent='SIGN OUT';logoutAccountButton.style.cssText='padding:9px 6px;border:1px solid #ffffff33;border-radius:9px;background:#273342;color:#e7f1f7;font:800 10px system-ui';
 cloudActions.append(syncCloudButton,logoutAccountButton);
+const deleteAccountButton=document.createElement('button');deleteAccountButton.type='button';deleteAccountButton.textContent='DELETE ACCOUNT';deleteAccountButton.style.cssText='width:100%;margin-top:7px;padding:9px 6px;border:1px solid #ff777788;border-radius:9px;background:#421e29;color:#ffd4dc;font:800 10px system-ui';
+deleteAccountButton.addEventListener('click',async()=>{
+ if(!accountSession){accountStatus.textContent='Sign in before deleting your account.';return}
+ if(!passwordInput.value){accountStatus.textContent='Enter your current password in the password field first.';passwordInput.focus();return}
+ if(!window.confirm('Permanently delete your QUANTA account, private Creator Studio drafts, published worlds, friend links and invitations? This cannot be undone.'))return;
+ const confirmation=window.prompt('Type your exact username to confirm account deletion: '+accountSession.username);
+ if(confirmation!==accountSession.username)return;
+ deleteAccountButton.disabled=true;accountStatus.textContent='Deleting account data…';
+ try{
+  const base=accountBase();await accountApiRequest('/api/account',{base,token:accountSession.token,method:'DELETE',body:{currentPassword:passwordInput.value}});
+  clearAccountSession();passwordInput.value='';newPasswordInput.value='';confirmPasswordInput.value='';
+  accountStatus.textContent='Account deleted. All sessions were signed out and associated account content was removed.';
+ }catch(error){accountStatus.textContent=error.message;if(error.message.includes('expired')||error.message.includes('Sign in again'))clearAccountSession()}
+ finally{deleteAccountButton.disabled=false}
+});
+cloudActions.after(deleteAccountButton);
 const changePasswordButton=document.createElement('button');changePasswordButton.type='button';changePasswordButton.textContent='UPDATE PASSWORD';changePasswordButton.style.cssText='width:100%;margin-top:7px;padding:9px 6px;border:1px solid #e6bb6b77;border-radius:9px;background:#49371c;color:#ffe7b0;font:800 10px system-ui';
 changePasswordButton.addEventListener('click',async()=>{
  if(!accountSession){accountStatus.textContent='Sign in before changing your password.';return}
