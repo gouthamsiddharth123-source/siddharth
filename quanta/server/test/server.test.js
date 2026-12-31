@@ -4091,6 +4091,11 @@ test("account session API revokes one selected other session and preserves the c
   });
   assert.equal(login.status, 200);
   const second = await login.json();
+  const socket = await connect(`ws://127.0.0.1:${address.port}/multiplayer`);
+  t.after(() => socket.close());
+  const joined = waitForMessage(socket, (message) => message.type === "joined");
+  socket.send(JSON.stringify({ type: "join", room: "session-revoke-room", name: "Second Session", token: second.token }));
+  await joined;
   const inventoryResponse = await fetch(base + "/api/account/sessions", { headers: { authorization: "Bearer " + first.token } });
   const inventory = await inventoryResponse.json();
   const target = inventory.sessions.find((session) => !session.current);
@@ -4101,6 +4106,8 @@ test("account session API revokes one selected other session and preserves the c
   });
   assert.equal(revoked.status, 200);
   assert.deepEqual(await revoked.json(), { revoked: true });
+  const signedOutMessage = await waitForMessage(socket, (message) => message.type === "error" && message.code === "session_signed_out");
+  assert.equal(signedOutMessage.code, "session_signed_out");
   const current = await fetch(base + "/api/account/sessions", { headers: { authorization: "Bearer " + first.token } });
   assert.equal((await current.json()).sessions.length, 1);
   const other = await fetch(base + "/api/account/sessions", { headers: { authorization: "Bearer " + second.token } });

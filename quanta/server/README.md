@@ -6,7 +6,7 @@ This is a WebSocket room relay for small live play sessions. Server startup is i
 
 ## Active account sessions
 
-Signed-in players can select **VIEW ACTIVE SESSIONS** in Avatar Studio to see how many unexpired sessions are active for their account and whether the current session is included. The authenticated `GET /api/account/sessions` response exposes only creation and expiry timestamps plus a current-session flag; it never returns bearer tokens, device identifiers, IP addresses or user-agent strings. Use **SIGN OUT OTHER DEVICES** to revoke other active sessions while keeping the current session. Session records are held in server memory and are cleared when the server restarts.
+Signed-in players can select **VIEW ACTIVE SESSIONS** in Avatar Studio to inspect each unexpired session's sign-in and expiry timestamps and identify the current session. The authenticated `GET /api/account/sessions` response exposes a random, non-secret session ID, timestamps and a current-session flag; it never returns bearer tokens, device identifiers, IP addresses or user-agent strings. Use **SIGN OUT THIS SESSION** to revoke one selected session, or **SIGN OUT OTHER DEVICES** to revoke all other sessions while keeping the current session. Revoked sessions are also detached from any active multiplayer connection. Session records are held in server memory and are cleared when the server restarts.
 
 ## Self-service account data export
 
