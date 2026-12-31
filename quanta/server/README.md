@@ -107,3 +107,31 @@ Standard third-person movement packets are disabled in rooms ending in `-w2`. Sk
 Sky Racers progress is additionally bounded by the faster of the previous and next accepted speeds over the elapsed server-clock interval, plus a small interpolation tolerance. A stationary racer cannot claim meaningful track progress merely because time passed. This remains plausibility validation, not server-owned vehicle simulation. If the injected server clock moves backwards relative to the last accepted race update, the server rejects new race state until the clock catches up; this prevents repeated zero-time progress allowances.
 
 Sky Racers race updates must also match the shared Catmull–Rom track geometry: reported X/Z position must stay within 1.5 world units of the centerline plus the claimed lane offset, and Y must stay within 0.25 units of the vehicle ride height. The shared helper independently rejects lane offsets beyond 3.3 and refuses caller-supplied tolerances above 3 world units, so a future caller cannot silently weaken the track check. The renderer imports the same `server/race-track.js` geometry used by the validator, preventing track drift. The server package declares Three.js directly so standalone server installs can resolve that module. This rejects off-track position claims but is still not authoritative physics, collision handling or a trusted leaderboard.
+
+## Community report moderation
+
+Set `QUANTA_MODERATOR_USERNAMES` to a comma-separated allowlist of existing account usernames before starting the server. Matching is case-insensitive. No account is automatically made a moderator, and the server defaults to an empty allowlist.
+
+Authenticated routes:
+
+- `GET /api/moderation/reports` returns the most recent 200 reports with reporter name, reason, note, current review state and world visibility. Only allowlisted accounts can read the queue.
+- `PUT /api/moderation/reports` accepts JSON `{"reportId":"<report-id>","action":"dismiss"}`. Supported actions are `dismiss`, `reopen`, `hide_world` and `restore_world`.
+- Hiding a world removes it from the public catalog and makes its public detail endpoint return `404`. Restoring it makes it public again.
+- Review state, action, moderator username and review time are stored with the report. Updates use the account-mutation queue and roll back if persistence fails.
+
+The Community panel contains the review interface. Report intake is still private, and reporting does not automatically hide or delete a world. Configure moderator usernames only for trusted moderator accounts.
+
+## Container deployment
+
+From the `quanta` directory, copy `.env.docker.example` to `.env`, set `PUBLIC_ORIGIN` and (optionally) `QUANTA_MODERATOR_USERNAMES`, then run:
+
+```sh
+docker compose up --build -d
+docker compose ps
+docker compose logs -f
+```
+
+The Compose stack runs the Node API and an Nginx web container. Nginx proxies `/api/` and `/multiplayer` to the internal API service. The API is not published as a host port. Account and room JSON files live in the persistent `quanta-data` volume at `/data`. Back up this volume; `docker compose down -v` deletes it.
+
+Nginx listens on HTTP inside the stack. Put a TLS reverse proxy or managed HTTPS load balancer in front of it for public use, then set `PUBLIC_ORIGIN` to the exact HTTPS website origin. The API's `ALLOWED_ORIGINS` must match that origin exactly. This configuration is a single-host self-hosting baseline, not a managed production platform or replicated database.
+
