@@ -1284,6 +1284,50 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
       roomSnapshotWrite = operation;
       return await operation;
     },
+    async saveRoomSnapshotMerged(roomName, baseSnapshot, nextSnapshot, expectedRevision = 0) {
+      if (!postgresPool) return false;
+      if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw new TypeError("invalid_room_revision");
+      if (!isValidRoomSnapshot(roomName, baseSnapshot) || !isValidRoomSnapshot(roomName, nextSnapshot)) throw new TypeError("invalid_room_snapshot");
+      await load();
+      const operation = roomSnapshotWrite.catch(() => {}).then(async () => {
+        await ensureRoomTable();
+        let revision = expectedRevision;
+        let candidate = nextSnapshot;
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          const currentResult = await postgresPool.query("SELECT room_name, data, revision FROM quanta_room_state WHERE room_name = $1", [roomName]);
+          const current = currentResult.rows[0];
+          const currentRevision = current ? Number(current.revision) : 0;
+          if (currentRevision !== revision) {
+            const latest = current?.data || { objectives: [], buildBlocks: [] };
+            const baseObjectives = new Set(baseSnapshot.objectives);
+            const nextObjectives = new Set(nextSnapshot.objectives);
+            const mergedObjectives = new Set(latest.objectives || []);
+            for (const key of baseObjectives) if (!nextObjectives.has(key)) mergedObjectives.delete(key);
+            for (const key of nextObjectives) if (!baseObjectives.has(key)) mergedObjectives.add(key);
+            const baseBlocks = new Map(baseSnapshot.buildBlocks.map((block) => [block.id, block]));
+            const nextBlocks = new Map(nextSnapshot.buildBlocks.map((block) => [block.id, block]));
+            const mergedBlocks = new Map((latest.buildBlocks || []).map((block) => [block.id, block]));
+            for (const [id, block] of baseBlocks) {
+              if (!nextBlocks.has(id)) mergedBlocks.delete(id);
+              else if (JSON.stringify(nextBlocks.get(id)) !== JSON.stringify(block)) mergedBlocks.set(id, nextBlocks.get(id));
+            }
+            for (const [id, block] of nextBlocks) if (!baseBlocks.has(id)) mergedBlocks.set(id, block);
+            candidate = { objectives: [...mergedObjectives], buildBlocks: [...mergedBlocks.values()] };
+            if (!isValidRoomSnapshot(roomName, candidate)) throw new TypeError("invalid_room_snapshot_after_merge");
+            revision = currentRevision;
+          }
+          const saved = await postgresPool.query("INSERT INTO quanta_room_state (room_name, revision, data, updated_at) VALUES ($1, 1, $2::jsonb, now()) ON CONFLICT (room_name) DO UPDATE SET revision = quanta_room_state.revision + 1, data = EXCLUDED.data, updated_at = now() WHERE quanta_room_state.revision = $3 RETURNING revision", [roomName, JSON.stringify(candidate), revision]);
+          if (saved.rows.length) return { revision: Number(saved.rows[0].revision), snapshot: candidate };
+          const refreshed = await postgresPool.query("SELECT room_name, data, revision FROM quanta_room_state WHERE room_name = $1", [roomName]);
+          revision = refreshed.rows[0] ? Number(refreshed.rows[0].revision) : 0;
+        }
+        const error = new Error("room_revision_conflict");
+        error.code = "ROOM_REVISION_CONFLICT";
+        throw error;
+      });
+      roomSnapshotWrite = operation;
+      return await operation;
+    },
     async ready() { await load(); return true; },
     async healthCheck() {
       try {

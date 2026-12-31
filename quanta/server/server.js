@@ -129,9 +129,14 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
       const expectedRevision = previous?.revision ?? 0;
       persistedRoomData.set(roomName, { ...next, revision: expectedRevision });
       try {
-        const storedRevision = await authStore.saveRoomSnapshot(roomName, next, expectedRevision);
-        if (!storedRevision) await persistRoomState();
-        else persistedRoomData.set(roomName, { ...next, revision: storedRevision });
+        const base = previous ? { objectives: [...previous.objectives], buildBlocks: [...previous.buildBlocks] } : { objectives: [], buildBlocks: [] };
+        const merged = await authStore.saveRoomSnapshotMerged(roomName, base, next, expectedRevision);
+        if (!merged) await persistRoomState();
+        else {
+          room.objectives = new Set(merged.snapshot.objectives);
+          room.buildBlocks = new Map(merged.snapshot.buildBlocks.map((block) => [block.id, block]));
+          persistedRoomData.set(roomName, { ...merged.snapshot, revision: merged.revision });
+        }
       } catch (error) {
         if (previous) persistedRoomData.set(roomName, previous);
         else persistedRoomData.delete(roomName);
