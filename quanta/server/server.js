@@ -299,8 +299,11 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
         if (request.method === "GET" && request.url?.startsWith("/api/admin/accounts")) {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
           const url = new URL(request.url, "http://quanta.local");
-          const rawLimit = Number(url.searchParams.get("limit"));
-          const rawOffset = Number(url.searchParams.get("offset"));
+          if (url.pathname !== "/api/admin/accounts") { sendJson(404, { error: "not_found" }); return; }
+          const limitParam = url.searchParams.get("limit");
+          const offsetParam = url.searchParams.get("offset");
+          const rawLimit = limitParam === null ? 50 : Number(limitParam);
+          const rawOffset = offsetParam === null ? 0 : Number(offsetParam);
           const limit = Number.isFinite(rawLimit) ? Math.trunc(rawLimit) : 50;
           const offset = Number.isFinite(rawOffset) ? Math.trunc(rawOffset) : 0;
           const page = await authStore.getAdminAccounts(token, {

@@ -151,7 +151,7 @@ Signed-in users can change their password with `POST /api/account/password`, sen
 
 ## Admin dashboard and access control
 
-Set `QUANTA_ADMIN_USERNAMES` to a comma-separated allowlist of existing account usernames. The server checks this list on every admin overview request. Non-admin accounts receive 403. The dashboard displays aggregate account, published-world, report and runtime counts only; it does not expose credentials or private account data. The moderation queue remains separately protected by `QUANTA_MODERATOR_USERNAMES`. Set both lists for administrators who should also review reports. Keep these values in hosting environment settings, not in client code.
+Set `QUANTA_ADMIN_USERNAMES` to a comma-separated allowlist of existing account usernames. The server checks this list on every admin request. Non-admin accounts receive 403. The dashboard displays aggregate account, published-world, report and runtime counts, plus a searchable account directory. `GET /api/admin/accounts` accepts `limit` (default 50, maximum 100), `offset` (default 0, capped at 1,000,000), and `q` (case-insensitive username substring). The response includes only the requested page, total match count and `hasMore`; it never includes credentials or bearer tokens. Account suspension/restoration remains protected and audited. The moderation queue remains separately protected by `QUANTA_MODERATOR_USERNAMES`. Set both lists for administrators who should also review reports. Keep these values in hosting environment settings, not in client code.
 
 
 ## PostgreSQL production account store

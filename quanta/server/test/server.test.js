@@ -4257,3 +4257,52 @@ test("account deletion API refuses to delete configured admin accounts", async (
   assert.equal(stillExists.status, 200);
   assert.equal((await stillExists.json()).sessions.length, 1);
 });
+
+
+test("admin account directory API enforces access and returns bounded searchable pages", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "quanta-admin-directory-api-"));
+  const service = createMultiplayerServer({ authFilePath: join(directory, "accounts.json"), adminUsernames: "DirectoryAdmin" });
+  const address = await service.listen();
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  const base = "http://127.0.0.1:" + address.port;
+  const register = async (username) => {
+    const response = await fetch(base + "/api/register", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, password: "a-long-directory-password-123" })
+    });
+    assert.equal(response.status, 201);
+    return (await response.json()).token;
+  };
+  const adminToken = await register("DirectoryAdmin");
+  const playerToken = await register("DirectoryPilot");
+  for (let index = 0; index < 5; index++) await register("SearchPilot" + index);
+  const unauthenticated = await fetch(base + "/api/admin/accounts");
+  assert.equal(unauthenticated.status, 401);
+  const forbidden = await fetch(base + "/api/admin/accounts", { headers: { authorization: "Bearer " + playerToken } });
+  assert.equal(forbidden.status, 403);
+  const headers = { authorization: "Bearer " + adminToken };
+  const firstResponse = await fetch(base + "/api/admin/accounts?limit=2", { headers });
+  assert.equal(firstResponse.status, 200);
+  const first = await firstResponse.json();
+  assert.equal(first.limit, 2);
+  assert.equal(first.offset, 0);
+  assert.equal(first.total, 7);
+  assert.equal(first.accounts.length, 2);
+  assert.equal(first.hasMore, true);
+  const secondResponse = await fetch(base + "/api/admin/accounts?limit=2&offset=2", { headers });
+  const second = await secondResponse.json();
+  assert.equal(second.accounts.length, 2);
+  assert.notEqual(first.accounts[0].id, second.accounts[0].id);
+  const filteredResponse = await fetch(base + "/api/admin/accounts?q=searchpilot&limit=50", { headers });
+  const filtered = await filteredResponse.json();
+  assert.equal(filtered.total, 5);
+  assert.ok(filtered.accounts.every((account) => account.username.startsWith("SearchPilot")));
+  const defaults = await fetch(base + "/api/admin/accounts", { headers });
+  const defaultPage = await defaults.json();
+  assert.equal(defaultPage.limit, 50);
+  assert.equal(defaultPage.offset, 0);
+  assert.equal(defaultPage.accounts.length, 7);
+  assert.equal(JSON.stringify(defaultPage).includes(adminToken), false);
+  const malformedPath = await fetch(base + "/api/admin/accounts-extra", { headers });
+  assert.equal(malformedPath.status, 404);
+});
