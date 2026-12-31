@@ -21,7 +21,7 @@ export function createCommunityWorlds({requestApi,getApiBase,onOpen=()=>{},onPre
  document.body.append(panel);
  const $=s=>panel.querySelector(s),search=$('#qcSearch'),genreSelect=$('#qcGenre'),sortSelect=$('#qcSort'),server=$('#qcServer'),catalog=$('#qcCatalog'),empty=$('#qcEmpty'),status=$('#qcStatus'),savedButton=$('[data-saved]'),moderationButton=$('[data-moderation]'),moderationPanel=$('#qcModeration'),moderationStatus=$('#qcModerationStatus'),moderationList=$('#qcModerationList');
  const SAVED_KEY='quanta_saved_community_worlds_v1';const MAX_SAVED_WORLDS=500;let savedOnly=false;function readSaved(){try{const value=JSON.parse(localStorage.getItem(SAVED_KEY)||'[]');return new Set(Array.isArray(value)?value.filter(id=>typeof id==='string'&&id.length>0&&id.length<=128).slice(0,MAX_SAVED_WORLDS):[])}catch{return new Set()}}let savedIds=readSaved();
- server.value=localStorage.getItem('quanta_account_api_v1')||'http://localhost:8787';
+ server.value=localStorage.getItem('quanta_account_api_v1')||(typeof getApiBase==='function'?getApiBase():'http://localhost:8787');
  let worlds=[];
  function render(){
   const q=search.value.trim().toLowerCase();
