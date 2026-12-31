@@ -71,3 +71,42 @@ test("quick chat only accepts approved preset message keys", () => {
   assert.equal(parseClientMessage(JSON.stringify({ type: "quick-chat", key: "custom", text: "arbitrary content" })), null);
   assert.equal(parseClientMessage(JSON.stringify({ type: "quick-chat", key: "hello<script>" })), null);
 });
+
+test("race messages normalize server-owned lap data and reject malformed state", () => {
+  const race = {
+    type: "race",
+    position: { x: 1, y: 7.5, z: 2, yaw: 0.25 },
+    progress: 0.4,
+    lane: -1.2,
+    speed: 18,
+    laps: 999,
+    sequence: 9000,
+    extra: "ignored"
+  };
+  assert.deepEqual(parseClientMessage(JSON.stringify(race)), {
+    type: "race",
+    position: { x: 1, y: 7.5, z: 2, yaw: 0.25 },
+    progress: 0.4,
+    lane: -1.2,
+    speed: 18
+  });
+  for (const patch of [
+    { progress: 1 },
+    { progress: -0.01 },
+    { lane: 3.31 },
+    { speed: 40.01 },
+    { position: { x: 0, y: 0, z: 0, yaw: Infinity } }
+  ]) {
+    const invalid = { ...race, ...patch };
+    assert.equal(parseClientMessage(JSON.stringify(invalid)), null);
+  }
+});
+
+test("client message parser rejects arrays, unsupported input types and oversized payloads", () => {
+  assert.equal(parseClientMessage("[]"), null);
+  assert.equal(parseClientMessage("{}"), null);
+  assert.equal(parseClientMessage(Buffer.from("[]")), null);
+  assert.equal(parseClientMessage({ type: "leave" }), null);
+  assert.equal(parseClientMessage(" ".repeat(2049)), null);
+  assert.equal(parseClientMessage(Buffer.alloc(2049, 32)), null);
+});
