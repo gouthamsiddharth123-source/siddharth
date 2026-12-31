@@ -3988,6 +3988,21 @@ test("account data export is authenticated, scoped to the account, and excludes 
     body: JSON.stringify({ profile: { avatar: "pilot", xp: 42, coins: 7 } })
   });
   assert.equal(profileSave.status, 200);
+  const creatorProject = {
+    name: "Export Test World", description: "A private draft for export coverage", genre: "Sandbox",
+    objects: [{ type: "box", name: "Spawn platform", x: 0, y: 1, z: 0, scale: 2, color: "#33aaff" }]
+  };
+  const draftSave = await fetch(base + "/api/creator-projects", {
+    method: "PUT", headers: { "content-type": "application/json", authorization: "Bearer " + first.token },
+    body: JSON.stringify({ project: creatorProject })
+  });
+  assert.equal(draftSave.status, 200);
+  const publish = await fetch(base + "/api/worlds", {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + first.token },
+    body: JSON.stringify({ project: creatorProject })
+  });
+  assert.equal(publish.status, 201);
+  const published = await publish.json();
   const unauthorized = await fetch(base + "/api/account/export");
   assert.equal(unauthorized.status, 401);
   const response = await fetch(base + "/api/account/export", {
@@ -3999,8 +4014,12 @@ test("account data export is authenticated, scoped to the account, and excludes 
   assert.equal(exported.account.username, "ExportPilot");
   assert.deepEqual(exported.account.profile, { avatar: "pilot", xp: 42, coins: 7 });
   assert.deepEqual(exported.social.friends, []);
-  assert.deepEqual(exported.creatorProjects, []);
-  assert.deepEqual(exported.publishedWorlds, []);
+  assert.equal(exported.creatorProjects.length, 1);
+  assert.equal(exported.creatorProjects[0].name, "Export Test World");
+  assert.equal(exported.creatorProjects[0].objects[0].type, "box");
+  assert.equal(exported.publishedWorlds.length, 1);
+  assert.equal(exported.publishedWorlds[0].id, published.world.id);
+  assert.equal(exported.publishedWorlds[0].ownerName, "ExportPilot");
   assert.deepEqual(exported.submittedWorldReports, []);
   assert.equal(Object.hasOwn(exported.account, "passwordHash"), false);
   assert.equal(Object.hasOwn(exported.account, "salt"), false);
