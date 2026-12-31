@@ -521,7 +521,17 @@ const viewSessionsButton=document.createElement('button');viewSessionsButton.typ
  try{const base=accountBase();const result=await accountApiRequest('/api/account/sessions',{base,token:accountSession.token});
  const sessions=Array.isArray(result.sessions)?result.sessions:[];
  const current=sessions.filter(item=>item.current).length;
- accountStatus.textContent='ACTIVE SESSIONS: '+sessions.length+' · THIS DEVICE: '+(current?'SIGNED IN':'NOT LISTED')+' · Other sessions can be signed out above.';
+ accountStatus.textContent='ACTIVE SESSIONS: '+sessions.length+' · THIS DEVICE: '+(current?'SIGNED IN':'NOT LISTED')+' · Session details shown below.';
+ const sessionDetails=document.createElement('section');sessionDetails.style.cssText='margin-top:8px;padding:9px;border:1px solid #79dfff44;border-radius:9px;background:#091a29';
+ const sessionHeading=document.createElement('strong');sessionHeading.textContent='SIGNED-IN DEVICES';sessionHeading.style.cssText='display:block;color:#b7eaff;font-size:10px;letter-spacing:.1em;margin-bottom:6px';sessionDetails.appendChild(sessionHeading);
+ if(!sessions.length){const empty=document.createElement('p');empty.textContent='No active sessions were returned.';empty.style.cssText='margin:0;color:#91adbf;font-size:10px';sessionDetails.appendChild(empty)}
+ for(const session of sessions){
+  const row=document.createElement('div');row.style.cssText='padding:7px 0;border-top:1px solid #ffffff18;color:#d8e8f2;font-size:10px;line-height:1.5';
+  const label=document.createElement('strong');label.textContent=session.current?'THIS DEVICE · CURRENT SESSION':'OTHER SIGNED-IN SESSION';label.style.color=session.current?'#9df2c5':'#d8e8f2';row.appendChild(label);
+  const created=document.createElement('div');created.textContent='Signed in: '+(Number.isFinite(Date.parse(session.createdAt))?new Date(session.createdAt).toLocaleString():'Unknown');created.style.color='#91adbf';row.appendChild(created);
+  const expiry=document.createElement('div');expiry.textContent='Expires: '+(Number.isFinite(Date.parse(session.expiresAt))?new Date(session.expiresAt).toLocaleString():'Unknown');expiry.style.color='#91adbf';row.appendChild(expiry);sessionDetails.appendChild(row);
+ }
+ viewSessionsButton.after(sessionDetails);
  }catch(error){accountStatus.textContent=error.message;if(error.message.includes('expired')||error.message.includes('Sign in again'))clearAccountSession()}
  finally{viewSessionsButton.disabled=false}
 });
