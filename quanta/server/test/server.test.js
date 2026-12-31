@@ -4368,7 +4368,8 @@ test("admin audit HTTP endpoint enforces access, category filters and bounded pa
   const directory = await mkdtemp(join(tmpdir(), "quanta-admin-audit-api-"));
   const service = createMultiplayerServer({
     authFilePath: join(directory, "accounts.json"),
-    adminUsernames: "AuditApiAdmin"
+    adminUsernames: "AuditApiAdmin",
+    moderatorUsernames: "AuditApiAdmin"
   });
   const address = await service.listen();
   t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
@@ -4422,11 +4423,40 @@ test("admin audit HTTP endpoint enforces access, category filters and bounded pa
   assert.equal(second.entries[0].action, "suspend");
   assert.equal(second.hasMore, false);
 
+  const published = await fetch(base + "/api/worlds", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + adminToken },
+    body: JSON.stringify({ project: { name: "Audit Test World", description: "Audit category integration test", genre: "Adventure", objects: [] } })
+  });
+  assert.equal(published.status, 201);
+  const world = (await published.json()).world;
+  const report = await fetch(base + "/api/worlds/" + world.id + "/report", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + playerToken },
+    body: JSON.stringify({ reason: "misleading", note: "Audit category test" })
+  });
+  assert.equal(report.status, 201);
+  const reportId = (await report.json()).report.id;
+  const moderated = await fetch(base + "/api/moderation/reports", {
+    method: "PUT",
+    headers: { "content-type": "application/json", authorization: "Bearer " + adminToken },
+    body: JSON.stringify({ reportId, action: "hide_world" })
+  });
+  assert.equal(moderated.status, 200);
+
+  const communityResponse = await fetch(base + "/api/admin/audit?category=community", { headers });
+  assert.equal(communityResponse.status, 200);
+  const communityPage = await communityResponse.json();
+  assert.equal(communityPage.total, 1);
+  assert.equal(communityPage.entries[0].category, "community");
+  assert.equal(communityPage.entries[0].action, "hide_world");
+  assert.equal(communityPage.entries[0].reportId, reportId);
+
   const defaults = await fetch(base + "/api/admin/audit", { headers });
   const defaultPage = await defaults.json();
   assert.equal(defaultPage.limit, 50);
   assert.equal(defaultPage.offset, 0);
-  assert.equal(defaultPage.total, 2);
+  assert.equal(defaultPage.total, 3);
 
   const malformedPath = await fetch(base + "/api/admin/audit-extra", { headers });
   assert.equal(malformedPath.status, 404);
