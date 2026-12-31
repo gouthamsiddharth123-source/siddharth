@@ -37,8 +37,8 @@ test("PostgreSQL room snapshots persist independently and reload in stable room 
  assert.equal(await first.saveRoomSnapshot("world-room-2",{objectives:["world0:crystal:2","world0:crystal:3"],buildBlocks:[]},1),2);
  const second=createAuthStore({databasePool:pool});
  assert.deepEqual(await second.loadRoomSnapshots(),[
-  ["world-room-1",{objectives:[],buildBlocks:[{id:"block_00000001",x:0,y:0.45,z:0,shape:0,colour:0}],revision:1],
-  ["world-room-2",{objectives:["world0:crystal:2","world0:crystal:3"],buildBlocks:[],revision:2}]
+  ["world-room-1",{objectives:[],buildBlocks:[{id:"block_00000001",x:0,y:0.45,z:0,shape:0,colour:0}]},1],
+  ["world-room-2",{objectives:["world0:crystal:2","world0:crystal:3"],buildBlocks:[]},2]
  ]);
 });
 

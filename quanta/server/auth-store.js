@@ -1274,8 +1274,7 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         return Number(result.rows[0]?.revision || expectedRevision + 1 || 1);
       });
       roomSnapshotWrite = operation;
-      await operation;
-      return true;
+      return await operation;
     },
     async ready() { await load(); return true; },
     async healthCheck() {
