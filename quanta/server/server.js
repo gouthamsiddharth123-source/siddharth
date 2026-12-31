@@ -238,6 +238,10 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           }
           sendJson(200, { ok: true }); return;
         }
+        if (request.method === "GET" && request.url === "/api/admin/accounts") {
+          if (!token) { sendJson(401, { error: "unauthorized" }); return; }
+          sendJson(200, { accounts: await authStore.getAdminAccounts(token) }); return;
+        }
         if (request.method === "GET" && request.url === "/api/admin/overview") {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
           const overview = await authStore.getAdminOverview(token);

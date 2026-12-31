@@ -1021,6 +1021,14 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         reports: { total: reports.length, open: reports.filter((item) => !item.status || item.status === "open").length, actioned: reports.filter((item) => item.status === "actioned").length, dismissed: reports.filter((item) => item.status === "dismissed").length }
       };
     },
+    async getAdminAccounts(token) {
+      const { db, account } = await authenticatedAccount(token);
+      if (!adminNames.has(account.username.toLowerCase())) throw new AuthError("admin_required", 403);
+      return Object.values(db.accounts).map((item) => ({
+        id: item.id, username: item.username, createdAt: item.createdAt || null,
+        hasProfile: !!item.profile, profileUpdatedAt: item.profileUpdatedAt || null
+      })).sort((a, b) => a.username.localeCompare(b.username));
+    },
     async ready() { await load(); return true; },
     async close() { if (ownsDatabasePool) await postgresPool.end(); },
     logout(token) { sessions.delete(token); }

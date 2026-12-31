@@ -17,9 +17,23 @@ export function createAdminPanel({getSession,getApiBase,requestApi}){
    const data=await api("/api/admin/overview"),o=data.overview,r=data.runtime;content.replaceChildren();
    const grid=el("div","qadmin-grid");
    [["ACCOUNTS",o.accounts.total],["NEW · 7 DAYS",o.accounts.createdLast7Days],["PUBLISHED WORLDS",o.worlds.total],["VISIBLE WORLDS",o.worlds.visible],["OPEN REPORTS",o.reports.open],["ONLINE PLAYERS",r.onlinePlayers],["ACTIVE ROOMS",r.activeRooms],["UPTIME · SEC",r.uptimeSeconds]].forEach(x=>grid.append(metric(...x)));
-   content.append(grid,el("p","qadmin-muted","Admin: "+o.username+" · Node "+r.nodeVersion+" · "+new Date(o.generatedAt).toLocaleString()),el("h2","","Community moderation"));
+   content.append(grid,el("p","qadmin-muted","Admin: "+o.username+" · Node "+r.nodeVersion+" · "+new Date(o.generatedAt).toLocaleString()),el("h2","","Platform accounts"));
+   const accountSection=el("div","qadmin-list");accountSection.id="qadmin-accounts";content.append(accountSection);await loadAccounts();
+   content.append(el("h2","","Community moderation"));
    const list=el("div","qadmin-list");list.id="qadmin-reports";content.append(list);await loadReports();
   }catch(e){content.replaceChildren(el("p","qadmin-error",e.message||"Admin access unavailable."))}
+ }
+ async function loadAccounts(){
+  const list=content.querySelector("#qadmin-accounts");if(!list)return;list.replaceChildren(el("p","qadmin-muted","Loading accounts…"));
+  try{
+   const data=await api("/api/admin/accounts");list.replaceChildren();
+   if(!data.accounts.length){list.append(el("p","qadmin-muted","No accounts yet."));return}
+   for(const account of data.accounts){
+    const card=el("article","qadmin-report");
+    card.append(el("strong","",account.username),el("p","qadmin-muted","Created: "+(account.createdAt?new Date(account.createdAt).toLocaleString():"Unknown")+" · Profile: "+(account.hasProfile?"Saved":"Not set")));
+    list.append(card);
+   }
+  }catch(e){list.replaceChildren(el("p","qadmin-error",e.message||"Could not load accounts."))}
  }
  async function loadReports(){
   const list=content.querySelector("#qadmin-reports");if(!list)return;list.replaceChildren(el("p","qadmin-muted","Loading reports…"));
