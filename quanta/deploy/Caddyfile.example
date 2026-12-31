@@ -1,0 +1,5 @@
+# Replace the domain with the hostname pointing to this server.
+quanta.example.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8080
+}
