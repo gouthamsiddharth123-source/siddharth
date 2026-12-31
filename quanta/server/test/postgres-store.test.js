@@ -32,13 +32,13 @@ test("PostgreSQL room snapshots persist independently and reload in stable room 
  const first=createAuthStore({databasePool:pool});
  await first.ready();
  assert.deepEqual(await first.loadRoomSnapshots(),[]);
- await first.saveRoomSnapshot("world-room-2",{objectives:["crystal:2"],buildBlocks:[]});
+ await first.saveRoomSnapshot("world-room-2",{objectives:["world0:crystal:2"],buildBlocks:[]});
  await first.saveRoomSnapshot("world-room-1",{objectives:[],buildBlocks:[{id:"block_00000001",x:0,y:0.45,z:0,shape:0,colour:0}]});
- await first.saveRoomSnapshot("world-room-2",{objectives:["crystal:2","crystal:3"],buildBlocks:[]});
+ await first.saveRoomSnapshot("world-room-2",{objectives:["world0:crystal:2","world0:crystal:3"],buildBlocks:[]});
  const second=createAuthStore({databasePool:pool});
  assert.deepEqual(await second.loadRoomSnapshots(),[
   ["world-room-1",{objectives:[],buildBlocks:[{id:"block_00000001",x:0,y:0.45,z:0,shape:0,colour:0}]}],
-  ["world-room-2",{objectives:["crystal:2","crystal:3"],buildBlocks:[]}]
+  ["world-room-2",{objectives:["world0:crystal:2","world0:crystal:3"],buildBlocks:[]}]
  ]);
 });
 
@@ -49,6 +49,7 @@ test("PostgreSQL room snapshot writes reject invalid room identifiers and payloa
  await assert.rejects(store.saveRoomSnapshot("valid-room",{objectives:Array(129).fill("objective"),buildBlocks:[]}),/invalid_room_snapshot/);
  await assert.rejects(store.saveRoomSnapshot("valid-room",{objectives:[],buildBlocks:Array(49).fill({id:"block"})}),/invalid_room_snapshot/);
  await assert.rejects(store.saveRoomSnapshot("valid-room",{objectives:["../unsafe"],buildBlocks:[]}),/invalid_room_snapshot/);
+ await assert.rejects(store.saveRoomSnapshot("valid-room",{objectives:["world0:crystal:99"],buildBlocks:[]}),/invalid_room_snapshot/);
  await assert.rejects(store.saveRoomSnapshot("valid-room",{objectives:["world0:crystal:1","world0:crystal:1"],buildBlocks:[]}),/invalid_room_snapshot/);
  await assert.rejects(store.saveRoomSnapshot("valid-room",{objectives:[],buildBlocks:[{id:"block_00000001",x:100,y:1,z:0,shape:0,colour:0}]}),/invalid_room_snapshot/);
  await assert.rejects(store.saveRoomSnapshot("valid-room",{objectives:[],buildBlocks:[{id:"block_00000001",x:0,y:1,z:0,shape:0,colour:0},{id:"block_00000001",x:1,y:1,z:1,shape:1,colour:1}]}),/invalid_room_snapshot/);

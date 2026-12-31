@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { chmod, copyFile, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
 import { dirname } from "node:path";
 import { normalizeAtmosphere } from "../src/creator-atmosphere.js";
-import { BUILD_BLOCK_ID_PATTERN, OBJECTIVE_KEY_PATTERN } from "./protocol.js";
+import { BUILD_BLOCK_ID_PATTERN, isSupportedObjectiveKey, OBJECTIVE_KEY_PATTERN } from "./protocol.js";
 
 const scrypt = promisify(scryptCallback);
 const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,20}$/;
@@ -22,7 +22,7 @@ function isValidRoomSnapshot(roomName, snapshot) {
   if (typeof roomName !== "string" || !/^[a-zA-Z0-9_-]{1,48}$/.test(roomName) ||
       !snapshot || typeof snapshot !== "object" || Array.isArray(snapshot) ||
       !Array.isArray(snapshot.objectives) || snapshot.objectives.length > MAX_ROOM_OBJECTIVES ||
-      !snapshot.objectives.every((key) => typeof key === "string" && OBJECTIVE_KEY_PATTERN.test(key)) ||
+      !snapshot.objectives.every(isSupportedObjectiveKey) ||
       new Set(snapshot.objectives).size !== snapshot.objectives.length ||
       !Array.isArray(snapshot.buildBlocks) || snapshot.buildBlocks.length > MAX_ROOM_BUILD_BLOCKS) return false;
 
