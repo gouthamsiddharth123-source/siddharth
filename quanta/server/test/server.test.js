@@ -4303,6 +4303,13 @@ test("admin account directory API enforces access and returns bounded searchable
   assert.equal(defaultPage.offset, 0);
   assert.equal(defaultPage.accounts.length, 7);
   assert.equal(JSON.stringify(defaultPage).includes(adminToken), false);
+  for (const query of ["limit=abc", "limit=1.5", "limit=0", "offset=-1", "offset=1.25"]) {
+    const invalidPagination = await fetch(base + "/api/admin/accounts?" + query, { headers });
+    assert.equal(invalidPagination.status, 400, query);
+    assert.equal((await invalidPagination.json()).error, "invalid_account_pagination", query);
+  }
+  const capped = await fetch(base + "/api/admin/accounts?limit=500", { headers });
+  assert.equal((await capped.json()).limit, 100);
   const malformedPath = await fetch(base + "/api/admin/accounts-extra", { headers });
   assert.equal(malformedPath.status, 404);
 });

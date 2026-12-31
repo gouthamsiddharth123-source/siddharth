@@ -337,8 +337,11 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           const offsetParam = url.searchParams.get("offset");
           const rawLimit = limitParam === null ? 50 : Number(limitParam);
           const rawOffset = offsetParam === null ? 0 : Number(offsetParam);
-          const limit = Number.isFinite(rawLimit) ? Math.trunc(rawLimit) : 50;
-          const offset = Number.isFinite(rawOffset) ? Math.trunc(rawOffset) : 0;
+          if (!Number.isSafeInteger(rawLimit) || rawLimit < 1 || !Number.isSafeInteger(rawOffset) || rawOffset < 0) {
+            sendJson(400, { error: "invalid_account_pagination" }); return;
+          }
+          const limit = rawLimit;
+          const offset = rawOffset;
           const page = await authStore.getAdminAccounts(token, {
             limit: Math.max(1, Math.min(100, limit)),
             offset: Math.max(0, Math.min(1000000, offset)),
