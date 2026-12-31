@@ -312,9 +312,16 @@ export function createMultiplayerServer({ host = "127.0.0.1", port = 0, allowedO
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
           sendJson(200, { result: await authStore.setAdminAccountStatus(token, body.accountId, body.action, body.reason) }); return;
         }
-        if (request.method === "GET" && request.url === "/api/admin/audit") {
+        if (request.method === "GET" && request.url?.startsWith("/api/admin/audit")) {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }
-          sendJson(200, { entries: await authStore.getAdminAuditLog(token) }); return;
+          const url = new URL(request.url, "http://quanta.local");
+          if (url.pathname !== "/api/admin/audit") { sendJson(404, { error: "not_found" }); return; }
+          const rawLimit = url.searchParams.has("limit") ? Number(url.searchParams.get("limit")) : 50;
+          const rawOffset = url.searchParams.has("offset") ? Number(url.searchParams.get("offset")) : 0;
+          const limit = Number.isFinite(rawLimit) ? Math.trunc(rawLimit) : 50;
+          const offset = Number.isFinite(rawOffset) ? Math.trunc(rawOffset) : 0;
+          const category = url.searchParams.get("category") || "";
+          sendJson(200, await authStore.getAdminAuditLog(token, { limit, offset, category })); return;
         }
         if (request.method === "GET" && request.url?.startsWith("/api/admin/accounts")) {
           if (!token) { sendJson(401, { error: "unauthorized" }); return; }

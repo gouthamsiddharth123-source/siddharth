@@ -1153,13 +1153,19 @@ export function createAuthStore({ filePath = process.env.QUANTA_DATA_FILE || "./
         reports: { total: reports.length, open: reports.filter((item) => !item.status || item.status === "open").length, actioned: reports.filter((item) => item.status === "actioned").length, dismissed: reports.filter((item) => item.status === "dismissed").length }
       };
     },
-    async getAdminAuditLog(token) {
+    async getAdminAuditLog(token, options = null) {
       const { db, account } = await authenticatedAccount(token);
       if (!adminNames.has(account.username.toLowerCase())) throw new AuthError("admin_required", 403);
-      return (Array.isArray(db.adminAuditLog) ? db.adminAuditLog : []).slice(-100).reverse().map((entry) => ({
+      const all = (Array.isArray(db.adminAuditLog) ? db.adminAuditLog : []).slice(-500).reverse().map((entry) => ({
         id: entry.id, category: entry.category || "account", action: entry.action, actor: entry.actor, target: entry.target,
         reason: entry.reason || "", reportId: entry.reportId || null, worldId: entry.worldId || null, createdAt: entry.createdAt
       }));
+      if (options === null) return all.slice(0, 100);
+      const limit = Number.isInteger(options.limit) ? Math.max(1, Math.min(100, options.limit)) : 50;
+      const offset = Number.isInteger(options.offset) ? Math.max(0, options.offset) : 0;
+      const category = ["account", "community"].includes(options.category) ? options.category : "";
+      const filtered = category ? all.filter((entry) => entry.category === category) : all;
+      return { entries: filtered.slice(offset, offset + limit), total: filtered.length, limit, offset, hasMore: offset + limit < filtered.length };
     },
     async getAdminAccounts(token, options = null) {
       const { db, account } = await authenticatedAccount(token);

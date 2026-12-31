@@ -71,7 +71,7 @@ export function createAdminPanel({getSession,getApiBase,requestApi}){
  async function loadAudit(){
   const list=content.querySelector("#qadmin-audit");if(!list)return;list.replaceChildren(el("p","qadmin-muted","Loading admin activity…"));
   try{
-   const data=await api("/api/admin/audit");list.replaceChildren();
+   const data=await api("/api/admin/audit?limit=50&offset=0");list.replaceChildren();
    if(!data.entries.length){list.append(el("p","qadmin-muted","No account moderation actions recorded."));return}
    for(const entry of data.entries){
     const card=el("article","qadmin-report");
@@ -79,6 +79,30 @@ export function createAdminPanel({getSession,getApiBase,requestApi}){
     if(entry.reason)card.append(el("p","","Reason: "+entry.reason));
     list.append(card);
    }
+   if(data.hasMore||data.offset>0){
+    const controls=el("div","qadmin-actions"),previous=el("button","","PREVIOUS"),next=el("button","","NEXT");
+    previous.disabled=data.offset===0;next.disabled=!data.hasMore;
+    previous.onclick=()=>loadAuditPage(Math.max(0,data.offset-50));
+    next.onclick=()=>loadAuditPage(data.offset+50);
+    controls.append(previous,el("span","qadmin-muted","Showing "+(data.offset+1)+"–"+Math.min(data.offset+data.entries.length,data.total)+" of "+data.total),next);list.append(controls);
+   }else list.append(el("p","qadmin-muted","Showing "+data.entries.length+" recent entries."));
+  }catch(e){list.replaceChildren(el("p","qadmin-error",e.message||"Could not load admin activity."))}
+ }
+ async function loadAuditPage(offset){
+  const list=content.querySelector("#qadmin-audit");if(!list)return;
+  list.replaceChildren(el("p","qadmin-muted","Loading admin activity…"));
+  try{
+   const data=await api("/api/admin/audit?limit=50&offset="+offset);list.replaceChildren();
+   for(const entry of data.entries){
+    const card=el("article","qadmin-report");
+    card.append(el("span","qadmin-tag",String(entry.action).toUpperCase()),el("strong","",entry.target),el("p","qadmin-muted",(entry.category==="community"?"Community moderation":"Account security")+" · By "+entry.actor+" · "+new Date(entry.createdAt).toLocaleString()));
+    if(entry.reason)card.append(el("p","","Reason: "+entry.reason));
+    list.append(card);
+   }
+   const controls=el("div","qadmin-actions"),previous=el("button","","PREVIOUS"),next=el("button","","NEXT");
+   previous.disabled=offset===0;next.disabled=!data.hasMore;
+   previous.onclick=()=>loadAuditPage(Math.max(0,offset-50));next.onclick=()=>loadAuditPage(offset+50);
+   controls.append(previous,el("span","qadmin-muted","Showing "+(offset+1)+"–"+Math.min(offset+data.entries.length,data.total)+" of "+data.total),next);list.append(controls);
   }catch(e){list.replaceChildren(el("p","qadmin-error",e.message||"Could not load admin activity."))}
  }
  async function loadReports(){

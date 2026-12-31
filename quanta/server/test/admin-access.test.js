@@ -87,3 +87,20 @@ test("admin account directory supports bounded server-side pagination and userna
  assert.equal(bounded.limit,100);assert.equal(bounded.offset,0);
  await assert.rejects(store.getAdminAccounts("invalid-token",{limit:10}),(e)=>e instanceof AuthError&&e.code==="unauthorized");
 });
+
+
+test("admin audit API supports bounded pagination and category filters",async(t)=> {
+ const dir=await mkdtemp(join(tmpdir(),"quanta-admin-audit-pages-"));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const store=createAuthStore({filePath:join(dir,"accounts.json"),adminUsernames:"RootPilot"});
+ const admin=await store.register("RootPilot","a-long-admin-password-123");
+ const player=await store.register("RegularPilot","a-long-player-password-123");
+ const target=(await store.getAdminAccounts(admin.token)).find((item)=>item.username==="RegularPilot");
+ for(let i=0;i<6;i++) await store.setAdminAccountStatus(admin.token,target.id,"suspend","Review "+i).catch(()=>{});
+ const page=await store.getAdminAuditLog(admin.token,{limit:2,offset:0});
+ assert.equal(page.entries.length,2);assert.equal(page.total,6);assert.equal(page.hasMore,true);
+ const filtered=await store.getAdminAuditLog(admin.token,{limit:10,offset:0,category:"account"});
+ assert.equal(filtered.total,6);
+ const bounded=await store.getAdminAuditLog(admin.token,{limit:500,offset:-4});
+ assert.equal(bounded.limit,100);assert.equal(bounded.offset,0);
+ await assert.rejects(store.getAdminAuditLog(player.token,{limit:10}),(e)=>e instanceof AuthError&&e.code==="admin_required");
+});
