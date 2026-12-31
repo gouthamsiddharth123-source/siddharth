@@ -53,3 +53,29 @@ export function getAvatarIdlePose(phase, avatar) {
   const safePhase = Number.isFinite(phase) ? phase : 0;
   return Math.sin(safePhase * 0.55 * style.idleRate) * 0.035 * style.idleScale;
 }
+
+// Airborne poses respond to vertical velocity and the selected avatar's motion profile.
+export function getAvatarAirPose(avatar, velocityY = 0) {
+  const style = getAvatarMotionStyle(avatar);
+  const vertical = Number.isFinite(velocityY)
+    ? Math.max(-18, Math.min(18, velocityY))
+    : 0;
+  const lift = vertical / 18;
+  const clampPose = (value) => Math.max(-1, Math.min(1, value));
+  return {
+    armPitch: clampPose(0.18 - lift * 0.32 + (style.swingScale - 1) * 0.35),
+    legPitch: clampPose(-0.12 + lift * 0.24 + (style.strideRate - 1) * 0.4)
+  };
+}
+
+
+// Small accessory motion is deterministic, finite, and bounded for every avatar.
+export function getAvatarAccessoryMotionPose(phase, avatar) {
+  if (!Number.isFinite(phase)) return { tailYaw: 0, tentacleSway: 0 };
+  const style = getAvatarMotionStyle(avatar);
+  const wave = phase * 1.7;
+  return {
+    tailYaw: Math.sin(wave) * 0.1 * style.idleScale,
+    tentacleSway: Math.sin(wave + Math.PI / 2) * 0.15 * style.swingScale
+  };
+}
