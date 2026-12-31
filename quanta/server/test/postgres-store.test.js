@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { createAuthStore } from "../auth-store.js";
 
 function memoryPostgres(){
- let row=null,created=false;const rooms=new Map();
- return {get created(){return created;},async query(sql,values=[]){
-  if(sql.startsWith("CREATE TABLE") || sql.startsWith("ALTER TABLE")){created=true;return {rows:[]};}
+ let row=null,created=false,roomSchemaStatements=0;const rooms=new Map();
+ return {get created(){return created;},get roomSchemaStatements(){return roomSchemaStatements;},async query(sql,values=[]){
+  if(sql.startsWith("CREATE TABLE") || sql.startsWith("ALTER TABLE")){created=true;if(sql.includes("quanta_room_state"))roomSchemaStatements++;return {rows:[]};}
   if(sql.startsWith("SELECT data"))return {rows:row?[{data:row}]:[]};
   if(sql.startsWith("SELECT room_name, data"))return {rows:[...rooms].sort(([a],[b])=>a.localeCompare(b)).map(([room_name,entry])=>({room_name,data:entry.data,revision:entry.revision}))};
   if(sql.startsWith("INSERT INTO quanta_room_state")){const [name,json,expected]=values;const previous=rooms.get(name);if(sql.includes("WHERE quanta_room_state.revision = $3") && (previous?.revision || 0)!==expected)return {rows:[]};const revision=(previous?.revision || 0)+1;rooms.set(name,{data:JSON.parse(json),revision});return {rows:[{revision}]};}
@@ -36,6 +36,7 @@ test("PostgreSQL room snapshots persist independently and reload in stable room 
  assert.equal(await first.saveRoomSnapshot("world-room-1",{objectives:[],buildBlocks:[{id:"block_00000001",x:0,y:0.45,z:0,shape:0,colour:0}]},0),1);
  assert.equal(await first.saveRoomSnapshot("world-room-2",{objectives:["world0:crystal:2","world0:crystal:3"],buildBlocks:[]},1),2);
  const second=createAuthStore({databasePool:pool});
+ assert.equal(pool.roomSchemaStatements,2,"room table migration should run once per store");
  assert.deepEqual(await second.loadRoomSnapshots(),[
   ["world-room-1",{objectives:[],buildBlocks:[{id:"block_00000001",x:0,y:0.45,z:0,shape:0,colour:0}]},1],
   ["world-room-2",{objectives:["world0:crystal:2","world0:crystal:3"],buildBlocks:[]},2]
