@@ -37,7 +37,7 @@ export function createAdminPanel({getSession,getApiBase,requestApi}){
     if(!account.isAdmin){
      const action=el("button","",account.suspendedAt?"RESTORE ACCOUNT":"SUSPEND ACCOUNT");
      action.onclick=async()=>{let reason="";if(!account.suspendedAt){reason=prompt("Reason for suspension (required):")||"";if(!reason.trim())return}
-      action.disabled=true;try{await api("/api/admin/accounts/status",{method:"PUT",body:{accountId:account.id,action:account.suspendedAt?"restore":"suspend",reason}});await loadAccounts()}
+      action.disabled=true;try{await api("/api/admin/accounts/status",{method:"PUT",body:{accountId:account.id,action:account.suspendedAt?"restore":"suspend",reason}});await loadAccounts();await loadAudit()}
       catch(e){action.disabled=false;alert(e.message||"Account action failed.")}
      };card.append(action);
     }else card.append(el("span","qadmin-tag","PROTECTED ADMIN"));
@@ -67,7 +67,7 @@ export function createAdminPanel({getSession,getApiBase,requestApi}){
     const card=el("article","qadmin-report");card.append(el("span","qadmin-tag",String(report.status||"open").toUpperCase()),el("strong","",report.worldName),el("p","qadmin-muted","Reporter: "+report.reporterName+" · "+report.reason),el("p","",report.note||"No extra note."));
     const actions=el("div","qadmin-actions");
     for(const action of (report.worldHidden?["restore_world","dismiss","reopen"]:["hide_world","dismiss","reopen"])){
-     const b=el("button","",action.replaceAll("_"," ").toUpperCase());b.onclick=async()=>{b.disabled=true;try{await api("/api/moderation/reports",{method:"PUT",body:{reportId:report.id,action}});await loadReports()}catch(e){b.disabled=false;alert(e.message)}};actions.append(b)
+     const b=el("button","",action.replaceAll("_"," ").toUpperCase());b.onclick=async()=>{b.disabled=true;try{await api("/api/moderation/reports",{method:"PUT",body:{reportId:report.id,action}});await loadReports();await loadAudit()}catch(e){b.disabled=false;alert(e.message)}};actions.append(b)
     }card.append(actions);list.append(card)
    }
   }catch(e){list.replaceChildren(el("p","qadmin-error",e.message||"Add this account to QUANTA_MODERATOR_USERNAMES to review reports."))}

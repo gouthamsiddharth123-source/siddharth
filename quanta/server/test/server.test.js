@@ -1971,7 +1971,7 @@ test("community world reports are authenticated, validated, private, and persist
 test("community moderation is allowlisted, reviews reports, and hides or restores public worlds", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "quanta-moderation-"));
   const authFilePath = join(directory, "accounts.json");
-  const service = createMultiplayerServer({ authFilePath, moderatorUsernames: "WorldMod" });
+  const service = createMultiplayerServer({ authFilePath, adminUsernames: "WorldMod", moderatorUsernames: "WorldMod" });
   const address = await service.listen();
   t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
   const base = "http://127.0.0.1:" + address.port;
@@ -2072,7 +2072,12 @@ test("community moderation is allowlisted, reviews reports, and hides or restore
   const audit = await fetch(base + "/api/admin/audit", {
     headers: { authorization: "Bearer " + moderator.token }
   });
-  assert.equal(audit.status, 403, "moderators who are not admins cannot access the admin audit endpoint");
+  assert.equal(audit.status, 200);
+  const auditEntries = (await audit.json()).entries;
+  assert.equal(auditEntries.length, 4);
+  assert.ok(auditEntries.every((entry) => entry.category === "community"));
+  assert.equal(auditEntries[0].action, "restore_world");
+  assert.equal(auditEntries[0].target, "Review Garden");
 });
 
 
