@@ -1,6 +1,6 @@
 const CSS=`.qadmin-launch{position:fixed;z-index:80;right:18px;top:82px;padding:10px 15px;border:1px solid #74dfff77;border-radius:12px;background:#102a40;color:#dff8ff;font-weight:900}.qadmin-overlay{display:none;position:fixed;z-index:90;inset:0;overflow:auto;background:#06101bf5;color:#edf5ff;padding:clamp(18px,4vw,48px);font:14px Inter,system-ui,sans-serif}.qadmin-overlay.open{display:block}.qadmin-wrap{max-width:1080px;margin:auto}.qadmin-top{display:flex;justify-content:space-between;align-items:center;gap:12px}.qadmin-title{font-size:clamp(28px,5vw,48px);font-weight:950}.qadmin-muted{color:#9fb4c8}.qadmin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:22px 0}.qadmin-card,.qadmin-report{background:#102237;border:1px solid #ffffff1c;border-radius:15px;padding:16px}.qadmin-card b{display:block;font-size:28px;margin-top:8px}.qadmin-list{display:grid;gap:10px}.qadmin-actions{display:flex;gap:8px;flex-wrap:wrap}.qadmin-overlay button{border:1px solid #ffffff2b;border-radius:10px;background:#1a3853;color:#eaf8ff;padding:9px 12px;cursor:pointer}.qadmin-error{color:#ffb3b3}.qadmin-tag{font-size:11px;color:#86dfff;font-weight:800}`;
 export function createAdminPanel({getSession,getApiBase,requestApi}){
- let button=null,overlay,content,started=false,lastToken=null;
+ let button=null,overlay,content,started=false,lastToken=null,auditRequest=0;
  const el=(tag,cls="",value="")=>{const n=document.createElement(tag);n.className=cls;n.textContent=value;return n};
  const api=(path,options={})=>requestApi(path,{...options,base:getApiBase(),token:getSession()?.token});
  function close(){overlay?.classList.remove("open")}
@@ -80,9 +80,12 @@ export function createAdminPanel({getSession,getApiBase,requestApi}){
  async function loadAuditPage(offset,category){
   const list=content.querySelector("#qadmin-audit");if(!list)return;
   const results=list.querySelector(".qadmin-list");if(!results)return;
+  const current=++auditRequest;
   results.replaceChildren(el("p","qadmin-muted","Loading admin activity…"));
   try{
-   const data=await api("/api/admin/audit?limit=50&offset="+offset+(category?"&category="+encodeURIComponent(category):""));results.replaceChildren();
+   const data=await api("/api/admin/audit?limit=50&offset="+offset+(category?"&category="+encodeURIComponent(category):""));
+   if(current!==auditRequest)return;
+   results.replaceChildren();
    if(!data.entries.length){results.append(el("p","qadmin-muted","No matching admin activity."));return}
    for(const entry of data.entries){
     const card=el("article","qadmin-report");
@@ -95,7 +98,7 @@ export function createAdminPanel({getSession,getApiBase,requestApi}){
    previous.onclick=()=>loadAuditPage(Math.max(0,offset-50),category);
    next.onclick=()=>loadAuditPage(offset+50,category);
    controls.append(previous,el("span","qadmin-muted","Showing "+(offset+1)+"–"+Math.min(offset+data.entries.length,data.total)+" of "+data.total),next);results.append(controls);
-  }catch(e){results.replaceChildren(el("p","qadmin-error",e.message||"Could not load admin activity."))}
+  }catch(e){if(current===auditRequest)results.replaceChildren(el("p","qadmin-error",e.message||"Could not load admin activity."))}
  }
  async function loadReports(){
   const list=content.querySelector("#qadmin-reports");if(!list)return;list.replaceChildren(el("p","qadmin-muted","Loading reports…"));
